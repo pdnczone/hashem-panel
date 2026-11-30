@@ -273,17 +273,17 @@ func TestG6ScriptsRun(t *testing.T) {
 
 func TestG6Manual(t *testing.T) {
 	g6Sandbox(t)
-	script := "#!/bin/bash\nset -e\nIR6=2001:db8:1::10\nF6=2001:db8:2::20\nDEV=pdtun\nKEY=7791\nTBL=7791\nIR_IN=10.77.9.1/30\nF_IN=10.77.9.2/30\nPORTS=\"443, 1050\"\n"
+	script := "#!/bin/bash\nset -e\nIR6=2001:db8:1::10\nF6=2001:db8:2::20\nDEV=pdtun\nKEY=4321\nTBL=4321\nIR_IN=10.66.5.1/30\nF_IN=10.66.5.2/30\nPORTS=\"443, 1050\"\n"
 	_ = os.WriteFile(g6ManualPaths.Script, []byte(script), 0755)
 	_ = os.WriteFile(g6ManualPaths.Unit, []byte("[Service]\n"), 0644)
 	g6Cmd = func(name string, args ...string) (string, error) {
 		if name == "nft" {
-			return "table ip pdtun {\n chain pre {\n ip daddr 203.0.113.10 tcp dport { 443, 8443 } counter dnat to 10.77.9.2\n udp dport 1050 dnat to 10.77.9.2\n }\n}", nil
+			return "table ip pdtun {\n chain pre {\n ip daddr 203.0.113.10 tcp dport { 443, 8443 } counter dnat to 10.66.5.2\n udp dport 1050 dnat to 10.66.5.2\n }\n}", nil
 		}
 		return "", errors.New("no")
 	}
 	m := detectG6Manual()
-	if !m.Found || m.Dev != "pdtun" || m.Key != 7791 || m.Table != 7791 || len(m.Nets) != 2 {
+	if !m.Found || m.Dev != "pdtun" || m.Key != 4321 || m.Table != 4321 || len(m.Nets) != 2 {
 		t.Fatalf("manual = %+v", m)
 	}
 	if got := m.Ports; len(got) != 3 || got[0] != 443 || got[1] != 1050 || got[2] != 8443 {
@@ -295,10 +295,10 @@ func TestG6Manual(t *testing.T) {
 	if err := g6CheckPorts(l, m); err == nil || !strings.Contains(err.Error(), "manual tunnel") {
 		t.Fatalf("a port of the manual tunnel: %v", err)
 	}
-	if a, _ := g6FreePair(append(g6UsedNets(0, m), "10.79.0.0/24")); a == "" || strings.HasPrefix(a, "10.77.9.") {
+	if a, _ := g6FreePair(append(g6UsedNets(0, m), "10.79.0.0/24")); a == "" || strings.HasPrefix(a, "10.66.5.") {
 		t.Fatalf("pair %q", a)
 	}
-	if k := g6FreeKey(1, m); k == 7791 {
+	if k := g6FreeKey(1, m); k == 4321 {
 		t.Fatal("the manual tunnel's key was picked")
 	}
 	if _, err := os.Stat(g6ManualPaths.Script); err != nil {
@@ -703,7 +703,7 @@ func TestParseG6Counters(t *testing.T) {
 	if len(cs) != 2 || cs[0].Rule != "tcp DNAT" || cs[0].Packets != 12 || cs[1].Rule != "UDP NAT back" {
 		t.Fatalf("%+v", cs)
 	}
-	if k := g6KeyFromLink("ip6gre remote 2001:db8::2 local 2001:db8::1 ttl 64 ikey 0.0.30.111 okey 0.0.30.111"); k != 7791 {
+	if k := g6KeyFromLink("ip6gre remote 2001:db8::2 local 2001:db8::1 ttl 64 ikey 0.0.16.225 okey 0.0.16.225"); k != 4321 {
 		t.Fatalf("dotted key = %d", k)
 	}
 }

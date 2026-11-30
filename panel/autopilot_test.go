@@ -657,3 +657,37 @@ func TestAutopilotActsOnABlockedPath(t *testing.T) {
 		t.Fatalf("a tunnel never seen healthy must not be moved, got %v", h2.swaps)
 	}
 }
+
+// A tunnel carried by an IPv6 GRE Forward link serves its users over it while
+// its own carrier is down: Autopilot must not swap that carrier.
+func TestAutopilotLeavesATunnelCarriedByIPv6GREForward(t *testing.T) {
+	apLicense(t, true)
+	h := newAPHarness(t)
+	h.checks = []ptCheck{{ID: "bh-udp", Status: "ok", Mbps: 60}}
+	old := loadG6()
+	t.Cleanup(func() { _ = saveG6(old) })
+	bind := func(enabled bool) {
+		if err := saveG6(g6State{Links: []g6Link{{ID: 1, Role: "iran", Tunnel: 2 + 1, Enabled: enabled}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bind(true)
+	h.tick(stateHealthy)
+	h.clock = h.clock.Add(time.Minute)
+	h.tick(stateDown)
+	h.clock = h.clock.Add(10 * time.Minute)
+	h.tick(stateDown)
+	if len(h.swaps) != 0 {
+		t.Fatalf("a tunnel carried by an enabled link must be left alone, got %v", h.swaps)
+	}
+	// the link stopped: the tunnel is the tunnel's own again
+	bind(false)
+	h.tick(stateHealthy)
+	h.clock = h.clock.Add(time.Minute)
+	h.tick(stateDown)
+	h.clock = h.clock.Add(6 * time.Minute)
+	h.tick(stateDown)
+	if len(h.swaps) == 0 {
+		t.Fatal("once the link is stopped, a tunnel down for 6 minutes is moved")
+	}
+}

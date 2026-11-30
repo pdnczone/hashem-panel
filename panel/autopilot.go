@@ -480,7 +480,7 @@ func autopilotOnSnapshot(s *HubSnapshot) {
 		}
 		// A tunnel carried by an IPv6 GRE Forward link serves its users over
 		// that link while its own carrier is down: Autopilot leaves it alone.
-		if g6Carries(l.ID) {
+		if g6Carries(l.ID) || (l.Legacy && g6Carries(mainTunnelID)) {
 			delete(ap.downSince, l.ID)
 			continue
 		}

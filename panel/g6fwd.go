@@ -602,8 +602,8 @@ func containsInt(xs []int, x int) bool {
 
 var g6KeyRe = regexp.MustCompile(`\b[io]?key ([0-9.]+)`)
 
-// g6KeyFromLink reads the GRE key of `ip -d link show` ("key 7791" or the
-// dotted "ikey 0.0.30.111").
+// g6KeyFromLink reads the GRE key of `ip -d link show` ("key 4321" or the
+// dotted "ikey 0.0.16.225").
 func g6KeyFromLink(out string) int {
 	m := g6KeyRe.FindStringSubmatch(out)
 	if m == nil {
