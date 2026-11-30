@@ -14,15 +14,16 @@ type dangerFakes struct{ calls []string }
 func fakeDanger(t *testing.T) *dangerFakes {
 	t.Helper()
 	f := &dangerFakes{}
-	oB, oH, oX, oG, oS, oT := dangerBackup, dangerRemoveHubs, dangerRemoveXray, dangerRemoveBagher, dangerRemoveSpoof, dangerRemoveTunnels
+	oB, oH, oX, oG, oS, oT, o6 := dangerBackup, dangerRemoveHubs, dangerRemoveXray, dangerRemoveBagher, dangerRemoveSpoof, dangerRemoveTunnels, dangerRemoveG6
 	t.Cleanup(func() {
-		dangerBackup, dangerRemoveHubs, dangerRemoveXray, dangerRemoveBagher, dangerRemoveSpoof, dangerRemoveTunnels = oB, oH, oX, oG, oS, oT
+		dangerBackup, dangerRemoveHubs, dangerRemoveXray, dangerRemoveBagher, dangerRemoveSpoof, dangerRemoveTunnels, dangerRemoveG6 = oB, oH, oX, oG, oS, oT, o6
 	})
 	dangerBackup = func() (string, error) { f.calls = append(f.calls, "backup"); return "backup written", nil }
 	dangerRemoveHubs = func() (int, error) { f.calls = append(f.calls, "hubs"); return 2, nil }
 	dangerRemoveXray = func() (int, error) { f.calls = append(f.calls, "xray"); return 1, errors.New("unit stuck") }
 	dangerRemoveBagher = func() (int, error) { f.calls = append(f.calls, "bagher"); return 0, nil }
 	dangerRemoveSpoof = func() (int, error) { f.calls = append(f.calls, "spoof"); return 0, nil }
+	dangerRemoveG6 = func() (int, error) { f.calls = append(f.calls, "g6fwd"); return 0, nil }
 	dangerRemoveTunnels = func() (string, error) { f.calls = append(f.calls, "tunnels"); return "[OK] Tunnel removed", nil }
 	return f
 }
@@ -65,7 +66,7 @@ func TestDangerResetRemovesEveryKind(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("%d %v", code, out)
 	}
-	if strings.Join(f.calls, ",") != "backup,hubs,xray,bagher,spoof,tunnels" {
+	if strings.Join(f.calls, ",") != "backup,hubs,xray,bagher,spoof,g6fwd,tunnels" {
 		t.Fatalf("parts: %v", f.calls)
 	}
 	if out["failed"].(float64) != 1 {
@@ -92,7 +93,7 @@ func TestDangerResetBackupFirst(t *testing.T) {
 	}
 	f.calls = nil
 	_, out = dangerAsk(t, `{"password":"right-password-1","confirm":"DELETE ALL TUNNELS","backup":false}`)
-	if out["error"] != nil || strings.Join(f.calls, ",") != "hubs,xray,bagher,spoof,tunnels" {
+	if out["error"] != nil || strings.Join(f.calls, ",") != "hubs,xray,bagher,spoof,g6fwd,tunnels" {
 		t.Fatalf("without a backup: %v %v", out, f.calls)
 	}
 }

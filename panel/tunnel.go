@@ -291,44 +291,58 @@ func runAction(action string, peerID int) (string, error) {
 		out, err := exec.Command("ping", "-c", "3", "-W", "2", target).CombinedOutput()
 		return string(out), err
 	case "remove-tunnel":
-		if p := findPeer(peerID); peerID > 0 && (p == nil || !isBasePeer(*p)) {
-			return removePeerViaInstaller(peerID)
+		base := peerID == 0
+		if p := findPeer(peerID); p != nil && isBasePeer(*p) {
+			base = true
 		}
-		// The first tunnel next to other tunnels: remove it alone. The full
-		// removal stops every frps*, backhaul* and gre-t* and drops peers.json;
-		// on a foreign server it also drops the other Iran hubs.
-		peers, hubs := loadPeers(), readJoinedHubs()
-		if peerID > 0 || len(peers) > 0 || len(hubs) > 0 {
-			var out string
-			var err error
-			if p := basePeer(peers); p != nil {
-				out, err = removePeerViaInstaller(p.ID)
-			} else if !hasFirstTunnel(localStatus()) && !tunnelExists() {
-				return "", fmt.Errorf("this server has no first tunnel; remove a tunnel by its own card")
-			} else {
-				out, err = removeViaInstaller("--base")
-			}
-			invalidatePeerIfsCache()
-			if err == nil {
-				firstTunnelForget()
-				forgetPeerLink() // it was the link to the first tunnel's other server
-			}
-			return out, err
+		out, err := removeTunnel(peerID)
+		if err == nil {
+			g6DropForRemovedTunnel(peerID, base)
 		}
-		// mirror of hashem.sh remove_tunnel_force(): GRE + FRP gone, panel untouched.
-		// Implemented via the installer itself (single source of truth) so the
-		// shell-out path and the menu path can never drift apart.
-		out, err := removeViaInstaller("--force")
-		if err != nil {
-			return "", err
-		}
-		firstTunnelForget()
-		// no tunnel is left: the Peer Link to the old server goes with it
-		pruneTunnelLinks()
-		forgetPeerLink()
-		return out, nil
+		return out, err
 	}
 	return "", fmt.Errorf("unknown action")
+}
+
+// removeTunnel removes tunnel peerID (0: the first one), as runAction's
+// "remove-tunnel".
+func removeTunnel(peerID int) (string, error) {
+	if p := findPeer(peerID); peerID > 0 && (p == nil || !isBasePeer(*p)) {
+		return removePeerViaInstaller(peerID)
+	}
+	// The first tunnel next to other tunnels: remove it alone. The full
+	// removal stops every frps*, backhaul* and gre-t* and drops peers.json;
+	// on a foreign server it also drops the other Iran hubs.
+	peers, hubs := loadPeers(), readJoinedHubs()
+	if peerID > 0 || len(peers) > 0 || len(hubs) > 0 {
+		var out string
+		var err error
+		if p := basePeer(peers); p != nil {
+			out, err = removePeerViaInstaller(p.ID)
+		} else if !hasFirstTunnel(localStatus()) && !tunnelExists() {
+			return "", fmt.Errorf("this server has no first tunnel; remove a tunnel by its own card")
+		} else {
+			out, err = removeViaInstaller("--base")
+		}
+		invalidatePeerIfsCache()
+		if err == nil {
+			firstTunnelForget()
+			forgetPeerLink() // it was the link to the first tunnel's other server
+		}
+		return out, err
+	}
+	// mirror of hashem.sh remove_tunnel_force(): GRE + FRP gone, panel untouched.
+	// Implemented via the installer itself (single source of truth) so the
+	// shell-out path and the menu path can never drift apart.
+	out, err := removeViaInstaller("--force")
+	if err != nil {
+		return "", err
+	}
+	firstTunnelForget()
+	// no tunnel is left: the Peer Link to the old server goes with it
+	pruneTunnelLinks()
+	forgetPeerLink()
+	return out, nil
 }
 
 // otherTunnelUnits are the relay and GRE units of the tunnels that are not the

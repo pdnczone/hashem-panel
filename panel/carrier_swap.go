@@ -1482,6 +1482,12 @@ func swapView(id int, probe bool) map[string]any {
 	}
 	if probe {
 		_, perr := swapCall(t, "POST", "/api/peer/ping", map[string]string{"action": "ping"}, 6*time.Second)
+		if perr != nil && g6TunnelRemote6(t) != "" {
+			// IPv4 to the foreign panel may carry no data: its IPv6 then
+			if _, e := g6ViaTunnelFn(t)("POST", "/api/peer/ping", map[string]string{"action": "ping"}, 6*time.Second); e == nil {
+				perr = nil
+			}
+		}
 		resp["follow"] = perr == nil
 		if perr != nil {
 			resp["follow_error"] = perr.Error()

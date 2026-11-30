@@ -532,7 +532,7 @@ func main() {
 			fmt.Println(panelVersion)
 			return
 		case "--help", "-h", "help":
-			fmt.Println("Usage: " + binName() + " [password <new-password> | info | version | tls [status|issue|renew|remove|ip|custom] | settings [show|2fa off|terminal on|off|idle N] | doctor [check|fix] | tls-proxy | pathtest | autopilot [status|on|off] | cluster [status|pool|member|join-code|add-hub|events|rules|reset] | license [status|activate|deactivate] | node [status|join CODE|-|leave|move]]")
+			fmt.Println("Usage: " + binName() + " [password <new-password> | info | version | tls [status|issue|renew|remove|ip|custom] | settings [show|2fa off|terminal on|off|idle N] | doctor [check|fix] | tls-proxy | pathtest | autopilot [status|on|off] | cluster [status|pool|member|join-code|add-hub|events|rules|reset] | license [status|activate|deactivate] | node [status|join CODE|-|leave|move] | g6fwd [status|check|import BUNDLE|start ID|stop ID]]")
 			return
 		case "tls-proxy":
 			os.Exit(tlsProxyCmd(os.Args[2:]))
@@ -560,6 +560,8 @@ func main() {
 			os.Exit(cliDoctor(os.Args[2:]))
 		case "node":
 			os.Exit(cliNode(os.Args[2:]))
+		case "g6fwd":
+			os.Exit(cliG6(os.Args[2:]))
 		}
 	}
 	if v := os.Getenv("GRE_PANEL_DIR"); v != "" {

@@ -102,6 +102,17 @@ var (
 		return 1, err
 	}
 
+	// dangerRemoveG6 removes every IPv6 GRE Forward link, on both servers
+	// when the other one answers (a manual pdtun tunnel is never touched).
+	dangerRemoveG6 = func() (int, error) {
+		n := 0
+		for _, l := range loadG6().Links {
+			_ = g6StopBoth(l, true, "every tunnel was removed on the Iran server", &g6Job{ID: l.ID})
+			n++
+		}
+		return n, nil
+	}
+
 	// dangerRemoveTunnels is hashem.sh remove-tunnel --force: every FRP,
 	// Backhaul and GRE tunnel, their units, interfaces, rules and configs.
 	dangerRemoveTunnels = func() (string, error) {
@@ -146,6 +157,8 @@ func resetAllTunnels(backup bool) ([]dangerStep, error) {
 	add("Bagher", err, count(n))
 	n, err = dangerRemoveSpoof()
 	add("Spoof tunnel", err, count(n))
+	n, err = dangerRemoveG6()
+	add("IPv6 GRE Forward links", err, count(n))
 	out, err := dangerRemoveTunnels()
 	add("FRP, Backhaul and GRE tunnels", err, lastLines(out, 3))
 	return steps, nil

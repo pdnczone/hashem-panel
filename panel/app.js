@@ -424,7 +424,7 @@ function goTab(name) {
     openBagherLicModal('cluster');
     return;
   }
-  ['dashboard','tunnel','cluster','nodes','setup','xray','customers','autopilot','logs','perf','watchdog','doctor','benchmark','spoof','update','settings','terminal'].forEach(t => { const el = $('tab-'+t); if (el) el.hidden = t !== name; });
+  ['dashboard','tunnel','cluster','nodes','setup','xray','g6fwd','customers','autopilot','logs','perf','watchdog','doctor','benchmark','spoof','update','settings','terminal'].forEach(t => { const el = $('tab-'+t); if (el) el.hidden = t !== name; });
   const markTab = b => {
     const on = b.dataset.tab === name;
     b.classList.toggle('on', on);
@@ -450,6 +450,7 @@ function goTab(name) {
   if (name === 'benchmark') { loadBenchmark(); loadPathTest(); }
   if (name === 'spoof') loadSpoof();
   if (name === 'xray') loadXray();
+  if (name === 'g6fwd') loadG6();
   if (name === 'customers') loadCustomers();
   if (name === 'autopilot') autopilotRefresh(true);
   if (name === 'nodes') { _ntLinks = null; loadNodes().then(() => { loadNodeTunnels(); nodeFleetLoad(); }); }
@@ -575,6 +576,9 @@ const I18N = {
     nav_doctor: "Diagnostics",
     nav_benchmark: "Benchmark",
     nav_spoof: "Spoof",
+    nav_g6fwd: "IPv6 GRE Forward",
+    g6_title: "IPv6 GRE Forward",
+    g6_sub: "A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works. GRE runs between the public IPv6 addresses with its own key; the chosen ports of the Iran server are forwarded in the kernel to the foreign server, which sees the user's real IP. A tunnel of another kind can also be swapped onto it from its Swap button.",
     spoof_title: "Spoof Tunnel",
     spoof_sub: "A tunnel that forges its source IP on both servers to cross whitelist-based Layer-3 firewalls, wrapped with WireGuard for a real encrypted link. Test which spoof IPs get through first, then bring the tunnel up.",
     spoof_idle: "Not configured",
@@ -5945,6 +5949,9 @@ const SW_FAMS = [
   ] },
   { eng: 'gre-backhaul', name: 'Backhaul over GRE', sub: 'Backhaul inside GRE', gre: true, pro: true, opts: SW_BH },
   { eng: 'backhaul', name: 'Backhaul', sub: 'No GRE needed', pro: true, opts: SW_BH },
+  { eng: 'g6fwd', name: 'IPv6 GRE Forward', sub: 'When IPv4 between the servers carries no data', opts: [
+    ['ip6gre', 'IPv6 GRE', "The tunnel's ports are forwarded in the kernel over GRE on IPv6. Its own carrier keeps running underneath, so going back only takes the link away.", ['IPv6', 'Kernel']],
+  ] },
 ];
 // "backhaul:tcpmux" -> "Backhaul · TCPMUX"
 function carrierText(id) {
@@ -6069,13 +6076,17 @@ function renderSwapPick() {
   const info = _sw.info, t = info.tunnel, cur = info.current;
   const fams = SW_FAMS.map(f => {
     let why = '';
-    if (f.gre && !t.gre_ok) why = tr('', 'Needs GRE; this tunnel has none');
+    if (f.eng === 'g6fwd') {
+      if (info.ipv6 && !info.ipv6.local) why = tr('', 'This server has no public IPv6');
+    } else if (info.underlying) why = docTpl('The tunnel runs on IPv6 GRE Forward: go back to {0} first', [carrierText(info.underlying)]);
+    else if (f.gre && !t.gre_ok) why = tr('', 'Needs GRE; this tunnel has none');
     else if (!(f.eng === 'frp' ? info.bins.frps : info.bins.backhaul)) why = tr('', info.via_iran ? 'Not installed on this server or on the Iran server' : 'Not installed on this server');
     const locked = f.pro && !info.backhaul_pro;
     const opts = f.opts.map(o => {
       const id = f.eng + ':' + o[0];
       const isCur = id === cur, isSel = id === _sw.sel;
-      const off = isCur || !!why || locked;
+      const back = !!info.underlying && id === info.underlying; // leaving the link
+      const off = isCur || (!!why && !back) || locked;
       return `<button type="button" class="sw-opt${isCur ? ' cur' : ''}${isSel ? ' sel' : ''}" data-sw="${esc(id)}" aria-pressed="${isSel}"${off ? ' disabled' : ''}>
         <span class="sw-opt-h"><b data-no-i18n>${esc(o[1])}</b>${isCur ? `<span class="sw-badge">${esc(tr('', 'Current'))}</span>` : (locked ? '<span class="sw-badge pro">Pro</span>' : '')}</span>
         <span class="sw-opt-d">${esc(tr('', o[2]))}</span>
@@ -6141,6 +6152,10 @@ const SW_STEPS = {
   local: 'Switch this server',
   verify: 'Wait for the tunnel to connect',
   revert: 'Put both servers back',
+  // IPv6 GRE Forward
+  check: 'Check both servers and the data paths',
+  confirm: 'Confirm the foreign side',
+  rollback: 'Take both sides down',
 };
 // Steps as the foreign server sees a swap the Iran server runs.
 const SW_STEPS_FAR = {
@@ -6192,6 +6207,354 @@ function pollSwap(id) {
     refresh();
     loadTunnelHealth();
   }, 1000);
+}
+
+// ---------- IPv6 GRE Forward (tab-g6fwd) ----------
+// A tunnel of its own for two servers whose IPv4 path carries no data while
+// IPv6 does: ip6gre between the public IPv6 addresses, the ports DNAT'd on the
+// Iran side. The Iran server makes and drives a link; the foreign server only
+// imports a bundle when the two panels cannot talk yet (g6fwd*.go).
+let _g6 = null;            // last GET /api/g6fwd
+let _g6Timer = null;       // job poll
+const _g6Live = {};        // link id -> live view
+let _g6Rows = null;        // ports being edited in the form: [{port, to, proto, nat}]
+
+const G6_STEPS = {
+  check: 'Check both servers and the data paths',
+  foreign: 'Bring up the foreign side',
+  local: 'Bring up this side',
+  verify: 'Ping and data through the link',
+  confirm: 'Confirm the foreign side',
+  rollback: 'Take both sides down',
+};
+
+async function loadG6() {
+  const body = $('g6Body');
+  if (!body) return;
+  try {
+    _g6 = await api('/api/g6fwd');
+  } catch (e) {
+    body.innerHTML = stateError(e.message, null, true);
+    return;
+  }
+  renderG6();
+  if ((_g6.links || []).some(l => l.job && l.job.state === 'running')) g6Poll();
+}
+
+function g6Badge() {
+  const b = $('g6Badge');
+  if (!b) return;
+  const ls = (_g6 && _g6.links) || [];
+  const up = ls.filter(l => l.state === 'up').length;
+  b.className = 'badge ' + (ls.length === 0 ? 'dim' : up === ls.length ? 'ok' : up ? 'warn' : 'err');
+  b.textContent = ls.length === 0 ? tr('', 'No link yet') : docTpl('{0} of {1} up', [up, ls.length]);
+}
+
+function g6StateText(l) {
+  return {
+    up: tr('', 'Up'), pending: tr('', 'Starting…'), waiting: tr('', 'Waiting for the foreign server'),
+    down: tr('', 'Stopped'), failed: tr('', 'Failed'), new: tr('', 'Not started'),
+  }[l.state] || l.state;
+}
+
+function g6PortsText(ps) {
+  return (ps || []).map(p => {
+    let s = String(p.port) + (p.to ? '→' + p.to : '') + '/' + p.proto;
+    if (p.nat_back) s += ' +NAT';
+    return s;
+  }).join(', ');
+}
+
+function g6TestsTable(ts) {
+  if (!ts || !ts.length) return '';
+  const fam = { ipv4: 'IPv4', ipv6: 'IPv6', tunnel: tr('', 'Through the link') };
+  const rows = ts.map(t => `<tr><td>${esc(fam[t.family] || t.family)}</td><td>${esc(t.proto.toUpperCase())}</td><td data-no-i18n>${t.size} B</td>
+    <td class="${t.ok ? 'g6-ok' : 'g6-bad'}">${t.ok ? esc(tr('', 'Passes')) + (t.ms ? ` <span data-no-i18n>${t.ms} ms</span>` : '') : esc(tr('', 'Fails')) + ` <small data-no-i18n>${esc(t.error || '')}</small>`}</td></tr>`).join('');
+  return `<table class="sp-ttable g6-tests"><thead><tr><th>${esc(tr('', 'Path'))}</th><th>${esc(tr('', 'Protocol'))}</th><th>${esc(tr('', 'Size'))}</th><th>${esc(tr('', 'Result'))}</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function g6JobBlock(j) {
+  if (!j) return '';
+  const icon = s => s === 'ok' ? '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>'
+    : s === 'fail' ? '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+    : s === 'run' ? '<span class="ent-spinner"></span>' : '';
+  const steps = (j.steps || []).map(s => `<li class="sw-step ${esc(s.state)}"><span class="sw-step-ic">${icon(s.state)}</span>
+      <div><b>${esc(tr('', G6_STEPS[s.key] || s.key))}</b>${s.detail ? `<small data-no-i18n>${esc(s.detail)}</small>` : ''}</div></li>`).join('');
+  let res = '';
+  if (j.state === 'ok') res = `<div class="sw-result ok">${esc(tr('', 'Done.'))}</div>`;
+  else if (j.state === 'rolled_back') res = `<div class="sw-result warn">${esc(tr('', 'It did not work, so both servers were put back as they were.'))}<small data-no-i18n>${esc(j.error || '')}</small></div>`;
+  else if (j.state === 'failed') res = `<div class="sw-result err" data-no-i18n>${esc(j.error || '')}</div>`;
+  const warn = (j.warnings || []).length ? `<div class="sw-result warn"><b>${esc(tr('', 'On the foreign server'))}</b>${j.warnings.map(w => `<small data-no-i18n>${esc(w)}</small>`).join('')}</div>` : '';
+  return `<ol class="sw-steps">${steps}</ol>${res}${warn}${g6TestsTable(j.tests)}`;
+}
+
+function g6HealthBlock(v) {
+  if (!v) return '';
+  const h = v.health || {}, p = v.peer_health;
+  const dot = (on, label) => `<span class="sp-hdot ${on ? 'on' : 'off'}"></span>${esc(label)}`;
+  const ctr = (h.counters || []).map(c => `<span class="g6-ctr" data-no-i18n>${esc(c.rule)}: ${c.packets} pkts / ${fmtBytes(c.bytes)}</span>`).join('');
+  const errs = (h.rx_errors || 0) + (h.tx_errors || 0), drops = (h.rx_dropped || 0) + (h.tx_dropped || 0);
+  let out = `<div class="sp-health">
+      ${dot(h.unit, tr('', 'Service'))}
+      ${dot(h.dev, tr('', 'Device'))}
+      ${dot(h.ping_ok, h.ping_ok ? docTpl('Ping {0} ms', [Number(h.ping_ms).toFixed(1)]) : tr('', 'No ping'))}
+      <span class="sp-hs" data-no-i18n>RX ${fmtBytes(h.rx_bytes || 0)} · TX ${fmtBytes(h.tx_bytes || 0)}</span>
+      <span class="sp-hs ${errs || drops ? 'g6-bad' : ''}">${esc(docTpl('Errors {0}, dropped {1}', [errs, drops]))}</span>
+    </div>`;
+  if (ctr) out += `<div class="g6-ctrs">${ctr}</div>`;
+  if (h.local6_now) out += `<div class="sw-result warn">${esc(docTpl("This server's IPv6 is now {0}; the link follows it within two minutes.", [h.local6_now]))}</div>`;
+  const warns = (h.warnings || []).concat((p && p.warnings) || []);
+  if (warns.length) out += `<div class="sw-result warn"><b>${esc(tr('', 'Ports with no service behind them on the foreign server'))}</b>${warns.map(w => `<small data-no-i18n>${esc(w)}</small>`).join('')}</div>`;
+  if (p) out += `<div class="sp-health"><b>${esc(tr('', 'Foreign side'))}</b>${dot(p.unit, tr('', 'Service'))}${dot(p.ping_ok, p.ping_ok ? docTpl('Ping {0} ms', [Number(p.ping_ms).toFixed(1)]) : tr('', 'No ping'))}</div>`;
+  else if (v.peer_error) out += `<div class="sw-result warn">${esc(tr('', 'The foreign panel did not answer'))}<small data-no-i18n>${esc(v.peer_error)}</small></div>`;
+  return out;
+}
+
+function g6LinkCard(l) {
+  const iran = l.role === 'iran';
+  const running = l.job && l.job.state === 'running';
+  const cls = l.state === 'up' ? 'ok' : l.state === 'failed' ? 'err' : l.state === 'pending' || l.state === 'waiting' ? 'warn' : 'dim';
+  const carries = l.tunnel ? `<span class="sw-badge">${esc(docTpl('Carries tunnel {0}', [l.tunnel_name || String(l.tunnel - 1)]))}</span>` : '';
+  const acts = [];
+  if (!running) {
+    acts.push(`<button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" data-g6="live" data-id="${l.id}">${esc(tr('', 'Live status'))}</button>`);
+    if (iran) {
+      acts.push(`<button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" data-g6="test" data-id="${l.id}">${esc(tr('', 'Test data paths'))}</button>`);
+      if (!l.tunnel) acts.push(`<button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" data-g6="edit" data-id="${l.id}">${esc(tr('', 'Edit'))}</button>`);
+      if (l.enabled) acts.push(`<button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" data-g6="stop" data-id="${l.id}">${esc(tr('', 'Stop'))}</button>`);
+      else if (l.state !== 'waiting' || l.remote6) acts.push(`<button type="button" class="hashem-btn hashem-btn-primary u-btn-30" data-g6="start" data-id="${l.id}">${esc(tr('', 'Start'))}</button>`);
+    } else if (l.enabled) {
+      acts.push(`<button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" data-g6="stop" data-id="${l.id}">${esc(tr('', 'Stop'))}</button>`);
+    }
+    if (!l.tunnel) acts.push(`<button type="button" class="hashem-btn hashem-btn-ghost u-btn-30 g6-danger" data-g6="remove" data-id="${l.id}">${esc(tr('', 'Remove'))}</button>`);
+  }
+  const live = _g6Live[l.id];
+  return `<div class="g6-link" id="g6Link${l.id}">
+    <div class="g6-head"><b data-no-i18n>${esc(l.name || ('#' + l.id))}</b> <span class="badge ${cls}">${esc(g6StateText(l))}</span>
+      <span class="sw-badge">${esc(iran ? tr('', 'Iran side') : tr('', 'Foreign side'))}</span>${carries}</div>
+    <dl class="g6-facts" data-no-i18n>
+      <dt>${esc(tr('', 'This server'))}</dt><dd class="u-mono">${esc(l.local6 || '—')}</dd>
+      <dt>${esc(tr('', 'Other server'))}</dt><dd class="u-mono">${esc(l.remote6 || tr('', 'learned from the bundle import'))}${l.remote4 ? ' · ' + esc(l.remote4) : ''}</dd>
+      <dt>${esc(tr('', 'Device'))}</dt><dd class="u-mono">h6f${l.id} · key ${l.key} · ${esc(l.iran_in)} ⇄ ${esc(l.foreign_in)} · MTU ${l.mtu}</dd>
+      ${iran ? `<dt>${esc(tr('', 'Ports'))}</dt><dd class="u-mono">${esc(g6PortsText(l.ports) || '—')}</dd>` : ''}
+    </dl>
+    ${l.last_error ? `<div class="sw-result err" data-no-i18n>${esc(l.last_error)}</div>` : ''}
+    ${l.job ? g6JobBlock(l.job) : ''}
+    ${live ? g6HealthBlock(live) : ''}
+    <div class="sp-acts">${acts.join('')}</div>
+    <div id="g6Edit${l.id}"></div>
+  </div>`;
+}
+
+function renderG6() {
+  const d = _g6, body = $('g6Body');
+  g6Badge();
+  const man = d.manual || {};
+  const manual = man.found ? `<div class="sw-result warn"><b>${esc(tr('', 'A hand-made tunnel of this kind was found'))}</b>
+      <small data-no-i18n>${esc([man.unit, man.script, man.dev && ('device ' + man.dev), man.key && ('key ' + man.key), man.table && ('table ' + man.table), (man.nets || []).join(' '), (man.ports || []).length && ('ports ' + man.ports.join(', '))].filter(Boolean).join(' · '))}</small>
+      <small>${esc(tr('', 'The panel never changes or removes it. Its device, key, network, routing table and ports are kept out of every new link.'))}</small></div>` : '';
+  const links = (d.links || []).map(g6LinkCard).join('') || `<p class="qs-hint">${esc(tr('', 'No link yet.'))}</p>`;
+  if (!$('g6Links')) {
+    // the forms are drawn once, so a poll never wipes what is being typed
+    body.innerHTML = '<div id="g6Manual"></div><div class="g6-links" id="g6Links"></div><div id="g6Forms"></div>';
+    g6DrawForms();
+    body.onclick = e => {
+      const b = e.target.closest('[data-g6]');
+      if (b) g6Action(b.dataset.g6, +b.dataset.id);
+    };
+  }
+  $('g6Manual').innerHTML = manual;
+  $('g6Links').innerHTML = links;
+}
+
+function g6DrawForms() {
+  $('g6Forms').innerHTML = g6NewForm() + g6ImportForm();
+  g6BindForm();
+}
+
+function g6RowsHTML() {
+  return _g6Rows.map((r, i) => `<div class="g6-prow" data-row="${i}">
+      <input class="hashem-input u-ltr u-mono" data-f="port" value="${esc(String(r.port || ''))}" inputmode="numeric" placeholder="443" aria-label="${esc(tr('', 'Port'))}">
+      <input class="hashem-input u-ltr u-mono" data-f="to" value="${esc(r.to ? String(r.to) : '')}" inputmode="numeric" placeholder="${esc(tr('', 'same'))}" aria-label="${esc(tr('', 'Port on the foreign server'))}">
+      <select class="hashem-input" data-f="proto" aria-label="${esc(tr('', 'Protocol'))}">${['tcp', 'udp', 'both'].map(p => `<option value="${p}"${p === r.proto ? ' selected' : ''}>${p === 'both' ? 'TCP + UDP' : p.toUpperCase()}</option>`).join('')}</select>
+      <label class="g6-nat${r.proto === 'tcp' ? ' u-dim' : ''}"><input type="checkbox" data-f="nat"${r.nat ? ' checked' : ''}${r.proto === 'tcp' ? ' disabled' : ''}> ${esc(tr('', 'NAT back (UDP)'))}</label>
+      <button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" data-g6row="del" aria-label="${esc(tr('', 'Remove port'))}">×</button>
+    </div>`).join('');
+}
+
+function g6RowsSpec() {
+  return _g6Rows.filter(r => r.port).map(r => String(r.port) + (r.to && r.to !== r.port ? '=' + r.to : '') + '/' + r.proto + (r.nat && r.proto !== 'tcp' ? '+nat' : '')).join(', ');
+}
+
+function g6NewForm() {
+  const d = _g6;
+  if (!_g6Rows) _g6Rows = [{ port: '', to: '', proto: 'tcp', nat: false }];
+  const targets = (d.targets || []).map(t => `<option value="${t.tunnel}" data-r6="${esc(t.remote6 || '')}">${esc(docTpl('{0} ({1})', [t.name || tr('', 'tunnel'), t.remote4]))}</option>`).join('');
+  return `<div class="sp-sub"><b>${esc(tr('', 'New link (on the Iran server)'))}</b>
+    <p class="qs-hint">${esc(tr('', 'Before anything changes, both servers are checked: public IPv6 on both, real data (64 and 1200 bytes, TCP and UDP) over IPv4 and over IPv6, and the ports are free here. The foreign side comes up first, then this one; if either fails, both are taken down again. SSH and the panel ports are never forwarded.'))}</p>
+    <div class="sp-grid">
+      <label class="qs-label" for="g6Name">${esc(tr('', 'Name'))}</label>
+      <input class="hashem-input" id="g6Name" maxlength="40" autocomplete="off">
+      <label class="qs-label" for="g6Target">${esc(tr('', 'Foreign server'))}</label>
+      <select class="hashem-input" id="g6Target">${targets}<option value="bundle">${esc(tr('', 'Another server (paste a bundle there)'))}</option></select>
+      <div class="sp-row2">
+        <div><label class="qs-label" for="g6Local6">${esc(tr('', "This server's IPv6"))}</label><input class="hashem-input u-ltr u-mono" id="g6Local6" value="${esc(d.local6 || '')}" placeholder="${esc(tr('', 'Found by itself'))}" autocomplete="off"></div>
+        <div><label class="qs-label" for="g6Remote6">${esc(tr('', "The foreign server's IPv6"))}</label><input class="hashem-input u-ltr u-mono" id="g6Remote6" placeholder="${esc(tr('', 'Asked from the foreign panel'))}" autocomplete="off"></div>
+      </div>
+      <span class="qs-label">${esc(tr('', 'Ports'))}</span>
+      <div class="g6-ports" id="g6Ports">${g6RowsHTML()}</div>
+      <div><button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" id="g6AddRow">${esc(tr('', 'Add port'))}</button></div>
+      <p class="qs-hint">${esc(tr('', 'NAT back (UDP only): the foreign service then sees the Iran server\'s inner address instead of the user\'s, and a service listening on 0.0.0.0 answers into the link. Without it, such a service answers from its public IP and the user gets nothing. TCP always keeps the user\'s real IP.'))}</p>
+      <label class="qs-label" for="g6MTU">MTU</label>
+      <input class="hashem-input u-ltr u-mono" id="g6MTU" value="${(d.mtu && d.mtu.default) || 1380}" inputmode="numeric">
+      <div class="sp-acts"><button type="button" class="hashem-btn hashem-btn-primary u-btn-30" id="g6Create">${esc(tr('', 'Check and bring up'))}</button></div>
+      <div id="g6CreateOut"></div>
+    </div></div>`;
+}
+
+function g6ImportForm() {
+  return `<div class="sp-sub"><b>${esc(tr('', 'Import a bundle (on the foreign server)'))}</b>
+    <p class="qs-hint">${esc(tr('', 'When the Iran panel cannot reach this panel over a tunnel yet, it makes a bundle. Paste it here: this side comes up and tells the Iran panel over IPv6, which checks the link and confirms it. A side that is not confirmed within 5 minutes goes down again.'))}</p>
+    <textarea class="hashem-input u-ltr u-mono sw-bundle" id="g6Bundle" rows="3" placeholder="hg6_…" aria-label="${esc(tr('', 'Bundle'))}"></textarea>
+    <div class="sp-acts"><button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" id="g6Import">${esc(tr('', 'Import'))}</button></div>
+  </div>`;
+}
+
+function g6ReadRows() {
+  document.querySelectorAll('#g6Ports .g6-prow').forEach(row => {
+    const r = _g6Rows[+row.dataset.row];
+    if (!r) return;
+    r.port = parseInt(row.querySelector('[data-f="port"]').value, 10) || '';
+    r.to = parseInt(row.querySelector('[data-f="to"]').value, 10) || '';
+    r.proto = row.querySelector('[data-f="proto"]').value;
+    r.nat = row.querySelector('[data-f="nat"]').checked;
+  });
+}
+
+function g6BindForm() {
+  const ports = $('g6Ports');
+  if (ports) {
+    ports.onchange = () => { g6ReadRows(); ports.innerHTML = g6RowsHTML(); };
+    ports.onclick = e => {
+      const b = e.target.closest('[data-g6row]');
+      if (!b) return;
+      g6ReadRows();
+      _g6Rows.splice(+b.closest('.g6-prow').dataset.row, 1);
+      if (!_g6Rows.length) _g6Rows.push({ port: '', to: '', proto: 'tcp', nat: false });
+      ports.innerHTML = g6RowsHTML();
+    };
+  }
+  const tgt = $('g6Target');
+  if (tgt) tgt.onchange = () => {
+    const o = tgt.selectedOptions[0];
+    if ($('g6Remote6') && o) $('g6Remote6').value = o.dataset.r6 || '';
+  };
+  if (tgt && tgt.onchange) tgt.onchange();
+  if ($('g6AddRow')) $('g6AddRow').onclick = () => { g6ReadRows(); _g6Rows.push({ port: '', to: '', proto: 'tcp', nat: false }); ports.innerHTML = g6RowsHTML(); };
+  if ($('g6Create')) $('g6Create').onclick = g6CreateClick;
+  if ($('g6Import')) $('g6Import').onclick = g6ImportClick;
+}
+
+async function g6CreateClick() {
+  g6ReadRows();
+  const spec = g6RowsSpec();
+  if (!spec) { toastErr(tr('', 'Pick at least one port'), ''); return; }
+  const t = $('g6Target').value;
+  const req = { action: 'create', name: $('g6Name').value.trim(), local6: $('g6Local6').value.trim(), remote6: $('g6Remote6').value.trim(),
+    ports: spec, mtu: parseInt($('g6MTU').value, 10) || 0 };
+  if (t !== 'bundle') req.target = parseInt(t, 10);
+  const btn = $('g6Create');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/g6fwd', req);
+    _g6Rows = null;
+    g6DrawForms();
+    if (r.bundle) {
+      await loadG6();
+      $('g6CreateOut').innerHTML = `<div class="sw-result warn">${esc(tr('', 'Paste this bundle into the IPv6 GRE Forward tab on the foreign server. That side comes up and tells this panel, which then checks and confirms the link.'))}
+        <textarea class="hashem-input sw-bundle" readonly aria-label="${esc(tr('', 'Bundle'))}" data-no-i18n>${esc(r.bundle)}</textarea></div>`;
+      return;
+    }
+    toastOk(tr('', 'Checking both servers'), '');
+    await loadG6();
+    g6Poll();
+  } catch (e) {
+    toastErr(tr('', 'The link was not made'), e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function g6ImportClick() {
+  const b = $('g6Bundle').value.trim();
+  if (!b) return;
+  try {
+    const r = await api('/api/g6fwd', { action: 'import', bundle: b });
+    toastOk(tr('', 'This side is up'), (r.warnings || []).join(' · '));
+    await loadG6();
+  } catch (e) {
+    toastErr(tr('', 'The bundle was not imported'), e.message);
+  }
+}
+
+async function g6Action(act, id) {
+  const l = ((_g6 && _g6.links) || []).find(x => x.id === id);
+  if (!l) return;
+  if (act === 'live') {
+    try {
+      const r = await api('/api/g6fwd?live=1&id=' + id);
+      _g6Live[id] = (r.links || [])[0];
+      renderG6();
+    } catch (e) { toastErr(tr('', 'Could not read the link'), e.message); }
+    return;
+  }
+  if (act === 'edit') {
+    _g6Rows = null;
+    const box = $('g6Edit' + id);
+    box.innerHTML = `<div class="sp-grid">
+      <label class="qs-label" for="g6EdPorts${id}">${esc(tr('', 'Ports'))}</label>
+      <input class="hashem-input u-ltr u-mono" id="g6EdPorts${id}" value="${esc(g6SpecOf(l.ports))}">
+      <p class="qs-hint">${esc(tr('', 'Like 443/tcp, 1050/udp+nat, 8080=80/tcp (+nat: NAT back for UDP).'))}</p>
+      <label class="qs-label" for="g6EdMTU${id}">MTU</label>
+      <input class="hashem-input u-ltr u-mono" id="g6EdMTU${id}" value="${l.mtu}" inputmode="numeric">
+      <div class="sp-acts"><button type="button" class="hashem-btn hashem-btn-primary u-btn-30" id="g6EdSave${id}">${esc(tr('', 'Save and apply on both servers'))}</button></div></div>`;
+    $('g6EdSave' + id).onclick = async () => {
+      try {
+        await api('/api/g6fwd', { action: 'edit', id, ports: $('g6EdPorts' + id).value, mtu: parseInt($('g6EdMTU' + id).value, 10) || 0 });
+        await loadG6();
+        g6Poll();
+      } catch (e) { toastErr(tr('', 'Not saved'), e.message); }
+    };
+    return;
+  }
+  if (act === 'remove' || act === 'stop') {
+    const q = act === 'remove'
+      ? tr('', 'Remove this link on both servers? Its ports stop being forwarded at once.')
+      : tr('', 'Stop this link on both servers? Its ports stop being forwarded at once.');
+    if (!await entConfirm(tr('', act === 'remove' ? 'Remove link' : 'Stop link'), q, tr('', act === 'remove' ? 'Remove' : 'Stop'))) return;
+  }
+  try {
+    await api('/api/g6fwd', { action: act, id });
+    delete _g6Live[id];
+    await loadG6();
+    g6Poll();
+  } catch (e) {
+    toastErr(tr('', 'Failed'), e.message);
+  }
+}
+
+function g6SpecOf(ps) {
+  return (ps || []).map(p => String(p.port) + (p.to ? '=' + p.to : '') + '/' + p.proto + (p.nat_back ? '+nat' : '')).join(', ');
+}
+
+function g6Poll() {
+  clearInterval(_g6Timer);
+  _g6Timer = setInterval(async () => {
+    if (!$('tab-g6fwd') || $('tab-g6fwd').hidden) { clearInterval(_g6Timer); _g6Timer = null; return; }
+    try { _g6 = await api('/api/g6fwd'); } catch (_) { return; }
+    renderG6();
+    if (!(_g6.links || []).some(l => l.job && l.job.state === 'running')) { clearInterval(_g6Timer); _g6Timer = null; }
+  }, 1200);
 }
 
 // ---------- Spoof Tunnel (tab-spoof) ----------

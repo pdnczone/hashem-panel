@@ -478,6 +478,12 @@ func autopilotOnSnapshot(s *HubSnapshot) {
 			ts.Key = apKey(l)
 			dirty = true
 		}
+		// A tunnel carried by an IPv6 GRE Forward link serves its users over
+		// that link while its own carrier is down: Autopilot leaves it alone.
+		if g6Carries(l.ID) {
+			delete(ap.downSince, l.ID)
+			continue
+		}
 		// A blocked path is "degraded" in the health model (the service runs
 		// and GRE is up, but the foreign server holds no session); "down" is
 		// only a stopped service with no GRE, which apGate leaves alone. So

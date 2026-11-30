@@ -1877,6 +1877,7 @@
       <button role="tab" aria-selected="false" aria-controls="tab-nodes" tabindex="-1" class="nav-item" data-tab="nodes" id="nodesNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="2.5" width="6" height="5" rx="1"/><rect x="2.5" y="16.5" width="6" height="5" rx="1"/><rect x="15.5" y="16.5" width="6" height="5" rx="1"/><path d="M12 7.5v4.5M5.5 16.5V12h13v4.5"/></svg><span data-i18n="nav_nodes">Nodes</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-setup" tabindex="-1" class="nav-item" data-tab="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span data-i18n="nav_setup">Setup</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-xray" tabindex="-1" class="nav-item" data-tab="xray" id="xrayNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 5l7 7-7 7"/><path d="M20 5l-7 7 7 7"/></svg><span data-i18n="nav_xray">Xray</span><span class="nav-lock hidden" id="navXrayPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
+      <button role="tab" aria-selected="false" aria-controls="tab-g6fwd" tabindex="-1" class="nav-item" data-tab="g6fwd" id="g6Nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span data-i18n="nav_g6fwd">IPv6 GRE Forward</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-autopilot" tabindex="-1" class="nav-item" data-tab="autopilot" id="autopilotNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2.5 14.6 9l6.9 2.2-6.9 2.2L12 20l-2.6-6.6L2.5 11.2 9.4 9z"/></svg><span data-i18n="nav_autopilot">Autopilot</span><span class="nav-lock hidden" id="navAutopilotPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-customers" tabindex="-1" class="nav-item" data-tab="customers" id="customersNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span data-i18n="nav_customers">Customers</span><span class="nav-lock hidden" id="navCustomersPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-logs" tabindex="-1" class="nav-item" data-tab="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="nav_logs">Logs</span></button>
@@ -3700,6 +3701,19 @@
           <div id="xrayWizard"></div>
         </div>
       </section>
+      <!-- Tab: IPv6 GRE Forward (g6fwd*.go; loadG6 in app.js) -->
+      <section id="tab-g6fwd" role="tabpanel" hidden>
+        <div class="tunnel-card u-mb-20">
+          <div class="tc-header u-bb-ln u-pb-16 u-mb-16">
+            <div>
+              <span class="tc-title u-fs-18 u-fw-700" data-i18n="g6_title">IPv6 GRE Forward</span>
+              <div class="qs-hint u-mt-4" data-i18n="g6_sub">A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works. GRE runs between the public IPv6 addresses with its own key; the chosen ports of the Iran server are forwarded in the kernel to the foreign server, which sees the user's real IP. A tunnel of another kind can also be swapped onto it from its Swap button.</div>
+            </div>
+            <span class="badge dim" id="g6Badge">No link yet</span>
+          </div>
+          <div id="g6Body"><div class="ent-skel u-h-14"></div></div>
+        </div>
+      </section>
       <!-- Nodes: one central panel drives the other servers (node*.go; loadNodes in app.js) -->
       <section id="tab-nodes" role="tabpanel" hidden>
         <div class="tunnel-card u-mb-20">
@@ -4207,7 +4221,7 @@
                 <b>This removes every tunnel on this server at once, and it cannot be undone.</b>
                 <ul class="danger-list">
                   <li>Every user who connects through this server is cut off right away.</li>
-                  <li>Removed: the FRP, Backhaul and GRE tunnels (every foreign server), the extra Iran hubs this server serves, the Xray tunnel, Bagher and the Spoof tunnel, with their services, interfaces, firewall rules and configs.</li>
+                  <li>Removed: the FRP, Backhaul and GRE tunnels (every foreign server), the extra Iran hubs this server serves, the Xray tunnel, Bagher, the Spoof tunnel and the IPv6 GRE Forward links, with their services, interfaces, firewall rules and configs.</li>
                   <li>Kept: the panel, its login and settings, the license, the Watchdog's backups, the customers' records and the cluster's links to other hubs. Customers' tunnels stop working, because the tunnels they run over are gone.</li>
                   <li>The other servers are not changed: remove the tunnel on each foreign server too, or it keeps trying to connect.</li>
                   <li>Getting the tunnels back means setting them up again, or restoring a backup in the Watchdog tab.</li>

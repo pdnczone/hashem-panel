@@ -1030,6 +1030,24 @@ html[dir="rtl"] .ht-wires { transform: scaleX(-1); }
 .sp-ttable td { padding: 4px 8px; color: var(--tx); border-bottom: 1px solid var(--ln2); }
 @media (max-width: 560px) { .sp-row3 { grid-template-columns: 1fr; } .sp-row2 { grid-template-columns: 1fr; } }
 
+/* ---- IPv6 GRE Forward tab (renderG6 in app.js) ---- */
+.g6-links { display: grid; gap: 14px; }
+.g6-link { border: 1px solid var(--ln); border-radius: var(--r-md); padding: 14px; background: var(--s2); }
+.g6-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--tx); }
+.g6-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: var(--fs-small); }
+.g6-facts dt { color: var(--dim); }
+.g6-facts dd { margin: 0; color: var(--tx); overflow-wrap: anywhere; }
+.g6-ok { color: var(--ok); }
+.g6-bad { color: var(--er); }
+.g6-tests td small { color: var(--dim); margin-inline-start: 6px; }
+.g6-ctrs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -8px 0 12px; font-size: var(--fs-small); color: var(--mu); }
+.g6-ports { display: grid; gap: 8px; }
+.g6-prow { display: grid; grid-template-columns: 1fr 1fr 1.2fr auto auto; gap: 8px; align-items: center; }
+.g6-prow .hashem-input { margin-bottom: 0; }
+.g6-nat { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--tx2); white-space: nowrap; }
+.g6-danger { color: var(--er); }
+@media (max-width: 560px) { .g6-prow { grid-template-columns: 1fr 1fr; } .g6-facts { grid-template-columns: 1fr; } }
+
 /* ---- Xray tab (renderXray in app.js) ---- */
 .xr-stack { display: grid; gap: 14px; }
 #xrayTop:not(:empty), #xrayLinks:not(:empty) { margin-bottom: 14px; }

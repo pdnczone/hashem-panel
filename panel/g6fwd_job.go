@@ -1025,3 +1025,19 @@ func g6Create(w http.ResponseWriter, r *http.Request, req g6PostRequest) {
 	}
 	writeJSON(w, map[string]any{"status": "started", "link": g6Public(l), "job": j})
 }
+
+// g6DropForRemovedTunnel takes away the link that carried a tunnel that was
+// just removed (base: it was the first tunnel), on both servers; and every
+// carrying link when no tunnel is left at all.
+func g6DropForRemovedTunnel(peerID int, base bool) {
+	none := len(loadPeers()) == 0 && !tunnelExists()
+	for _, l := range loadG6().Links {
+		tid, ok := l.tunnelID()
+		if !ok {
+			continue
+		}
+		if none || tid == peerID || (base && tid == mainTunnelID) {
+			_ = g6StopBoth(l, true, "its tunnel was removed", &g6Job{ID: l.ID})
+		}
+	}
+}

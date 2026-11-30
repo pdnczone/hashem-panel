@@ -2735,6 +2735,23 @@ spoof_mark_enabled() {
 
 # cli_spoof: terminal entry for the Spoof Tunnel. Mutating actions need Pro,
 # checked through the panel binary (same key/rules as the panel).
+# cli_g6fwd: IPv6 GRE Forward links (the panel binary does the work; new
+# links are made in the panel's IPv6 GRE Forward tab on the Iran server).
+cli_g6fwd() {
+    if [[ ! -x "$PANEL_BIN" ]]; then
+        echo -e "${RED}[!] The panel is not installed on this server; IPv6 GRE Forward needs it.${NC}"
+        return 1
+    fi
+    "$PANEL_BIN" g6fwd "$@"
+}
+
+# g6fwd_watch: "G6 id=N tunnel=T role=R unit=active ping=ok peer=IP" per
+# running link, for watchdog_check.
+g6fwd_watch() {
+    [[ -x "$PANEL_BIN" && -s /etc/gre-panel/g6fwd.json ]] || return 0
+    timeout 30 "$PANEL_BIN" g6fwd check 2>/dev/null
+}
+
 cli_spoof() {
     local SUB="${1:-status}"
     case "$SUB" in
@@ -8725,6 +8742,32 @@ except Exception:
         DETAIL=$(IFS="; "; echo "${ERR_PARTS[*]}")
     fi
 
+    # IPv6 GRE Forward links: a tunnel carried by one counts as up when its
+    # link answers (its own carrier is expected to be down then), and a link
+    # that does not answer makes the status down.
+    local G6L G6BAD=() G6MAIN=""
+    while read -r G6L; do
+        [[ "$G6L" == G6\ * ]] || continue
+        local G6ID G6T G6U G6P
+        G6ID=$(sed -n 's/.* id=\([0-9]*\).*/\1/p' <<<"$G6L")
+        G6T=$(sed -n 's/.* tunnel=\([0-9]*\).*/\1/p' <<<"$G6L")
+        G6U=$(sed -n 's/.* unit=\([a-z]*\).*/\1/p' <<<"$G6L")
+        G6P=$(sed -n 's/.* ping=\([a-z]*\).*/\1/p' <<<"$G6L")
+        if [[ "$G6U" == active && "$G6P" == ok ]]; then
+            [[ "$G6T" == 1 ]] && G6MAIN="$G6ID"
+        else
+            G6BAD+=("IPv6 GRE Forward link $G6ID: service $G6U, ping $G6P")
+        fi
+    done < <(g6fwd_watch)
+    if [[ -n "$G6MAIN" && "$STATUS" != up ]]; then
+        STATUS="up"
+        DETAIL="carried by IPv6 GRE Forward link $G6MAIN (ping OK); its own carrier: ${DETAIL:-down}"
+    fi
+    if (( ${#G6BAD[@]} )); then
+        STATUS="down"
+        DETAIL="${DETAIL:+$DETAIL; }$(IFS="; "; echo "${G6BAD[*]}")"
+    fi
+
     echo "WATCHDOG status=$STATUS fails=$FAILS detail=$DETAIL"
     return 0
 }
@@ -10814,7 +10857,9 @@ menu_tunnel() {
             "6|Carrier|Direct GRE, FOU (UDP) or WSS (TLS) under the tunnel." \
             "7|Route to Iran|Foreign side: dial the Iran server over GRE, its public IP, or auto." \
             "8|Restart tunnel services|GRE, FRP and Backhaul; the panel keeps running." \
-            "9|Tear down all tunnels|Removes every tunnel on this server; the panel stays."
+            "9|Tear down all tunnels|Removes every tunnel on this server; the panel stays." \
+            "-|IPv6" \
+            "10|IPv6 GRE Forward|Ports over GRE on IPv6 when IPv4 between the servers carries no data."
         case "$c" in
             1) ui_run "Tunnel status" check_status ;;
             2) ui_run "Peers and bundle" show_iran_bundle ;;
@@ -10825,6 +10870,36 @@ menu_tunnel() {
             7) ui_run "Route to Iran" menu_dial_route ;;
             8) ui_run "Restart tunnel services" restart_all ;;
             9) ui_run "Tear down all tunnels" remove_tunnel ;;
+            10) menu_g6fwd ;;
+            0) return 0 ;;
+        esac
+    done
+}
+
+# ------------------------------------------------------ IPv6 GRE Forward ----
+menu_g6fwd() {
+    local c B ID
+    while true; do
+        ui_menu c "IPv6 GRE Forward" "$(cli_g6fwd status 2>&1)" \
+            "1|Status|Links, their services and ports; a manual pdtun tunnel is shown, never changed." \
+            "2|Import a bundle|Foreign server: paste the hg6_ bundle the Iran panel made." \
+            "3|Start a link|Iran server: check both servers and bring the link up on both." \
+            "4|Stop a link|This server only; stop it on the other server too." \
+            "-|New links are made in the panel: IPv6 GRE Forward tab on the Iran server."
+        case "$c" in
+            1) ui_run "IPv6 GRE Forward" cli_g6fwd status ;;
+            2)
+                ui_page "IPv6 GRE Forward: import a bundle"
+                ui_ask B "Bundle (hg6_...)"
+                [[ -z "$B" ]] && { ui_pause; continue; }
+                ui_run "Import the bundle" cli_g6fwd import "$B"
+                ;;
+            3|4)
+                ui_page "IPv6 GRE Forward"
+                ui_ask ID "Link number"
+                [[ "$ID" =~ ^[0-9]+$ ]] || { ui_pause; continue; }
+                if [[ "$c" == 3 ]]; then ui_run "Start link $ID" cli_g6fwd start "$ID"; else ui_run "Stop link $ID" cli_g6fwd stop "$ID"; fi
+                ;;
             0) return 0 ;;
         esac
     done
@@ -11493,6 +11568,7 @@ Usage:
   hashem optimize | restore | tune-status
   hashem carrier [status|mode auto|direct|fou:P|wss:P|set direct|fou:P|wss:P|next] # multi-carrier failover
   hashem ssh-fwd [status|enable|disable|gen-key|clear-dnat] # SSH port forward carrier
+  hashem g6fwd [status | check | import hg6_... | start ID | stop ID]   # IPv6 GRE Forward: ports over GRE on IPv6 when IPv4 carries no data
   hashem dial [status|auto|gre|public]         # foreign side: reach the Iran hub over GRE, its public IP, or auto (GRE if it works)
   hashem perf status|apply|reset|enc on|off|comp on|off|tcpmux on|off|autopool on|off
   hashem perf proxy-protocol off|v1|v2 | bandwidth MB | health-check on|off | backhaul-pool N
@@ -12963,6 +13039,7 @@ if [[ $# -gt 0 ]]; then
             menu_backhaul ;;
         backhaul-migrate) cli_backhaul_migrate ;;
         spoof|spoof-tunnel) shift; cli_spoof "$@" ;;
+        g6fwd|ipv6-gre-forward) shift; cli_g6fwd "$@" ;;
         xray|xray-tunnel) shift; cli_xray "$@" ;;
         remove-tunnel)
             case "${2:-}" in

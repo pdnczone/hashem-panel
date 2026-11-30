@@ -72,6 +72,8 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/doctor/extra` | session | `handleDoctorExtraGet` |
 | `GET` | `/api/errors` | session | `handleErrors` |
 | `GET` | `/api/fleet` | session | `handleFleet` |
+| `GET` | `/api/g6fwd` | session | `handleG6Get` |
+| `POST` | `/api/g6fwd` | session + CSRF | `handleG6Post` |
 | `GET` | `/api/health` | none | `handleHealth` |
 | `GET` | `/api/history` | session | `handleHistoryGet` |
 | `GET` | `/api/license` | session | `handleLicenseGet` |
@@ -183,4 +185,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 159 routes.
+Total: 161 routes.

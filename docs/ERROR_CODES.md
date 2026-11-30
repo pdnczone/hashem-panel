@@ -239,6 +239,15 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | --- | --- | --- | --- |
 | `E-SPOOF-01` | 400 | the spoof bundle could not be made | Fill in what the message names in the Spoof form, then make the bundle again. |
 
+## E-G6-xx — G6
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-G6-01` | 400 | the IPv6 GRE Forward request is not valid | Fix what the message names and try again. |
+| `E-G6-02` | 500 | the IPv6 GRE Forward link could not be brought up here | The message names the step that failed; nothing of the link is left up on this server. |
+| `E-G6-03` | 404 | no such IPv6 GRE Forward link | Reload the page: the link was removed. |
+| `E-G6-04` | 502 | the other panel did not answer | Both panels must run this version or newer, and the other one must answer over IPv6 or IPv4. |
+
 ## E-DANGER-xx — DANGER
 
 | Code | HTTP | Meaning | What to do |
@@ -340,4 +349,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 179 codes.
+Total: 183 codes.

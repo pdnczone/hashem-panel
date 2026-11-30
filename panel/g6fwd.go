@@ -266,6 +266,12 @@ func g6ForTunnel(id int) (g6Link, bool) {
 	return g6Link{}, false
 }
 
+// g6Carries: tunnel id has an enabled IPv6 GRE Forward link carrying it.
+func g6Carries(id int) bool {
+	l, ok := g6ForTunnel(id)
+	return ok && l.Enabled
+}
+
 // ---- validation ----
 
 // g6CanonIP6 is s as a canonical public IPv6 address, or an error.

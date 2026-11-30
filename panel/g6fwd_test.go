@@ -494,7 +494,8 @@ func TestG6ActivateRollback(t *testing.T) {
 		{name: "no data through the link", fake: g6Fake{pingOK: true}, foreignDown: true, localDown: true},
 		{name: "confirm lost", fake: g6Fake{failOn: "/confirm", pingOK: true, tunnelOK: true}, foreignDown: true, localDown: true},
 	}
-	for _, c := range cases {
+	for i := range cases {
+		c := &cases[i]
 		t.Run(c.name, func(t *testing.T) {
 			calls := g6Sandbox(t)
 			f := &c.fake

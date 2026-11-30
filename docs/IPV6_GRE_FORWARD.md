@@ -1,0 +1,109 @@
+# IPv6 GRE Forward
+
+A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works.
+
+GRE runs between the two public IPv6 addresses, with a key of its own. The chosen ports of the Iran server are forwarded in the kernel (nftables DNAT) to the foreign server through the link. The foreign server sees the user's real IP.
+
+It is a tunnel type of its own (tab **IPv6 GRE Forward**). A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
+
+## What each link uses
+
+Every link has its own of each, so it never touches the panel's GRE (10.10.10.x) or another link:
+
+| | Value |
+| --- | --- |
+| Device | `h6f<ID>` (ip6gre, `encaplimit none`, `hoplimit 64`) |
+| GRE key | a free key in 30000–60000 |
+| Inner pair | a free /30 in `10.79.0.0/16` (Iran `.1`, foreign `.2`) |
+| Routing table, rule priority | `27900 + ID` (foreign side) |
+| nftables table | `ip hashem_g6f<ID>` (Iran side) |
+| iptables comment | `hashem-g6fwd-<ID>` |
+| systemd unit | `hashem-g6fwd-<ID>` (oneshot, comes back after a reboot) |
+| Files | `/etc/gre-panel/g6fwd/<ID>/up.sh`, `down.sh` |
+
+The MTU is 1380 by default (1280 to 1452); TCP MSS is clamped to MTU − 40.
+
+## Firewall
+
+Only the link's own rules are added and removed. The firewall is never flushed.
+
+- `ip6tables INPUT -p 47 -s <other server's IPv6> -j ACCEPT`.
+- `iptables INPUT -i h6f<ID> -j ACCEPT`.
+- Iran side, for a FORWARD policy of DROP: `FORWARD -i/-o h6f<ID> -j ACCEPT`.
+- The rules carry the comment `hashem-g6fwd-<ID>`. `down.sh` deletes exactly those, and every cleanup command ends in `|| true`.
+
+Firewalls that are only nftables with a drop policy in their own `inet filter` table are not handled: allow GRE (protocol 47) from the other server there yourself.
+
+## Ports
+
+Like `443, 8443/tcp, 1050/udp+nat, 2000-2002/both, 8080=80/tcp`:
+
+- `/tcp`, `/udp`, `/both` (default `both`).
+- `A=B`: port A on the Iran server goes to port B on the foreign server.
+- `+nat`, **NAT back** (UDP only). The foreign service then sees the Iran server's inner address instead of the user's, and a service listening on `0.0.0.0` answers into the link. Without it, such a service answers from its public IP and the user gets nothing. TCP always keeps the user's real IP. The foreign side routes replies from its inner address back through the link (`ip rule from 10.79.x.2`).
+
+The SSH port (from `sshd -T` and `sshd_config`) and the panel's ports are never forwarded. A port used by another tunnel or by a service on the Iran server is refused. The live status warns about ports with no service listening on the foreign server.
+
+## Bringing a link up
+
+On the Iran server, **New link**:
+
+1. **Check.** Both servers have a public IPv6. Real data (64 and 1200 bytes, TCP and UDP) is sent to the other panel's echo test over IPv4 and over IPv6, so you see which path carries data. The ports must be free here.
+2. **Foreign side up.** It must be confirmed within 90 s or it takes itself down.
+3. **This side up.**
+4. **Test.** Ping and data through the link.
+5. **Confirm** the foreign side.
+
+If any step fails, both servers are taken down again; SSH and the panel are never touched.
+
+The panels talk over the tunnel's control channel, over IPv6 (`http://[ipv6]:port`) when IPv4 carries nothing. When the Iran panel cannot reach the foreign panel at all, it makes a **bundle** (`hg6_…`). Paste it into the same tab on the foreign server, or run `hashem g6fwd import <bundle>` there. That side comes up, tells the Iran panel over IPv6, and must be confirmed within 5 minutes.
+
+## Live status
+
+**Live status** on a link shows the ping through the link, the interface's bytes, errors and drops, the nftables counters per port, and the same for the foreign side. **Test data paths** runs the IPv4/IPv6 and in-link data tests again without changing anything.
+
+## Watch, reboot, address change
+
+- The panel checks every 15 s. A link whose unit stopped is started again.
+- `up.sh` waits up to 60 s for its IPv6 address after a reboot.
+- Every 2 minutes the panel checks this server's IPv6. When it changed, the link takes the new address and tells the other server.
+- `hashem watchdog` reports each link (`hashem g6fwd check`). A tunnel carried by a working link counts as up.
+- Autopilot leaves a tunnel carried by a link alone.
+
+## Swapping a tunnel onto it
+
+**Swap carrier** on a tunnel offers **IPv6 GRE Forward** when both servers have IPv6. The swap does the following:
+
+1. Makes a link bound to that tunnel, with its ports and NAT back on for UDP.
+2. Checks it and brings it up as above.
+3. Forwards the tunnel's ports over the link.
+
+The tunnel's own carrier keeps running underneath, so going back to it only removes the link. While the link carries the tunnel, the tunnel cannot be swapped to another carrier: go back first. Removing the tunnel removes its link on both servers.
+
+## A tunnel made by hand
+
+If the server already has a hand-made tunnel of this kind (`pdtun`: `/usr/local/sbin/pdtun.sh`, `pdtun.service`, device `pdtun`, table `ip pdtun`), the panel shows it. It never stops, changes or removes it. Its device, key, network, routing table and ports are kept out of every new link.
+
+## Terminal
+
+```
+hashem g6fwd status
+hashem g6fwd check
+hashem g6fwd import <bundle>
+hashem g6fwd start <ID>
+hashem g6fwd stop <ID>
+```
+
+Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**.
+
+## Removing
+
+**Remove** takes the link down on both servers: the device, the nftables table, the rule and routes, its own firewall rules, the unit and its files. `rp_filter` goes back to what it was. **Danger zone → remove everything** removes every link too.
+
+## Peer authentication messages
+
+`peer_auth_rejected` and `rescue_peer_auth_rejected` in the log now say why the request was refused (no secret sent, or the wrong secret), from which IP and path. They are written once per 10 minutes for each IP and path, with a repeat count. The usual causes:
+
+- the other panel still has the Peer Link secret from before this one was renewed, which happens when the last tunnel is removed: paste the new one in **Benchmark → Peer Link** on the other side;
+- Rescue used to ask every peer with this server's own secret: it now uses each peer's own token;
+- an older panel tries a path this one does not have, then another secret.

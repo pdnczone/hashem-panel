@@ -3,6 +3,13 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+- **New tunnel type: IPv6 GRE Forward.** For two servers whose IPv4 path lets the TCP handshake through but carries no data while IPv6 works. GRE runs between the public IPv6 addresses with a key, device, inner /30 (`10.79.x`), routing table and nftables table of its own. The Iran server's chosen ports are forwarded in the kernel and the foreign server sees the user's real IP. A port can be TCP, UDP or both, mapped (`8080=80`), and for UDP get **NAT back**, which lets a service on `0.0.0.0` answer. Before anything changes, both servers are checked: public IPv6, and real data (64 and 1200 bytes, TCP and UDP) over IPv4 and over IPv6 separately. The foreign side comes up first; if anything fails, both are put back. Only the link's own firewall rules are added and removed (GRE from the other IPv6, the link device, FORWARD when its policy is DROP). The SSH and panel ports are never forwarded. Live status shows the ping, the data test, nftables counters and interface errors, and warns about ports with nothing listening on the foreign side. Links come back after a reboot and follow a changed IPv6 address. The watchdog, `hashem g6fwd` and the Tunnel menu know them, and Danger zone removes them. A hand-made `pdtun` tunnel is shown and kept out of the way, never changed. Guide: [IPv6 GRE Forward](docs/IPV6_GRE_FORWARD.md).
+- **Swap carrier can move a tunnel onto IPv6 GRE Forward** when its IPv4 path stops carrying data. The tunnel's ports go over a link bound to it, while its own carrier keeps running underneath. Going back removes the link. Autopilot leaves such a tunnel alone.
+- **The control channel works over IPv6.** Peer Link, Swap carrier and Rescue learn the other server's IPv6 at the handshake and use `http://[ipv6]:port` when IPv4 does not answer, or carries nothing (a closed or reset connection counts as no answer).
+- **`peer_auth_rejected` says why.** The log now names the reason (no secret, wrong secret, and where to fix it), the IP and the path, once per 10 minutes each with a repeat count, instead of one line per request. Rescue asked every peer with this server's own Peer Link secret, which foreign servers with their own tokens refused every 20 s: it now uses each peer's own token.
+
 ## v3.2.10 — 2026-11-24
 
 **The cluster shares users by the traffic each server really carries, has a failover mode, and keeps the domain right when the server that writes it is cut off; every tunnel stands on its own; GRE addresses do not clash.** Run `hashem update` on every server: the cluster's new modes need every hub on this version.

@@ -88,7 +88,7 @@ def gen_api() -> str:
 
 
 ENTRY = re.compile(
-    r'"(E-[A-Z]+-\d+)":\s*\{(\d+),\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\}'
+    r'"(E-[A-Z][A-Z0-9]*-\d+)":\s*\{(\d+),\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\}'
 )
 FAMILIES = {
     "AUTH": "Login, session, password, 2FA, CSRF",

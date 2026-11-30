@@ -54,6 +54,7 @@ The **Iran server** owns the public ports users connect to. Each **foreign serve
 | **Xray** | VLESS with Reality, XHTTP, gRPC, mKCP or a CDN | The path has to look like ordinary HTTPS |
 | **Bagher** | FRP inside a pool of SSH connections | Only SSH gets through |
 | **Spoof** | A spoofed-source pipe with WireGuard on top | The firewall only lets whitelisted source IPs in |
+| **IPv6 GRE Forward** | GRE between the public IPv6 addresses; ports forwarded in the kernel | IPv4 between the servers carries no data but IPv6 does ([guide](docs/IPV6_GRE_FORWARD.md)) |
 
 The GRE link itself can travel four ways: **Direct** (protocol 47), **WSS** (TLS on a web port), **6to4** (protocol 41) and **4in6** (over IPv6). Not sure what gets through? The **path test** checks every transport between two servers before you commit to one. Details: [Choosing a tunnel](docs/ENGINES.md).
 
@@ -159,7 +160,7 @@ GRE + FRP, the panel and updates are free. A **Pro license** unlocks Backhaul se
 | | |
 | --- | --- |
 | **Start** | [Choosing a tunnel](docs/ENGINES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Secure deployment](docs/DEPLOYMENT.md) |
-| **Guides** | [Nodes](docs/NODES.md) · [Autopilot](docs/AUTOPILOT.md) · [Telegram bot](docs/TELEGRAM_BOT.md) · [Cluster](docs/CLUSTER.md) · [Cluster tutorial](docs/CLUSTER_TUTORIAL.md) · [Customers](docs/CUSTOMERS.md) · [Xray tunnel](docs/XRAY_TUNNEL.md) · [IPv6](docs/IPV6.md) · [FRP transports](docs/FRP_TUNNELS_GUIDE.md) |
+| **Guides** | [Nodes](docs/NODES.md) · [Autopilot](docs/AUTOPILOT.md) · [Telegram bot](docs/TELEGRAM_BOT.md) · [Cluster](docs/CLUSTER.md) · [Cluster tutorial](docs/CLUSTER_TUTORIAL.md) · [Customers](docs/CUSTOMERS.md) · [Xray tunnel](docs/XRAY_TUNNEL.md) · [IPv6](docs/IPV6.md) · [IPv6 GRE Forward](docs/IPV6_GRE_FORWARD.md) · [FRP transports](docs/FRP_TUNNELS_GUIDE.md) |
 | **Reference** | [Operations: health model, updates, CLI, uninstall](docs/OPERATIONS.md) · [HTTP API](docs/API.md) · [Error codes](docs/ERROR_CODES.md) · [Changelog](CHANGELOG.md) |
 | **Project** | [Contributing](CONTRIBUTING.md) · [Development](docs/dev/DEVELOPMENT.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) |
 
