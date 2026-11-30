@@ -261,7 +261,9 @@ func g6Activate(l g6Link, via g6Via, j *g6Job) (g6Link, error) {
 		g6RollBack(l, via, j, "the foreign server could not be confirmed: "+err.Error())
 		return l, fmt.Errorf("%w: the foreign server could not be confirmed (%v); both sides were taken down", errG6RolledBack, err)
 	}
-	l, _ = g6Update(l.ID, func(x *g6Link) { x.State, x.ConfirmBy, x.LastError, x.PeerID, x.PeerPort = "up", "", "", l.PeerID, l.PeerPort })
+	l, _ = g6Update(l.ID, func(x *g6Link) {
+		x.State, x.ConfirmBy, x.LastError, x.PeerID, x.PeerPort = "up", "", "", l.PeerID, l.PeerPort
+	})
 	j.step("confirm", "ok", "")
 	g6Log(l, "up")
 	return l, nil
@@ -736,7 +738,9 @@ func g6Tick(check6 bool) {
 					continue
 				}
 				if _, err := g6ViaLink(l)("POST", "/api/peer/g6fwd/update6", map[string]any{"id": l.PeerID, "remote6": v6}, 20*time.Second); err != nil {
-					_, _ = g6Update(l.ID, func(x *g6Link) { x.LastError = "the other server could not be told about the new IPv6 " + v6 + ": " + err.Error() })
+					_, _ = g6Update(l.ID, func(x *g6Link) {
+						x.LastError = "the other server could not be told about the new IPv6 " + v6 + ": " + err.Error()
+					})
 				}
 				continue
 			}

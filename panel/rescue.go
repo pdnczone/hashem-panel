@@ -1040,6 +1040,7 @@ func rescuePullOffer() {
 		}
 	}
 }
+
 // rescueSecretFor is the secret host knows this server by: a peer tunnel's
 // own token for that peer's foreign server, the Peer Link secret for the
 // first tunnel's other server and anything else ("" when none is known).

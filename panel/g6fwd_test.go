@@ -324,7 +324,9 @@ func TestG6CheckPortsReserved(t *testing.T) {
 			t.Errorf("port %d was accepted", p)
 		}
 	}
-	g6ListenersFn = func() []g6Listener { return []g6Listener{{Proto: "udp", Addr: "0.0.0.0", Port: 1050, Proc: "hysteria"}} }
+	g6ListenersFn = func() []g6Listener {
+		return []g6Listener{{Proto: "udp", Addr: "0.0.0.0", Port: 1050, Proc: "hysteria"}}
+	}
 	l := g6TestLink()
 	if err := g6CheckPorts(l, g6Manual{}); err == nil || !strings.Contains(err.Error(), "hysteria") {
 		t.Fatalf("a busy port: %v", err)

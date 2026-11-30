@@ -22,8 +22,8 @@ type peerRejectEntry struct {
 }
 
 var (
-	peerRejectMu sync.Mutex
-	peerRejects  = map[string]*peerRejectEntry{}
+	peerRejectMu  sync.Mutex
+	peerRejects   = map[string]*peerRejectEntry{}
 	peerRejectNow = time.Now
 )
 

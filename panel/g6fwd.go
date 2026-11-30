@@ -103,10 +103,10 @@ type g6Link struct {
 	Local4  string `json:"local4,omitempty"`
 	Remote4 string `json:"remote4,omitempty"`
 
-	Key       int    `json:"key"`
-	IranIn    string `json:"iran_in"`    // inner address of the Iran side (/30)
-	ForeignIn string `json:"foreign_in"` // inner address of the foreign side
-	MTU       int    `json:"mtu"`
+	Key       int      `json:"key"`
+	IranIn    string   `json:"iran_in"`    // inner address of the Iran side (/30)
+	ForeignIn string   `json:"foreign_in"` // inner address of the foreign side
+	MTU       int      `json:"mtu"`
 	Ports     []g6Port `json:"ports,omitempty"`
 
 	// Token authenticates the two panels to each other for this link and

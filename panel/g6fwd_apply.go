@@ -298,11 +298,11 @@ func g6RestoreRPFilter() {
 // ---- live view ----
 
 type g6Health struct {
-	Unit      bool     `json:"unit"`       // the unit is active
-	Dev       bool     `json:"dev"`        // the device exists and is up
-	PingOK    bool     `json:"ping_ok"`    // the other inner address answers
-	PingMs    float64  `json:"ping_ms"`    // round trip, -1 without an answer
-	RxErrors  uint64   `json:"rx_errors"`  // device counters
+	Unit      bool     `json:"unit"`      // the unit is active
+	Dev       bool     `json:"dev"`       // the device exists and is up
+	PingOK    bool     `json:"ping_ok"`   // the other inner address answers
+	PingMs    float64  `json:"ping_ms"`   // round trip, -1 without an answer
+	RxErrors  uint64   `json:"rx_errors"` // device counters
 	TxErrors  uint64   `json:"tx_errors"`
 	RxDropped uint64   `json:"rx_dropped"`
 	TxDropped uint64   `json:"tx_dropped"`
