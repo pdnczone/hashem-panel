@@ -706,3 +706,28 @@ func TestParseG6Counters(t *testing.T) {
 		t.Fatalf("dotted key = %d", k)
 	}
 }
+
+// TestG6NetnsScripts writes the two sides' scripts for the namespace test
+// (tests/g6fwd_netns.sh) into $G6_NETNS_OUT; it does nothing otherwise.
+func TestG6NetnsScripts(t *testing.T) {
+	out := os.Getenv("G6_NETNS_OUT")
+	if out == "" {
+		t.Skip("set G6_NETNS_OUT to write the namespace test's scripts")
+	}
+	oldDir, oldUnit := configDir, g6UnitDir
+	defer func() { configDir, g6UnitDir = oldDir, oldUnit }()
+	ir := g6Link{ID: 1, Name: "netns", Role: "iran", Local6: "2001:db8:1::10", Remote6: "2001:db8:1::20", Local4: tIR4,
+		Key: 41234, IranIn: "10.79.0.1", ForeignIn: "10.79.0.2", MTU: 1380, Token: strings.Repeat("n", 32), Enabled: true,
+		Ports: []g6Port{{Port: 443, Proto: "tcp"}, {Port: 1050, Proto: "udp", NATBack: true}, {Port: 2083, Proto: "udp"}, {Port: 8080, To: 80, Proto: "tcp"}}}
+	fo := g6Mirror(ir)
+	fo.ID = 2 // each side numbers its own links
+	for side, l := range map[string]g6Link{"iran": ir, "foreign": fo} {
+		configDir = filepath.Join(out, side)
+		g6UnitDir = filepath.Join(out, side, "systemd")
+		if err := g6WriteFiles(l); err != nil {
+			t.Fatal(err)
+		}
+		// the scripts' own paths, relative to the output dir
+		_ = os.WriteFile(filepath.Join(out, side+".dir"), []byte(l.dir()), 0644)
+	}
+}
