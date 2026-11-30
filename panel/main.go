@@ -710,6 +710,8 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/carrier", requireAuth(requireCSRF(handleCarrierPost)))
 	mux.HandleFunc("GET "+base+"/api/tunnel/swap", requireAuth(handleSwapGet))
 	mux.HandleFunc("POST "+base+"/api/tunnel/swap", requireAuth(requireCSRF(handleSwapPost)))
+	mux.HandleFunc("GET "+base+"/api/g6fwd", requireAuth(handleG6Get))
+	mux.HandleFunc("POST "+base+"/api/g6fwd", requireAuth(requireCSRF(handleG6Post)))
 	mux.HandleFunc("GET "+base+"/api/spoof", requireAuth(handleSpoofGet))
 	mux.HandleFunc("POST "+base+"/api/spoof", requireAuth(requireCSRF(handleSpoofPost)))
 	mux.HandleFunc("GET "+base+"/api/spoof/tester", requireAuth(handleSpoofTester))
@@ -761,6 +763,7 @@ func main() {
 
 	// Peer-to-peer synchronization & commands
 	mountPeerRoutes(mux, base)
+	mountG6PeerRoutes(mux)
 	mux.HandleFunc("GET "+base+"/api/peer/rescue-offer", requireRescuePeerAuth(handlePeerRescueOffer))
 	mux.HandleFunc("POST "+base+"/api/peer/rescue-ack", requireRescuePeerAuth(handlePeerRescueAck))
 	mux.HandleFunc("GET "+base+"/api/rescue", requireAuth(handleRescueGet))
@@ -831,6 +834,7 @@ func main() {
 	go startTrafficRecorder()
 	go startFleetSampler()
 	go startRescueMonitor()
+	startG6Monitor()
 	go startClusterMonitor()
 	go startMeshLoop()
 	go startDNSLoop() // cluster_dns_ctl.go: also on a hub with no linked hub

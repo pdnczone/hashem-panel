@@ -37,6 +37,10 @@ type PeerConfig struct {
 	PeerBasePath string `json:"peer_base_path,omitempty"`
 	// PeerFrpVersion is the frp the peer runs, as it last said (handshake or ping).
 	PeerFrpVersion string `json:"peer_frp_version,omitempty"`
+	// PeerIP6 is the peer's public IPv6, learned from the handshake and the
+	// ping: the control channel tries it too, so the two panels still talk
+	// when IPv4 between them carries no data (4in6, IPv6 GRE Forward).
+	PeerIP6 string `json:"peer_ip6,omitempty"`
 }
 
 type PeerHandshakeRequest struct {
@@ -46,6 +50,7 @@ type PeerHandshakeRequest struct {
 	InternalIP string `json:"internal_ip"`
 	BasePath   string `json:"base_path,omitempty"`
 	FrpVersion string `json:"frp_version,omitempty"` // the sender's installed frp, for the version check in Diagnostics
+	PublicIP6  string `json:"public_ip6,omitempty"`
 }
 
 // peerRoutePrefix serves the peer API at a fixed path, independent of each
@@ -211,9 +216,14 @@ func requirePeerAuth(next http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 
-		if clientSecret == "" || !ConstantTimeCompare(c.PeerSecret, clientSecret) {
-			LogSecurityAudit("peer_auth_rejected", "peer", ClientIP(r), "path="+r.URL.Path)
-			writeAPIError(w, r, "E-AUTH-01", "invalid peer secret")
+		if clientSecret == "" {
+			peerAuthRejected("peer_auth_rejected", r, "no peer secret was sent")
+			writeAPIError(w, r, "E-AUTH-01", "no peer secret was sent")
+			return
+		}
+		if !ConstantTimeCompare(c.PeerSecret, clientSecret) {
+			peerAuthRejected("peer_auth_rejected", r, peerSecretMismatch)
+			writeAPIError(w, r, "E-AUTH-01", "invalid peer secret: "+peerSecretMismatch)
 			return
 		}
 
@@ -235,7 +245,7 @@ func requirePeerSecretHidden(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if c.PeerSecret == "" || got == "" || !ConstantTimeCompare(c.PeerSecret, got) {
 			if got != "" {
-				LogSecurityAudit("peer_auth_rejected", "peer", ClientIP(r), "path="+r.URL.Path)
+				peerAuthRejected("peer_auth_rejected", r, peerSecretMismatch)
 			}
 			http.NotFound(w, r)
 			return
@@ -331,6 +341,9 @@ func handlePeerHandshake(w http.ResponseWriter, r *http.Request) {
 		if v := cleanFrpVersion(req.FrpVersion); v != "" {
 			c.PeerFrpVersion = v
 		}
+		if validPublicIP(req.PublicIP6, 6) {
+			c.PeerIP6 = req.PublicIP6
+		}
 		role = c.Role
 	})
 
@@ -345,6 +358,7 @@ func handlePeerHandshake(w http.ResponseWriter, r *http.Request) {
 		"base_path":   strings.Trim(cfg.BasePath, "/"),
 		"panel_port":  cfg.Port,
 		"frp_version": localFrpVersion(),
+		"public_ip6":  detectPublicIP6Cached(),
 	})
 }
 
@@ -358,6 +372,7 @@ func peerHandshake(role, internalIP string) error {
 		InternalIP: internalIP,
 		BasePath:   strings.Trim(cfg.BasePath, "/"),
 		FrpVersion: localFrpVersion(),
+		PublicIP6:  detectPublicIP6Cached(),
 	})
 	if err != nil {
 		return err
@@ -366,6 +381,7 @@ func peerHandshake(role, internalIP string) error {
 		BasePath   string `json:"base_path"`
 		PanelPort  int    `json:"panel_port"`
 		FrpVersion string `json:"frp_version"`
+		PublicIP6  string `json:"public_ip6"`
 	}
 	if json.Unmarshal(resp, &hs) == nil {
 		_ = updatePeerConfig(func(c *PeerConfig) {
@@ -377,6 +393,9 @@ func peerHandshake(role, internalIP string) error {
 			}
 			if v := cleanFrpVersion(hs.FrpVersion); v != "" {
 				c.PeerFrpVersion = v
+			}
+			if validPublicIP(hs.PublicIP6, 6) {
+				c.PeerIP6 = hs.PublicIP6
 			}
 		})
 	}
@@ -488,6 +507,7 @@ func handlePeerPing(w http.ResponseWriter, r *http.Request) {
 		"version":        panelVersion,
 		"time":           time.Now().UnixNano(),
 		"frp_version":    localFrpVersion(),
+		"public_ip6":     detectPublicIP6Cached(),
 	})
 }
 
@@ -629,6 +649,12 @@ func sendToPeer(path string, method string, payload any) ([]byte, error) {
 // sendToPeerTimeout is sendToPeer for calls the peer needs longer to answer
 // (an engine switch restarts services before it replies).
 func sendToPeerTimeout(path string, method string, payload any, timeout time.Duration) ([]byte, error) {
+	return sendToPeerOpts(path, method, payload, timeout, false)
+}
+
+// sendToPeerOpts is sendToPeerTimeout; prefer6 tries the peer's IPv6 first
+// (a carrier change over IPv6 must not wait out a dead IPv4 path first).
+func sendToPeerOpts(path string, method string, payload any, timeout time.Duration, prefer6 bool) ([]byte, error) {
 	c := loadPeerConfig()
 	var bodyBytes []byte
 	var err error
@@ -652,6 +678,9 @@ func sendToPeerTimeout(path string, method string, payload any, timeout time.Dur
 
 	// an address that did not connect lately goes last (peerreach.go)
 	targetURLs := peerOrderURLs(peerTargetURLs(c, path))
+	if prefer6 {
+		targetURLs = peerPrefer6(targetURLs)
+	}
 	if len(targetURLs) == 0 {
 		if lastErr != nil {
 			return nil, lastErr
@@ -799,8 +828,33 @@ func peerBases(c PeerConfig) []string {
 			}
 		}
 	}
+	// the peer's public IPv6 last: it reaches the peer when IPv4 between the
+	// two servers carries no data (peerOrderURLs moves a dead IPv4 back)
+	if validPublicIP(c.PeerIP6, 6) {
+		seen := map[int]bool{}
+		for _, p := range []int{c.InternalPort, cfg.Port} {
+			if p > 0 && p <= 65535 && !seen[p] {
+				seen[p] = true
+				bases = append(bases, "http://"+hostPort(c.PeerIP6, p))
+			}
+		}
+	}
 
 	return bases
+}
+
+// peerPrefer6 moves the IPv6 URLs of a URL list to the front, keeping their
+// order: for calls made while IPv4 or the GRE inside it is being changed.
+func peerPrefer6(urls []string) []string {
+	var v6, rest []string
+	for _, u := range urls {
+		if pu, err := url.Parse(u); err == nil && isV6(pu.Hostname()) {
+			v6 = append(v6, u)
+		} else {
+			rest = append(rest, u)
+		}
+	}
+	return append(v6, rest...)
 }
 
 // peerTargetURLs lists the URLs to try for a peer API path, best first:
@@ -833,10 +887,14 @@ func testPeerLink() (bool, float64, error) {
 	latency := float64(time.Since(start).Microseconds()) / 1000.0
 	var pong struct {
 		FrpVersion string `json:"frp_version"`
+		PublicIP6  string `json:"public_ip6"`
 	}
 	if err == nil && json.Unmarshal(resp, &pong) == nil {
 		if v := cleanFrpVersion(pong.FrpVersion); v != "" && v != loadPeerConfig().PeerFrpVersion {
 			_ = updatePeerConfig(func(c *PeerConfig) { c.PeerFrpVersion = v })
+		}
+		if validPublicIP(pong.PublicIP6, 6) && pong.PublicIP6 != loadPeerConfig().PeerIP6 {
+			_ = updatePeerConfig(func(c *PeerConfig) { c.PeerIP6 = pong.PublicIP6 })
 		}
 	}
 

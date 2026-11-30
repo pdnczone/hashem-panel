@@ -142,5 +142,8 @@ func peerConnectFailed(err error) bool {
 		return true
 	}
 	s := err.Error()
-	return strings.Contains(s, "connection refused") || strings.Contains(s, "no route to host") || strings.Contains(s, "network is unreachable")
+	// "EOF" / "connection reset": the connect passed but no answer came back,
+	// as on a path that lets the TCP handshake through and drops the data
+	return strings.Contains(s, "connection refused") || strings.Contains(s, "no route to host") || strings.Contains(s, "network is unreachable") ||
+		strings.HasSuffix(s, ": EOF") || strings.Contains(s, "connection reset by peer")
 }

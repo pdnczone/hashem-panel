@@ -82,6 +82,10 @@ var errCatalog = map[string]errInfo{
 	// actions
 	"E-ACTION-01": {400, "unknown action", "Reload the page; the button may be from an older version."},
 	"E-SPOOF-01":  {400, "the spoof bundle could not be made", "Fill in what the message names in the Spoof form, then make the bundle again."},
+	"E-G6-01":     {400, "the IPv6 GRE Forward request is not valid", "Fix what the message names and try again."},
+	"E-G6-02":     {500, "the IPv6 GRE Forward link could not be brought up here", "The message names the step that failed; nothing of the link is left up on this server."},
+	"E-G6-03":     {404, "no such IPv6 GRE Forward link", "Reload the page: the link was removed."},
+	"E-G6-04":     {502, "the other panel did not answer", "Both panels must run this version or newer, and the other one must answer over IPv6 or IPv4."},
 	"E-ACTION-02": {400, "bad action request (invalid JSON)", "Reload the page and try again."},
 	"E-ACTION-03": {400, "action command failed", "See the Logs tab for this service right after the failure."},
 	// update

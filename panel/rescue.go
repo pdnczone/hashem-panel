@@ -989,15 +989,20 @@ func rescuePullOffer() {
 		bases = append(bases, "/"+pb)
 	}
 	for h, ports := range hosts {
+		// Each server is asked with its own secret: a peer's foreign server
+		// knows that peer's token, not this server's Peer Link secret. Asking
+		// it with the wrong one was refused (and logged there) every 20s.
+		secret := rescueSecretFor(h, pc)
+		if secret == "" {
+			continue
+		}
 		for _, port := range ports {
 			for _, base := range bases {
 				req, err := http.NewRequest("GET", "http://"+hostPort(h, port)+base+"/api/peer/rescue-offer", nil)
 				if err != nil {
 					continue
 				}
-				if pc.PeerSecret != "" {
-					req.Header.Set("X-Peer-Secret", pc.PeerSecret)
-				}
+				req.Header.Set("X-Peer-Secret", secret)
 				resp, err := client.Do(req)
 				if err != nil {
 					continue
@@ -1025,9 +1030,7 @@ func rescuePullOffer() {
 					log.Printf("[rescue] auto-joined rescue offer from %s (%d ports)", h, len(c.Ports))
 
 					ack, _ := http.NewRequest("POST", "http://"+hostPort(h, port)+base+"/api/peer/rescue-ack", nil)
-					if pc.PeerSecret != "" {
-						ack.Header.Set("X-Peer-Secret", pc.PeerSecret)
-					}
+					ack.Header.Set("X-Peer-Secret", secret)
 					if r2, e := client.Do(ack); e == nil {
 						_ = r2.Body.Close()
 					}
@@ -1037,6 +1040,18 @@ func rescuePullOffer() {
 		}
 	}
 }
+// rescueSecretFor is the secret host knows this server by: a peer tunnel's
+// own token for that peer's foreign server, the Peer Link secret for the
+// first tunnel's other server and anything else ("" when none is known).
+func rescueSecretFor(host string, pc PeerConfig) string {
+	for _, p := range loadPeers() {
+		if p.Token != "" && !p.Legacy && CleanHost(p.RemotePub) == host {
+			return p.Token
+		}
+	}
+	return pc.PeerSecret
+}
+
 func rescueUnitActive(name string) bool {
 	out, err := runCmd("systemctl", "is-active", name+".service")
 	return err == nil && strings.TrimSpace(out) == "active"
@@ -1202,7 +1217,11 @@ func requireRescuePeerAuth(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		LogSecurityAudit("rescue_peer_auth_rejected", "peer", ClientIP(r), "path="+r.URL.Path)
+		why := peerSecretMismatch
+		if peerSecretOf(r) == "" {
+			why = "no peer secret was sent, and the caller is not this server's rescue entry"
+		}
+		peerAuthRejected("rescue_peer_auth_rejected", r, why)
 		writeAPIError(w, r, "E-AUTH-01", "unauthorized peer request")
 	}
 }

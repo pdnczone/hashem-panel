@@ -116,7 +116,12 @@ func syncCarrierToPeerOpts(carrier string, o carrier6Opts) error {
 		return nil
 	}
 	log.Printf("[PeerSync] Commanding peer worker to apply carrier: %s", carrier)
-	_, err := sendToPeerTimeout("/api/peer/apply-carrier", "POST", PeerApplyCarrierRequest{Carrier: carrier, Local6: o.Local6, Remote6: o.Remote6}, 40*time.Second)
+	// A carrier on IPv6 is usually picked because IPv4 does not carry data:
+	// the order goes over the peer's IPv6 first then.
+	if validPublicIP(o.Remote6, 6) && o.Remote6 != loadPeerConfig().PeerIP6 {
+		_ = updatePeerConfig(func(c *PeerConfig) { c.PeerIP6 = o.Remote6 })
+	}
+	_, err := sendToPeerOpts("/api/peer/apply-carrier", "POST", PeerApplyCarrierRequest{Carrier: carrier, Local6: o.Local6, Remote6: o.Remote6}, 40*time.Second, isCarrier6(carrier))
 	return err
 }
 

@@ -169,7 +169,7 @@ func requireServedHubSecretHidden(next http.HandlerFunc) http.HandlerFunc {
 					return
 				}
 			}
-			LogSecurityAudit("peer_auth_rejected", "peer", ClientIP(r), "path="+r.URL.Path)
+			peerAuthRejected("peer_auth_rejected", r, "the secret matches neither this server's Peer Link nor a hub it serves")
 		}
 		http.NotFound(w, r)
 	}

@@ -25,6 +25,7 @@ const (
 	claimXray     = "xray"     // an Xray link's port on this end (Ref: link ID)
 	claimPool     = "pool"     // a cluster pool's public port
 	claimCustomer = "customer" // a sold tunnel's user or control port (Ref: customer ID)
+	claimG6       = "g6fwd"    // an IPv6 GRE Forward link's port on the Iran side (Ref: link ID)
 )
 
 type portClaim struct {
@@ -121,6 +122,23 @@ func portClaimsWith(bagher SSHFwdConfig) []portClaim {
 		}
 		for _, p := range udp {
 			out = append(out, portClaim{"udp", p, claimXray, l.ID, 0, owner})
+		}
+	}
+
+	// IPv6 GRE Forward links of their own (one that carries a tunnel after a
+	// swap forwards that tunnel's ports, which the tunnel claims already).
+	for _, l := range loadG6().Links {
+		if !l.iran() || l.Tunnel > 0 {
+			continue
+		}
+		owner := fmt.Sprintf("IPv6 GRE Forward link %d", l.ID)
+		for _, p := range l.Ports {
+			if p.tcp() {
+				out = append(out, portClaim{"tcp", p.Port, claimG6, l.ID, 0, owner})
+			}
+			if p.udp() {
+				out = append(out, portClaim{"udp", p.Port, claimG6, l.ID, 0, owner})
+			}
 		}
 	}
 
