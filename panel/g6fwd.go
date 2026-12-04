@@ -108,6 +108,11 @@ type g6Link struct {
 	ForeignIn string   `json:"foreign_in"` // inner address of the foreign side
 	MTU       int      `json:"mtu"`
 	Ports     []g6Port `json:"ports,omitempty"`
+	// FRP: the ports go through FRP with TLS inside the link (frps on the
+	// Iran side's inner address, port FRPPort) instead of kernel DNAT, so
+	// nothing readable crosses the border. See g6fwd_frp.go.
+	FRP     bool `json:"frp,omitempty"`
+	FRPPort int  `json:"frp_port,omitempty"`
 
 	// Token authenticates the two panels to each other for this link and
 	// names it in their calls; each side numbers its links itself (PeerID is
@@ -392,6 +397,16 @@ func (l *g6Link) check(noRemote bool) error {
 			}
 		}
 	}
+	if l.FRP {
+		if l.FRPPort < 1 || l.FRPPort > 65535 {
+			return fmt.Errorf("bad FRP port %d", l.FRPPort)
+		}
+		if seen["tcp/"+strconv.Itoa(l.FRPPort)] {
+			return fmt.Errorf("port %d is FRP's own port inside the link", l.FRPPort)
+		}
+	} else if l.FRPPort != 0 {
+		l.FRPPort = 0
+	}
 	if l.iran() && len(l.Ports) == 0 && l.Enabled {
 		return fmt.Errorf("pick at least one port to forward")
 	}
@@ -642,6 +657,20 @@ func g6UsedKeys() map[int]bool {
 // pairs, the other links and a manual tunnel.
 func g6UsedNets(skipID int, man g6Manual) []string {
 	used := greConnected()
+	// the link's own device (still up when it is applied again) is no clash
+	if own, ok := g6Get(skipID); ok && skipID > 0 && g6DevExists(own.dev()) {
+		mine := map[string]bool{own.IranIn: true, own.ForeignIn: true}
+		if _, n, err := net.ParseCIDR(own.IranIn + "/30"); err == nil {
+			mine[n.String()] = true
+		}
+		kept := used[:0]
+		for _, u := range used {
+			if !mine[u] {
+				kept = append(kept, u)
+			}
+		}
+		used = kept
+	}
 	st := localStatus()
 	used = append(used, st.Gre.Inner, st.GrePeer, defaultIranGRE)
 	for _, p := range loadPeers() {
@@ -825,6 +854,8 @@ func g6CheckPorts(l g6Link, man g6Manual) error {
 	if !swap {
 		listen = g6ListenersFn()
 	}
+	// a running encrypted link's frps holds its own ports
+	ownFRP := l.FRP && engineServiceActive(l.frpUnit())
 	for _, p := range l.Ports {
 		if why, ok := res[p.Port]; ok {
 			return fmt.Errorf("port %d is %s on this server and is never forwarded", p.Port, why)
@@ -840,7 +871,7 @@ func g6CheckPorts(l g6Link, man g6Manual) error {
 				return fmt.Errorf("port %d/%s is already used by %s", p.Port, pr, who)
 			}
 			for _, s := range listen {
-				if s.Proto == pr && s.Port == p.Port {
+				if s.Proto == pr && s.Port == p.Port && !(ownFRP && s.Proc == "frps") {
 					who := s.Proc
 					if who == "" {
 						who = "a program"
@@ -881,17 +912,21 @@ func g6ForeignWarnings(l g6Link) []string {
 				if s.Proto != pr || s.Port != p.dst() {
 					continue
 				}
-				switch s.Addr {
-				case "0.0.0.0", "::", "*", l.ForeignIn:
+				switch {
+				case s.Addr == "0.0.0.0" || s.Addr == "::" || s.Addr == "*":
 					ok = true
-				default:
-					if strings.HasPrefix(s.Addr, "127.") || s.Addr == "::1" {
-						localOnly = true
-					}
+				case l.FRP && (s.Addr == "127.0.0.1" || s.Addr == "::1"):
+					ok = true // frpc dials 127.0.0.1
+				case !l.FRP && s.Addr == l.ForeignIn:
+					ok = true
+				case strings.HasPrefix(s.Addr, "127.") || s.Addr == "::1":
+					localOnly = true
 				}
 			}
 			switch {
 			case ok:
+			case localOnly && l.FRP:
+				warn = append(warn, fmt.Sprintf("%d/%s: the service listens on %s only; FRP reaches it on 127.0.0.1, so make it listen there or on 0.0.0.0", p.dst(), pr, "another loopback address"))
 			case localOnly:
 				warn = append(warn, fmt.Sprintf("%d/%s: the service listens on 127.0.0.1 only, so forwarded users do not reach it; make it listen on 0.0.0.0 or %s", p.dst(), pr, l.ForeignIn))
 			default:

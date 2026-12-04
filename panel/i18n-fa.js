@@ -3983,5 +3983,14 @@ window.FA_TEXT = {
   "This server's IPv6 (auto, editable)": "IPv6 این سرور (خودکار، قابل ویرایش)",
   "MTU (1280 to 1452)": "MTU (۱۲۸۰ تا ۱۴۵۲)",
   "Paste any bundle (hsh1_, bh1_, gh1_, hg6_, BAGHER:) → all fields auto-fill. A legacy token works too.": "هر باندلی (hsh1_، bh1_، gh1_، hg6_، BAGHER:) را بچسبانید تا همه‌ی فیلدها خودکار پر شوند. توکن قدیمی هم کار می‌کند.",
-  "paste hsh1_..., bh1_..., gh1_..., hg6_... or BAGHER:... bundle": "باندل hsh1_...، bh1_...، gh1_...، hg6_... یا BAGHER:... را بچسبانید"
+  "paste hsh1_..., bh1_..., gh1_..., hg6_... or BAGHER:... bundle": "باندل hsh1_...، bh1_...، gh1_...، hg6_... یا BAGHER:... را بچسبانید",
+  "Encrypt the traffic (FRP with TLS inside the link)": "رمزنگاری ترافیک (FRP با TLS درون لینک)",
+  "What crosses the border is TLS inside GRE, never the users' own packets. The foreign service sees 127.0.0.1 instead of the user's IP, so it must listen on 127.0.0.1 or 0.0.0.0.": "آنچه از مرز رد می‌شود TLS درون GRE است، نه بسته‌های خود کاربران. سرویس خارج به‌جای IP کاربر، 127.0.0.1 را می‌بیند؛ پس باید روی 127.0.0.1 یا 0.0.0.0 گوش دهد.",
+  "Plain GRE: the users' packets cross the border as they are, and the foreign service sees their real IP.": "GRE ساده: بسته‌های کاربران همان‌طور که هستند از مرز رد می‌شوند و سرویس خارج IP واقعی آن‌ها را می‌بیند.",
+  "UDP goes through FRP too.": "UDP هم از FRP رد می‌شود.",
+  "TCP only.": "فقط TCP.",
+  "Encrypted: FRP + TLS": "رمزنگاری‌شده: FRP + TLS",
+  "Not encrypted": "بدون رمزنگاری",
+  "Stop the link to turn encryption on or off.": "برای روشن یا خاموش کردن رمزنگاری، لینک را متوقف کنید.",
+  "FRP (TLS)": "FRP (TLS)"
 };

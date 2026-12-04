@@ -399,6 +399,7 @@ type g6Fake struct {
 	failOn   string
 	pingOK   bool
 	tunnelOK bool
+	features []string // what the foreign panel can run ("frp")
 }
 
 func (f *g6Fake) via(method, path string, payload any, timeout time.Duration) ([]byte, error) {
@@ -410,7 +411,7 @@ func (f *g6Fake) via(method, path string, payload any, timeout time.Duration) ([
 	}
 	switch {
 	case strings.HasSuffix(path, "/info"):
-		return json.Marshal(g6PeerInfo{PublicIP6: tF6, PublicIP4: tF4, PanelPort: 7777, Keys: []int{31234}})
+		return json.Marshal(g6PeerInfo{PublicIP6: tF6, PublicIP4: tF4, PanelPort: 7777, Keys: []int{31234}, Features: f.features})
 	case strings.HasSuffix(path, "/echo"):
 		return []byte(`{"port":40000}`), nil
 	case strings.HasSuffix(path, "/apply"):

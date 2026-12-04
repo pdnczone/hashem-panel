@@ -190,6 +190,16 @@ func g6Activate(l g6Link, via g6Via, j *g6Job) (g6Link, error) {
 	if info.PanelPort > 0 {
 		l.PeerPort = info.PanelPort
 	}
+	if l.FRP && !containsString(info.Features, g6FeatureFRP) {
+		err := fmt.Errorf("the foreign server cannot run FRP inside the link (it runs %s): run hashem update there, or turn encryption off for this link", firstNonEmpty(info.Version, "an older version"))
+		j.step("check", "fail", err.Error())
+		return l, err
+	}
+	if l.FRP && !g6FRPReady() {
+		err := errors.New("FRP is not installed on this server: run hashem update, which installs it")
+		j.step("check", "fail", err.Error())
+		return l, err
+	}
 	if l.Remote4 == "" {
 		l.Remote4 = info.PublicIP4
 	}
@@ -261,7 +271,16 @@ func g6Activate(l g6Link, via g6Via, j *g6Job) (g6Link, error) {
 	if !g6Passed(tt, "tunnel", "udp") {
 		j.warn("UDP through the link did not come back from the foreign server's echo: check the foreign firewall for UDP on the link's device")
 	}
-	j.step("verify", "ok", fmt.Sprintf("ping %.1f ms, data both ways", ms))
+	verified := fmt.Sprintf("ping %.1f ms, data both ways", ms)
+	if l.FRP {
+		if err := g6WaitFRP(l); err != nil {
+			j.step("verify", "fail", err.Error())
+			g6RollBack(l, via, j, err.Error())
+			return l, fmt.Errorf("%w: %s; both sides were taken down", errG6RolledBack, err.Error())
+		}
+		verified += ", FRP with TLS connected"
+	}
+	j.step("verify", "ok", verified)
 
 	// confirm
 	j.step("confirm", "run", "")
@@ -761,6 +780,12 @@ func g6Tick(check6 bool) {
 				_, _ = g6Update(l.ID, func(x *g6Link) { x.LastError = "the unit did not start again: " + err.Error() })
 			}
 		}
+		if l.FRP && !engineServiceActive(l.frpUnit()) {
+			g6Log(l, "FRP was not running: starting it again")
+			if _, err := g6Cmd("systemctl", "restart", l.frpUnit()); err != nil {
+				_, _ = g6Update(l.ID, func(x *g6Link) { x.LastError = "FRP did not start again: " + err.Error() })
+			}
+		}
 	}
 }
 
@@ -866,6 +891,8 @@ type g6PostRequest struct {
 	Ports   string `json:"ports"`
 	MTU     int    `json:"mtu"`
 	Bundle  string `json:"bundle"`
+	// FRP: encrypt with FRP and TLS inside the link (nil on create: yes)
+	FRP *bool `json:"frp"`
 }
 
 func handleG6Post(w http.ResponseWriter, r *http.Request) {
@@ -974,6 +1001,19 @@ func g6Edit(l *g6Link, req g6PostRequest) error {
 		}
 		l.Remote6 = c
 	}
+	if req.FRP != nil && *req.FRP != l.FRP {
+		if l.Enabled {
+			return errors.New("stop the link before turning encryption on or off")
+		}
+		if _, swapped := l.tunnelID(); swapped && *req.FRP {
+			return errors.New("a link that carries a tunnel's ports stays without FRP")
+		}
+		if err := g6UseFRP(l, *req.FRP); err != nil {
+			return err
+		}
+	} else if l.FRP && strings.TrimSpace(req.Ports) != "" {
+		_ = g6UseFRP(l, true) // a new user port may be FRP's own port
+	}
 	// a bundle link may still wait for the foreign server's IPv6
 	if err := l.check(l.Remote6 == ""); err != nil {
 		return err
@@ -1012,6 +1052,9 @@ func g6Create(w http.ResponseWriter, r *http.Request, req g6PostRequest) {
 		// no channel yet: a bundle for the foreign server
 		l, err := g6NewIran(req.Name, req.Local6, req.Remote6, req.Local4, "", ports, req.MTU, 0, nil)
 		if err == nil {
+			err = g6UseFRP(&l, req.FRP == nil || *req.FRP)
+		}
+		if err == nil {
 			err = g6CheckPorts(l, detectG6Manual())
 		}
 		if err != nil {
@@ -1043,6 +1086,9 @@ func g6Create(w http.ResponseWriter, r *http.Request, req g6PostRequest) {
 		return
 	}
 	l, err := g6NewIran(req.Name, req.Local6, req.Remote6, req.Local4, t.RemotePub, ports, req.MTU, 0, &info)
+	if err == nil {
+		err = g6UseFRP(&l, req.FRP == nil || *req.FRP)
+	}
 	if err == nil {
 		err = g6CheckPorts(l, detectG6Manual())
 	}

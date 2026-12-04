@@ -11585,7 +11585,7 @@ Usage:
   hashem optimize | restore | tune-status
   hashem carrier [status|mode auto|direct|fou:P|wss:P|set direct|fou:P|wss:P|next] # multi-carrier failover
   hashem ssh-fwd [status|enable|disable|gen-key|clear-dnat] # SSH port forward carrier
-  hashem g6fwd [status | check | import hg6_... | start ID | stop ID]   # IPv6 GRE Forward: ports over GRE on IPv6 when IPv4 carries no data
+  hashem g6fwd [status | check | import hg6_... | start ID | stop ID | encrypt ID on|off]   # IPv6 GRE Forward: ports over GRE on IPv6 when IPv4 carries no data (encrypt: FRP with TLS inside it)
   hashem dial [status|auto|gre|public]         # foreign side: reach the Iran hub over GRE, its public IP, or auto (GRE if it works)
   hashem perf status|apply|reset|enc on|off|comp on|off|tcpmux on|off|autopool on|off
   hashem perf proxy-protocol off|v1|v2 | bandwidth MB | health-check on|off | backhaul-pool N

@@ -884,6 +884,7 @@ html[dir="rtl"] .ht-wires { transform: scaleX(-1); }
 .sw-opt-h b { font-size: var(--fs-small); font-family: var(--font-mono); }
 .sw-badge { font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 999px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
 .sw-badge.pro { color: var(--wr); background: color-mix(in srgb, var(--wr) 13%, transparent); }
+.sw-badge.g6-plain { color: var(--mu); background: color-mix(in srgb, var(--mu) 13%, transparent); }
 .sw-opt-d { font-size: 12px; color: var(--mu); line-height: 1.45; }
 .sw-opt-tags { display: flex; gap: 4px; margin-top: auto; }
 .sw-opt-tags i { font-style: normal; font-size: 12px; line-height: 17px; padding: 0 6px; border-radius: 6px; color: var(--tx2); background: var(--sunk); border: 1px solid var(--ln2); }

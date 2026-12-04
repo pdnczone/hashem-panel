@@ -15,7 +15,7 @@ func cliG6(args []string) int {
 		return 1
 	}
 	usage := func() int {
-		fmt.Fprintln(os.Stderr, "Usage: gre-panel g6fwd [status | check | import BUNDLE | start ID | stop ID]")
+		fmt.Fprintln(os.Stderr, "Usage: gre-panel g6fwd [status | check | import BUNDLE | start ID | stop ID | encrypt ID on|off]")
 		return 2
 	}
 	sub := "status"
@@ -36,7 +36,7 @@ func cliG6(args []string) int {
 	}
 	// making or starting a link is Pro (the panel's own rule); status,
 	// check (the watchdog) and stop never are
-	if (sub == "import" || sub == "start") && !hasPro(proG6Fwd) {
+	if (sub == "import" || sub == "start" || sub == "encrypt") && !hasPro(proG6Fwd) {
 		fmt.Fprintln(os.Stderr, "[!] IPv6 GRE Forward is a Hashem Pro feature: activate a license (hashem license activate KEY). Machine: "+getMachineHash())
 		return 1
 	}
@@ -72,6 +72,26 @@ func cliG6(args []string) int {
 		for _, w := range warn {
 			fmt.Println("  [!] " + w)
 		}
+	case "encrypt":
+		// FRP with TLS inside the link on or off (the Iran side, stopped)
+		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+			return usage()
+		}
+		on, word := args[1] == "on", args[1]
+		args = args[:1]
+		l, ok := linkArg()
+		if !ok {
+			return 1
+		}
+		if !l.iran() {
+			fmt.Fprintln(os.Stderr, "[!] Turn encryption on or off on the link's Iran server.")
+			return 1
+		}
+		if err := g6Edit(&l, g6PostRequest{FRP: &on}); err != nil {
+			fmt.Fprintln(os.Stderr, "[!] "+err.Error())
+			return 1
+		}
+		fmt.Printf("[OK] Link %d: encryption %s. Start it to apply on both servers (hashem g6fwd start %d).\n", l.ID, word, l.ID)
 	case "stop":
 		l, ok := linkArg()
 		if !ok {
@@ -146,6 +166,13 @@ func cliG6Status() {
 		fmt.Printf("  %s <-> %s  device %s key %d  inner %s <-> %s  MTU %d\n", l.Local6, l.Remote6, l.dev(), l.Key, l.IranIn, l.ForeignIn, l.MTU)
 		if l.iran() {
 			fmt.Printf("  ports: %s\n", g6PortsSpec(l.Ports))
+		}
+		if l.FRP {
+			frp := "inactive"
+			if engineServiceActive(l.frpUnit()) {
+				frp = "active"
+			}
+			fmt.Printf("  encrypted: FRP with TLS inside the link (%s:%d), service %s %s\n", l.IranIn, l.FRPPort, l.frpUnit(), frp)
 		}
 		if l.LastError != "" {
 			fmt.Printf("  last error: %s\n", l.LastError)

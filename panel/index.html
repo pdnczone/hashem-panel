@@ -2550,7 +2550,9 @@
                   <div class="fg"><label for="g6Ports" data-i18n="setup_forward_ports">Forwarded Ports (single, ranges, mappings)</label><input class="hashem-input u-ltr" id="g6Ports" autocomplete="off" placeholder="e.g. 443, 2083=8443, 10000-10010"></div>
                 </div>
                 <div class="fg"><label class="u-check-row"><input type="checkbox" id="g6Udp"><span data-i18n="setup_bh_udp">Also forward UDP on these ports</span></label>
-                  <div class="qs-hint u-mt-4" id="g6UdpHint">TCP only. The foreign service sees the user's real IP.</div></div>
+                  <div class="qs-hint u-mt-4" id="g6UdpHint">TCP only.</div></div>
+                <div class="fg"><label class="u-check-row"><input type="checkbox" id="g6Enc" checked><span>Encrypt the traffic (FRP with TLS inside the link)</span></label>
+                  <div class="qs-hint u-mt-4" id="g6EncHint">What crosses the border is TLS inside GRE, never the users' own packets. The foreign service sees 127.0.0.1 instead of the user's IP, so it must listen on 127.0.0.1 or 0.0.0.0.</div></div>
                 <details class="qs-adv u-mt-8">
                   <summary>This server's IPv6 and MTU</summary>
                   <div class="qs-row">

@@ -6332,6 +6332,7 @@ function g6HealthBlock(v) {
       ${dot(h.unit, tr('', 'Service'))}
       ${dot(h.dev, tr('', 'Device'))}
       ${dot(h.ping_ok, h.ping_ok ? docTpl('Ping {0} ms', [Number(h.ping_ms).toFixed(1)]) : tr('', 'No ping'))}
+      ${h.frp_up !== undefined ? dot(h.frp_up, tr('', 'FRP (TLS)')) : ''}
       <span class="sp-hs" data-no-i18n>RX ${fmtBytes(h.rx_bytes || 0)} · TX ${fmtBytes(h.tx_bytes || 0)}</span>
       <span class="sp-hs ${errs || drops ? 'g6-bad' : ''}">${esc(docTpl('Errors {0}, dropped {1}', [errs, drops]))}</span>
     </div>`;
@@ -6339,7 +6340,7 @@ function g6HealthBlock(v) {
   if (h.local6_now) out += `<div class="sw-result warn">${esc(docTpl("This server's IPv6 is now {0}; the link follows it within two minutes.", [h.local6_now]))}</div>`;
   const warns = (h.warnings || []).concat((p && p.warnings) || []);
   if (warns.length) out += `<div class="sw-result warn"><b>${esc(tr('', 'Ports with no service behind them on the foreign server'))}</b>${warns.map(w => `<small data-no-i18n>${esc(w)}</small>`).join('')}</div>`;
-  if (p) out += `<div class="sp-health"><b>${esc(tr('', 'Foreign side'))}</b>${dot(p.unit, tr('', 'Service'))}${dot(p.ping_ok, p.ping_ok ? docTpl('Ping {0} ms', [Number(p.ping_ms).toFixed(1)]) : tr('', 'No ping'))}</div>`;
+  if (p) out += `<div class="sp-health"><b>${esc(tr('', 'Foreign side'))}</b>${dot(p.unit, tr('', 'Service'))}${p.frp_up !== undefined ? dot(p.frp_up, tr('', 'FRP (TLS)')) : ''}${dot(p.ping_ok, p.ping_ok ? docTpl('Ping {0} ms', [Number(p.ping_ms).toFixed(1)]) : tr('', 'No ping'))}</div>`;
   else if (v.peer_error) out += `<div class="sw-result warn">${esc(tr('', 'The foreign panel did not answer'))}<small data-no-i18n>${esc(v.peer_error)}</small></div>`;
   return out;
 }
@@ -6369,11 +6370,12 @@ function g6LinkCard(l) {
   const live = _g6Live[l.id];
   return `<div class="g6-link" id="g6Link${l.id}">
     <div class="g6-head"><b data-no-i18n>${esc(l.name || ('IPv6 GRE #' + l.id))}</b> <span class="badge ${cls}">${esc(g6StateText(l))}</span>
-      <span class="sw-badge">IPv6 GRE</span><span class="sw-badge">${esc(iran ? tr('', 'Iran side') : tr('', 'Foreign side'))}</span>${carries}</div>
+      <span class="sw-badge">IPv6 GRE</span><span class="sw-badge">${esc(iran ? tr('', 'Iran side') : tr('', 'Foreign side'))}</span>${carries}
+      <span class="sw-badge${l.frp ? '' : ' g6-plain'}">${esc(l.frp ? tr('', 'Encrypted: FRP + TLS') : tr('', 'Not encrypted'))}</span></div>
     <dl class="g6-facts" data-no-i18n>
       <dt>${esc(tr('', 'This server'))}</dt><dd class="u-mono">${esc(l.local6 || '—')}</dd>
       <dt>${esc(tr('', 'Other server'))}</dt><dd class="u-mono">${esc(l.remote6 || tr('', 'learned from the bundle import'))}${l.remote4 ? ' · ' + esc(l.remote4) : ''}</dd>
-      <dt>${esc(tr('', 'Device'))}</dt><dd class="u-mono">h6f${l.id} · key ${l.key} · ${esc(l.iran_in)} ⇄ ${esc(l.foreign_in)} · MTU ${l.mtu}</dd>
+      <dt>${esc(tr('', 'Device'))}</dt><dd class="u-mono">h6f${l.id} · key ${l.key} · ${esc(l.iran_in)} ⇄ ${esc(l.foreign_in)} · MTU ${l.mtu}${l.frp ? ' · FRP ' + esc(l.iran_in) + ':' + l.frp_port : ''}</dd>
       ${iran ? `<dt>${esc(tr('', 'Ports'))}</dt><dd class="u-mono">${esc(g6PortsText(l.ports) || '—')}</dd>` : ''}
     </dl>
     ${l.last_error ? `<div class="sw-result err" data-no-i18n>${esc(l.last_error)}</div>` : ''}
@@ -6431,13 +6433,14 @@ async function g6Action(act, id) {
     if (box.innerHTML) { box.innerHTML = ''; return; }
     const r6 = !l.enabled ? `<div class="fg"><label class="qs-label" for="g6EdR6${id}">${esc(tr('', "The foreign server's IPv6"))}</label>
       <input class="hashem-input u-ltr u-mono" id="g6EdR6${id}" value="${esc(l.remote6 || '')}" placeholder="2001:db8::20" autocomplete="off"></div>` : '';
+    const enc = !l.enabled && !l.tunnel ? `<div class="fg"><label class="u-check-row"><input type="checkbox" id="g6EdFrp${id}"${l.frp ? ' checked' : ''}><span>${esc(tr('', 'Encrypt the traffic (FRP with TLS inside the link)'))}</span></label></div>` : '';
     box.innerHTML = `<div class="qs-row u-mt-8">
       <div class="fg"><label class="qs-label" for="g6EdPorts${id}">${esc(tr('', 'Ports'))}</label>
         <input class="hashem-input u-ltr u-mono" id="g6EdPorts${id}" value="${esc(g6SpecOf(l.ports))}"></div>
       <div class="fg"><label class="qs-label" for="g6EdMTU${id}">MTU</label>
         <input class="hashem-input u-ltr u-mono" id="g6EdMTU${id}" value="${l.mtu}" inputmode="numeric"></div>
-      ${r6}</div>
-      <p class="qs-hint">${esc(tr('', 'Like 443/tcp, 1050/udp+nat, 8080=80/tcp (+nat: NAT back for UDP).'))}</p>
+      ${r6}</div>${enc}
+      <p class="qs-hint">${esc(tr('', 'Like 443/tcp, 1050/udp+nat, 8080=80/tcp (+nat: NAT back for UDP).'))}${l.enabled && !l.tunnel ? ' ' + esc(tr('', 'Stop the link to turn encryption on or off.')) : ''}</p>
       <div class="sp-acts"><button type="button" class="hashem-btn hashem-btn-primary u-btn-30" id="g6EdSave${id}">${esc(tr('', l.enabled ? 'Save and apply on both servers' : 'Save'))}</button></div>`;
     g6BindEdit(id);
     return;
@@ -6465,6 +6468,7 @@ function g6BindEdit(id) {
   save.onclick = async () => {
     const req = { action: 'edit', id, ports: $('g6EdPorts' + id).value, mtu: parseInt($('g6EdMTU' + id).value, 10) || 0 };
     if ($('g6EdR6' + id)) req.remote6 = $('g6EdR6' + id).value.trim();
+    if ($('g6EdFrp' + id)) req.frp = $('g6EdFrp' + id).checked;
     try {
       await api('/api/g6fwd', req);
       $('g6Edit' + id).innerHTML = '';
@@ -6534,11 +6538,20 @@ function g6TargetSync() {
   if ($('sRole').value !== 'foreign' && $('sEngine').value === 'g6fwd') renderSetupLock();
 }
 if ($('g6Target')) $('g6Target').addEventListener('change', g6TargetSync);
-if ($('g6Udp')) $('g6Udp').addEventListener('change', () => {
-  if ($('g6UdpHint')) $('g6UdpHint').textContent = $('g6Udp').checked
-    ? tr('', 'UDP goes back through the link (NAT back), so a service listening on 0.0.0.0 answers. The foreign service then sees the Iran server\'s inner address for UDP; TCP always keeps the user\'s real IP.')
-    : tr('', 'TCP only. The foreign service sees the user\'s real IP.');
-});
+// g6HintSync explains what the UDP and encryption boxes do together.
+function g6HintSync() {
+  const enc = !$('g6Enc') || $('g6Enc').checked, udp = $('g6Udp') && $('g6Udp').checked;
+  if ($('g6UdpHint')) $('g6UdpHint').textContent = enc
+    ? (udp ? tr('', 'UDP goes through FRP too.') : tr('', 'TCP only.'))
+    : udp
+      ? tr('', 'UDP goes back through the link (NAT back), so a service listening on 0.0.0.0 answers. The foreign service then sees the Iran server\'s inner address for UDP; TCP always keeps the user\'s real IP.')
+      : tr('', 'TCP only. The foreign service sees the user\'s real IP.');
+  if ($('g6EncHint')) $('g6EncHint').textContent = enc
+    ? tr('', 'What crosses the border is TLS inside GRE, never the users\' own packets. The foreign service sees 127.0.0.1 instead of the user\'s IP, so it must listen on 127.0.0.1 or 0.0.0.0.')
+    : tr('', 'Plain GRE: the users\' packets cross the border as they are, and the foreign service sees their real IP.');
+}
+['g6Udp', 'g6Enc'].forEach(id => { if ($(id)) $(id).addEventListener('change', g6HintSync); });
+g6HintSync();
 if ($('g6LicOpenBtn')) $('g6LicOpenBtn').onclick = () => openBagherLicModal('g6fwd');
 
 // g6SetupSpec turns Setup's ports ("443, 2083=8443, 10000-10010") into the
@@ -6566,6 +6579,7 @@ async function g6SetupApply() {
     remote6: $('g6Remote6').value.trim(),
     ports: g6SetupSpec(raw, $('g6Udp').checked),
     mtu: parseInt($('g6MTU').value, 10) || 0,
+    frp: !$('g6Enc') || $('g6Enc').checked,
   };
   const t = $('g6Target') ? $('g6Target').value : 'bundle';
   if (t && t !== 'bundle') req.target = parseInt(t, 10);

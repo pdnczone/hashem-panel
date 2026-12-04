@@ -58,6 +58,10 @@ func g6NftRules(l g6Link) string {
 	t := l.nftTable()
 	fmt.Fprintf(&b, "table ip %s\ndelete table ip %s\ntable ip %s {\n", t, t, t)
 	b.WriteString("  chain pre {\n    type nat hook prerouting priority dstnat - 6; policy accept;\n")
+	if l.FRP {
+		// frps on this server holds the ports: nothing is forwarded in the kernel
+		tcp, udp, maps, nat = nil, nil, nil, nil
+	}
 	if len(tcp) > 0 {
 		fmt.Fprintf(&b, "    %s tcp dport { %s } counter dnat to %s\n", match, strings.Join(tcp, ", "), l.ForeignIn)
 	}
@@ -95,6 +99,16 @@ func g6FirewallCmds(l g6Link, add bool) []string {
 	}
 	if l.iran() {
 		rules = append(rules, [2]string{"iptables", "FORWARD -i " + dev}, [2]string{"iptables", "FORWARD -o " + dev})
+	}
+	if l.iran() && l.FRP {
+		// users reach frps on this server itself, not through FORWARD
+		for _, p := range l.Ports {
+			for _, pr := range []string{"tcp", "udp"} {
+				if (pr == "tcp" && p.tcp()) || (pr == "udp" && p.udp()) {
+					rules = append(rules, [2]string{"iptables", fmt.Sprintf("INPUT -p %s --dport %d", pr, p.Port)})
+				}
+			}
+		}
 	}
 	rules = append(rules, [2]string{"ip6tables", "INPUT -p 47 -s " + l.Remote6})
 	var out []string
@@ -205,12 +219,30 @@ func g6WriteFiles(l g6Link) error {
 	if err := os.MkdirAll(g6UnitDir, 0755); err != nil {
 		return err
 	}
+	if l.FRP {
+		// the file holds FRP's token: root only
+		if err := os.WriteFile(l.frpConf(), []byte(g6FRPConfig(l)), 0600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(g6FRPUnitPath(l), []byte(g6FRPUnitText(l)), 0644); err != nil {
+			return err
+		}
+	} else {
+		_ = os.Remove(l.frpConf())
+		_ = os.Remove(g6FRPUnitPath(l))
+	}
 	return os.WriteFile(g6UnitPath(l), []byte(g6UnitText(l)), 0644)
 }
 
 // g6Up writes the link and starts its unit. On failure the link is taken
 // down again here, so a half-made link never stays.
 func g6Up(l g6Link) error {
+	if l.FRP && !g6FRPReady() {
+		return fmt.Errorf("FRP is not installed on this server (%s): run hashem update, which installs it", l.frpBin())
+	}
+	if !l.FRP {
+		_, _ = g6Cmd("systemctl", "disable", "--now", l.frpUnit())
+	}
 	if err := g6WriteFiles(l); err != nil {
 		return err
 	}
@@ -222,6 +254,14 @@ func g6Up(l g6Link) error {
 		return fmt.Errorf("the link did not come up on this server: %s", g6Last(out, err))
 	}
 	_, _ = g6Cmd("systemctl", "enable", l.unit())
+	if l.FRP {
+		if _, err := g6Cmd("systemctl", "restart", l.frpUnit()); err != nil {
+			out, _ := g6Cmd("journalctl", "-u", l.frpUnit(), "-n", "12", "--no-pager", "-o", "cat")
+			_ = g6Down(l, false)
+			return fmt.Errorf("FRP did not start on this server: %s", g6Last(out, err))
+		}
+		_, _ = g6Cmd("systemctl", "enable", l.frpUnit())
+	}
 	return nil
 }
 
@@ -240,6 +280,10 @@ func g6Last(out string, err error) string {
 // g6Down stops the link and runs its down script (also when the unit is
 // gone). remove=true also deletes its files and unit.
 func g6Down(l g6Link, remove bool) error {
+	// FRP first (also for a link that had it before an edit turned it off)
+	if _, err := os.Stat(g6FRPUnitPath(l)); err == nil || l.FRP {
+		_, _ = g6Cmd("systemctl", "disable", "--now", l.frpUnit())
+	}
 	_, _ = g6Cmd("systemctl", "disable", "--now", l.unit())
 	if _, err := os.Stat(filepath.Join(l.dir(), "down.sh")); err == nil {
 		_, _ = g6Cmd("sh", filepath.Join(l.dir(), "down.sh"))
@@ -251,6 +295,7 @@ func g6Down(l g6Link, remove bool) error {
 		}
 	}
 	if remove {
+		_ = os.Remove(g6FRPUnitPath(l))
 		_ = os.Remove(g6UnitPath(l))
 		_ = os.RemoveAll(l.dir())
 		_ = runSystemctl("daemon-reload")
@@ -312,6 +357,7 @@ type g6Health struct {
 	TxBytes   uint64   `json:"tx_bytes"`
 	Counters  []g6Ctr  `json:"counters,omitempty"` // nft rule counters (Iran side)
 	Local6Now string   `json:"local6_now,omitempty"`
+	FRPUp     *bool    `json:"frp_up,omitempty"` // an encrypted link: its FRP service runs
 	Warnings  []string `json:"warnings,omitempty"`
 	CheckedAt string   `json:"checked_at"`
 }
@@ -370,6 +416,10 @@ func g6LiveHealth(l g6Link) g6Health {
 		}
 	} else if l.Enabled {
 		h.Warnings = g6ForeignWarnings(l)
+	}
+	if l.FRP {
+		up := engineServiceActive(l.frpUnit())
+		h.FRPUp = &up
 	}
 	if now := g6PickLocal6Cached(); now != "" && now != l.Local6 && !g6HasAddr6(l.Local6) {
 		h.Local6Now = now

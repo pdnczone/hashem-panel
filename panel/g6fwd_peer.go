@@ -130,12 +130,18 @@ type g6PeerInfo struct {
 	Keys      []int    `json:"keys"` // GRE keys in use
 	Nets      []string `json:"nets"` // inner addresses and networks in use
 	Manual    g6Manual `json:"manual"`
+	// Features this panel can run for a link ("frp": FRP inside the link,
+	// its binaries installed); absent on panels older than it.
+	Features []string `json:"features,omitempty"`
 }
 
 func localG6Info() g6PeerInfo {
 	man := detectG6Manual()
 	in := g6PeerInfo{Version: panelVersion, PublicIP6: g6PickLocal6Cached(), PublicIP4: savedPublicIP(), PanelPort: cfg.Port, Manual: man,
 		Nets: g6UsedNets(0, man)}
+	if g6FRPReady() {
+		in.Features = append(in.Features, g6FeatureFRP)
+	}
 	for _, l := range loadG6().Links {
 		in.IDs = append(in.IDs, l.ID)
 	}
