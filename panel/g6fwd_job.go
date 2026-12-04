@@ -112,6 +112,9 @@ func startG6Job(l g6Link, kind string, via g6Via) (*g6Job, error) {
 		case "test":
 			err = g6TestOnly(l, j)
 		}
+		if err != nil {
+			g6Log(l, kind+" failed: "+err.Error())
+		}
 		switch {
 		case err == nil:
 			j.finish("ok", "")
@@ -149,6 +152,12 @@ func g6Activate(l g6Link, via g6Via, j *g6Job) (g6Link, error) {
 	if err := l.validate(); err != nil {
 		j.step("check", "fail", err.Error())
 		return l, err
+	}
+	// a link made on an address the provider does not route gets one that answers
+	if better := g6BetterLocal6(l.Local6, l.Remote6); better != l.Local6 {
+		g6Log(l, "this server's IPv6 "+l.Local6+" gets no answer; using "+better+" instead")
+		l.Local6 = better
+		_ = g6Put(l)
 	}
 	if !g6HasAddr6(l.Local6) {
 		err := fmt.Errorf("the IPv6 address %s is not on this server", l.Local6)
@@ -324,7 +333,7 @@ func g6PathTests(l g6Link, via g6Via) ([]g6DataResult, error) {
 	if l.Remote4 != "" {
 		targets["ipv4"] = l.Remote4
 	}
-	rs := g6RunDataTests(targets, e.Port)
+	rs := g6RunDataTests(targets, e.Port, l.Local6)
 	if !g6Passed(rs, "ipv6", "tcp") {
 		return rs, errors.New("IPv6 between the two servers does not carry TCP data (see the data test), so the link would not either")
 	}
@@ -343,7 +352,7 @@ func g6TunnelTests(l g6Link) ([]g6DataResult, error) {
 	if err != nil || e.Port <= 0 {
 		return nil, fmt.Errorf("the foreign server could not open the data test over IPv6: %v", err)
 	}
-	rs := g6RunDataTests(map[string]string{"tunnel": l.ForeignIn}, e.Port)
+	rs := g6RunDataTests(map[string]string{"tunnel": l.ForeignIn}, e.Port, "")
 	if !g6Passed(rs, "tunnel", "tcp") {
 		return rs, errors.New("TCP data does not pass through the link (ping does): MTU or the foreign firewall")
 	}
@@ -412,7 +421,7 @@ func g6NewIran(name, local6, remote6, local4, remote4 string, ports []g6Port, mt
 		}
 	}
 	if local6 == "" {
-		local6 = detectPublicIP6()
+		local6 = g6PickLocal6(remote6)
 	}
 	if local4 == "" {
 		local4 = savedPublicIP()
@@ -487,7 +496,9 @@ func g6ImportBundle(s string) (g6Link, []string, error) {
 	}
 	l := g6Mirror(b.Link)
 	if l.Local6 == "" {
-		l.Local6 = detectPublicIP6()
+		l.Local6 = g6PickLocal6(l.Remote6)
+	} else {
+		l.Local6 = g6BetterLocal6(l.Local6, l.Remote6)
 	}
 	if old, ok := g6ByToken(b.Link.Token); ok {
 		l.ID = old.ID
@@ -728,7 +739,7 @@ func g6Tick(check6 bool) {
 			continue
 		}
 		if check6 && !g6HasAddr6(l.Local6) {
-			if v6 := detectPublicIP6(); v6 != "" && v6 != l.Local6 && validPublicIP(v6, 6) {
+			if v6 := g6PickLocal6(l.Remote6); v6 != "" && v6 != l.Local6 && validPublicIP(v6, 6) {
 				old := l.Local6
 				l, _ = g6Update(l.ID, func(x *g6Link) { x.Local6 = v6 })
 				g6Log(l, "this server's IPv6 changed from "+old+" to "+v6)
@@ -837,7 +848,7 @@ func handleG6Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"links":   views,
 		"manual":  detectG6Manual(),
-		"local6":  detectPublicIP6(),
+		"local6":  g6PickLocal6Cached(),
 		"local4":  savedPublicIP(),
 		"targets": g6Targets(),
 		"mtu":     map[string]int{"default": g6DefaultMTU, "min": g6MinMTU, "max": g6MaxMTU},

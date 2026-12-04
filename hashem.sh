@@ -1438,6 +1438,23 @@ gre6_firewall() {
 # TARGET needs: ip6gre over a sit (6to4), ip6gre over IPv6 (4in6), or a plain
 # gre (any other carrier, which then sets its own encap). The routes on IF
 # come back afterwards; the caller restores the inner address and MTU.
+# pick_local6 R6: this server's IPv6 address that gets an answer from R6.
+# A provider may route only one of two addresses (the static one, not a SLAAC
+# one next to it) while the kernel picks the dead one as the source, so each
+# is tried, static ones first; else the route's source towards R6.
+pick_local6() {
+    local r6=$1 a addrs all
+    all=$(ip -6 -o addr show scope global 2>/dev/null | grep -vE ' (temporary|deprecated|tentative|dadfailed)')
+    addrs=$( { grep -v ' dynamic' <<<"$all"; grep ' dynamic' <<<"$all"; } \
+        | awk '{for(i=1;i<=NF;i++) if($i=="inet6"){split($(i+1),a,"/"); print a[1]}}' | grep -viE '^(fe80|f[cd])')
+    if [[ $(wc -w <<<"$addrs") -gt 1 ]]; then
+        for a in $addrs; do
+            ping -6 -n -c 2 -i 0.3 -W 2 -I "$a" "$r6" >/dev/null 2>&1 && { echo "$a"; return 0; }
+        done
+    fi
+    ip -6 route get "$r6" 2>/dev/null | sed -n 's/.* src \([0-9a-fA-F:]*\).*/\1/p' | head -n1
+}
+
 gre6_rebuild() {
     local dev=$1 target=$2 inner=$3 kind r4 l4 r6 l6 sit ul ur routes
     kind=$(gre_dev_kind "$dev")
@@ -1456,7 +1473,7 @@ gre6_rebuild() {
         4in6) [[ -n "$r6" ]] || { echo "4in6: the IPv6 address of the other server is unknown" >&2; return 1; }
               # an ip6gre without a local address cannot send (the kernel
               # gives it no xmit capability): take the route's source
-              [[ -n "$l6" ]] || l6=$(ip -6 route get "$r6" 2>/dev/null | sed -n 's/.* src \([0-9a-fA-F:]*\).*/\1/p' | head -n1)
+              [[ -n "$l6" ]] || l6=$(pick_local6 "$r6")
               [[ -n "$l6" ]] || { echo "4in6: this server has no IPv6 route to $r6" >&2; return 1; } ;;
         *)    [[ -n "$r4" ]] || { echo "$target: the IPv4 address of the other server is unknown" >&2; return 1; } ;;
     esac

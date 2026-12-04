@@ -435,7 +435,7 @@ func g6StubNet(t *testing.T, f *g6Fake) {
 		return f.via(method, path, payload, timeout)
 	}
 	g6Ping = func(dev, addr string) (bool, float64) { return f.pingOK, 12.5 }
-	g6DataTest = func(proto, host string, port, size int, timeout time.Duration) (float64, error) {
+	g6DataTest = func(src, proto, host string, port, size int, timeout time.Duration) (float64, error) {
 		if host == "10.79.0.2" && !f.tunnelOK {
 			return 0, errors.New("i/o timeout")
 		}

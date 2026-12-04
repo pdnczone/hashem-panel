@@ -3,6 +3,10 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+- **Fixed (IPv6 GRE Forward): a link never came up on a server with two IPv6 addresses of which its provider routes only one.** Seen on a real Iran server: the static address from netplan worked, while a SLAAC address next to it (`dynamic mngtmpaddr`) reached nothing, and the kernel chose that dead one as the source towards every IPv6 host. The link was built on it, the foreign server could not reach it, and the Iran panel could not reach the foreign one. Now every public IPv6 address of the server is tried, static ones first, and the link takes the first that gets an answer (one address: no test). The panels' own calls and the data tests go out from the link's address, so the kernel's choice no longer matters. A link made on a dead address moves to the working one when **Start** is pressed again. The terminal's IPv6 carrier (4in6) picks its address the same way.
+
 ## v3.2.11 — 2026-12-04
 
 **A new tunnel for servers whose IPv4 between them carries no data while IPv6 works: IPv6 GRE Forward, made in Setup like the other tunnels (Hashem Pro, on both servers).** Run `hashem update` on both servers before making a link: the foreign server must run this version too.

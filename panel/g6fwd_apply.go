@@ -371,7 +371,7 @@ func g6LiveHealth(l g6Link) g6Health {
 	} else if l.Enabled {
 		h.Warnings = g6ForeignWarnings(l)
 	}
-	if now := detectPublicIP6(); now != "" && now != l.Local6 && !g6HasAddr6(l.Local6) {
+	if now := g6PickLocal6Cached(); now != "" && now != l.Local6 && !g6HasAddr6(l.Local6) {
 		h.Local6Now = now
 	}
 	return h
