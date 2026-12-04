@@ -85,6 +85,8 @@ Every link made in Setup is encrypted. An older link without it: stop it, tick *
 
 Checked on a real pair of servers: a known text sent through a plain link was readable 2977 times out of 3000 on the GRE device; with encryption, 0 times, and all of it arrived. UDP passes too.
 
+TCP through the link uses **BBR**, set on the link's own routes only (the server's default is left as it is). Cross-border IPv6 paths often lose a few percent of packets in one direction; the default (cubic) then falls to about 1 Mbit/s, BBR keeps its speed.
+
 ## Live status
 
 **Live status** on a link (Tunnel tab) shows the ping through the link, the interface's bytes, errors and drops, the nftables counters per port, and the same for the foreign side. **Test data paths** runs the IPv4/IPv6 and in-link data tests again without changing anything.
