@@ -432,9 +432,8 @@ func g6NewIran(name, local6, remote6, local4, remote4 string, ports []g6Port, mt
 	if l.IranIn, l.ForeignIn = g6FreePair(used); l.IranIn == "" {
 		return l, errors.New("no free inner /30 in 10.79.0.0/16")
 	}
-	l.Key = g6FreeKey(l.ID, man)
-	for containsInt(peerKeys, l.Key) {
-		l.Key++
+	if l.Key = g6FreeKey(l.ID, man, peerKeys...); l.Key == 0 {
+		return l, errors.New("no free GRE key")
 	}
 	_ = peerIDs // each side numbers its own links
 	// a bundle link may learn the foreign IPv6 when that server says hello
@@ -770,6 +769,9 @@ type g6View struct {
 	PeerError  string    `json:"peer_error,omitempty"`
 	Job        *g6Job    `json:"job,omitempty"`
 	TunnelName string    `json:"tunnel_name,omitempty"`
+	// Bundle: an Iran link still waiting for its foreign server, so the
+	// admin can copy it again from the Tunnel tab
+	Bundle string `json:"bundle,omitempty"`
 }
 
 // g6Targets are the foreign servers this panel already reaches over a
@@ -807,6 +809,9 @@ func handleG6Get(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v := g6View{g6Link: g6Public(l), Job: g6JobView(l.ID)}
+		if l.iran() && l.State == "waiting" && l.Token != "" {
+			v.Bundle = makeG6Bundle(l)
+		}
 		if tid, ok := l.tunnelID(); ok {
 			if t, err := resolveSwapTunnel(tid); err == nil {
 				v.TunnelName = t.Name
@@ -857,6 +862,14 @@ func handleG6Post(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(io.LimitReader(r.Body, 128<<10)).Decode(&req); err != nil {
 		writeAPIError(w, r, "E-G6-01", "invalid request json")
 		return
+	}
+	// Making, importing, starting, editing and testing a link is Pro; stop
+	// and remove never are, so a link can always be taken away.
+	switch req.Action {
+	case "create", "import", "start", "edit", "test":
+		if proRequired(w, r, proG6Fwd, "IPv6 GRE Forward") {
+			return
+		}
 	}
 	switch req.Action {
 	case "create":
@@ -938,7 +951,20 @@ func g6Edit(l *g6Link, req g6PostRequest) error {
 	if req.MTU != 0 {
 		l.MTU = req.MTU
 	}
-	if err := l.validate(); err != nil {
+	if v := strings.TrimSpace(req.Remote6); v != "" && v != l.Remote6 {
+		// a bundle link learns it when the foreign server says hello; when
+		// that call never arrives, the admin enters it here
+		if l.Enabled {
+			return errors.New("stop the link before changing the foreign server's IPv6")
+		}
+		c, err := g6CanonIP6(v, "the foreign server's IPv6")
+		if err != nil {
+			return err
+		}
+		l.Remote6 = c
+	}
+	// a bundle link may still wait for the foreign server's IPv6
+	if err := l.check(l.Remote6 == ""); err != nil {
 		return err
 	}
 	return g6Put(*l)

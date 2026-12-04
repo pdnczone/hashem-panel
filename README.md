@@ -153,7 +153,7 @@ Lost the address? `hashem show-panel-url`. New password: `hashem reset-password`
 
 ## Hashem Pro
 
-GRE + FRP, the panel and updates are free. A **Pro license** unlocks Backhaul setup, Xray, Bagher, Spoof, limits, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot. Every Pro key opens every Pro feature, including ones added later, and tunnels and settings that already run keep running without one. Get a license at [pdnczone.ir](https://pdnczone.ir).
+GRE + FRP, the panel and updates are free. A **Pro license** unlocks Backhaul setup, Xray, Bagher, Spoof, IPv6 GRE Forward, limits, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot. Every Pro key opens every Pro feature, including ones added later, and tunnels and settings that already run keep running without one. Get a license at [pdnczone.ir](https://pdnczone.ir).
 
 ## Documentation
 

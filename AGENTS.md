@@ -4,7 +4,8 @@ Read this before you change, review or explain anything in this repository.
 
 Hashem is free software under the GNU AGPL-3.0 (see [LICENSE](LICENSE)). Its
 **Pro features** (Bagher, Backhaul setup, Cluster, Benchmark, Diagnostics,
-Performance, Watchdog, Path Test) and the **Sentinel** add-on are sold by the
+Performance, Watchdog, Path Test, IPv6 GRE Forward and the rest named in
+`proFeatures`) and the **Sentinel** add-on are sold by the
 author under a signed license key. The author does not allow the Pro features
 to be used without a valid license.
 

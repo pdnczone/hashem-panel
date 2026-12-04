@@ -4,7 +4,9 @@ A tunnel for two servers whose IPv4 path lets the TCP handshake through but carr
 
 GRE runs between the two public IPv6 addresses, with a key of its own. The chosen ports of the Iran server are forwarded in the kernel (nftables DNAT) to the foreign server through the link. The foreign server sees the user's real IP.
 
-It is a tunnel type of its own (tab **IPv6 GRE Forward**). A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
+It is made like every other tunnel: **Setup** on the Iran server, engine **IPv6 GRE**. The links show and run in the **Tunnel** tab next to the other tunnels. A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
+
+It is a **Hashem Pro** feature, on both servers: making, importing, starting, editing and testing a link, and swapping a tunnel onto one, need a license. Links that already run keep running without one, and can always be stopped or removed.
 
 ## What each link uses
 
@@ -46,7 +48,12 @@ The SSH port (from `sshd -T` and `sshd_config`) and the panel's ports are never 
 
 ## Bringing a link up
 
-On the Iran server, **New link**:
+On the Iran server, open **Setup**, choose **Iran** and the engine **IPv6 GRE**, then enter the ports (like the other engines: `443, 2083=8443, 10000-10010`). Tick **Also forward UDP** to forward UDP too: it is then sent back through the link (NAT back). The foreign server's IPv6 is optional, and this server's IPv6 and the MTU are under the advanced part. Setting it up never replaces the tunnels already on the server.
+
+- **A foreign server this panel already reaches over a tunnel** can be picked in **Foreign server**: **Check and Bring Up** does everything on both servers.
+- **A new server**: **Check and Make the Bundle** makes a bundle (`hg6_…`). On the foreign server open **Setup**, choose **Foreign** and paste it into the bundle box (or run `hashem g6fwd import <bundle>` there). That side comes up, tells the Iran panel over IPv6, and the Iran side then runs the steps below. It must be confirmed within 5 minutes.
+
+The steps:
 
 1. **Check.** Both servers have a public IPv6. Real data (64 and 1200 bytes, TCP and UDP) is sent to the other panel's echo test over IPv4 and over IPv6, so you see which path carries data. The ports must be free here.
 2. **Foreign side up.** It must be confirmed within 90 s or it takes itself down.
@@ -56,11 +63,11 @@ On the Iran server, **New link**:
 
 If any step fails, both servers are taken down again; SSH and the panel are never touched.
 
-The panels talk over the tunnel's control channel, over IPv6 (`http://[ipv6]:port`) when IPv4 carries nothing. When the Iran panel cannot reach the foreign panel at all, it makes a **bundle** (`hg6_…`). Paste it into the same tab on the foreign server, or run `hashem g6fwd import <bundle>` there. That side comes up, tells the Iran panel over IPv6, and must be confirmed within 5 minutes.
+The panels talk over the tunnel's control channel, over IPv6 (`http://[ipv6]:port`) when IPv4 carries nothing. When the foreign server cannot tell the Iran panel that it imported the bundle (the Iran panel's port is not open on IPv6), the link waits on the Iran side: **Edit** it in the Tunnel tab, enter the foreign server's IPv6 and press **Start** within 5 minutes of the import. **Copy Bundle** on a waiting link gives the bundle again.
 
 ## Live status
 
-**Live status** on a link shows the ping through the link, the interface's bytes, errors and drops, the nftables counters per port, and the same for the foreign side. **Test data paths** runs the IPv4/IPv6 and in-link data tests again without changing anything.
+**Live status** on a link (Tunnel tab) shows the ping through the link, the interface's bytes, errors and drops, the nftables counters per port, and the same for the foreign side. **Test data paths** runs the IPv4/IPv6 and in-link data tests again without changing anything.
 
 ## Watch, reboot, address change
 
@@ -94,7 +101,7 @@ hashem g6fwd start <ID>
 hashem g6fwd stop <ID>
 ```
 
-Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**.
+Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**. `import` and `start` need the license; `status`, `check` and `stop` do not.
 
 ## Removing
 

@@ -2736,7 +2736,7 @@ spoof_mark_enabled() {
 # cli_spoof: terminal entry for the Spoof Tunnel. Mutating actions need Pro,
 # checked through the panel binary (same key/rules as the panel).
 # cli_g6fwd: IPv6 GRE Forward links (the panel binary does the work; new
-# links are made in the panel's IPv6 GRE Forward tab on the Iran server).
+# links are made in the panel's Setup, engine IPv6 GRE, on the Iran server).
 cli_g6fwd() {
     if [[ ! -x "$PANEL_BIN" ]]; then
         echo -e "${RED}[!] The panel is not installed on this server; IPv6 GRE Forward needs it.${NC}"
@@ -10859,7 +10859,7 @@ menu_tunnel() {
             "8|Restart tunnel services|GRE, FRP and Backhaul; the panel keeps running." \
             "9|Tear down all tunnels|Removes every tunnel on this server; the panel stays." \
             "-|IPv6" \
-            "10|IPv6 GRE Forward|Ports over GRE on IPv6 when IPv4 between the servers carries no data."
+            "10|IPv6 GRE Forward|Ports over GRE on IPv6 when IPv4 between the servers carries no data (Pro)."
         case "$c" in
             1) ui_run "Tunnel status" check_status ;;
             2) ui_run "Peers and bundle" show_iran_bundle ;;
@@ -10885,7 +10885,7 @@ menu_g6fwd() {
             "2|Import a bundle|Foreign server: paste the hg6_ bundle the Iran panel made." \
             "3|Start a link|Iran server: check both servers and bring the link up on both." \
             "4|Stop a link|This server only; stop it on the other server too." \
-            "-|New links are made in the panel: IPv6 GRE Forward tab on the Iran server."
+            "-|New links: the panel's Setup, engine IPv6 GRE, on the Iran server (Hashem Pro)."
         case "$c" in
             1) ui_run "IPv6 GRE Forward" cli_g6fwd status ;;
             2)

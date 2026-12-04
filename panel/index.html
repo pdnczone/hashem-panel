@@ -1877,7 +1877,6 @@
       <button role="tab" aria-selected="false" aria-controls="tab-nodes" tabindex="-1" class="nav-item" data-tab="nodes" id="nodesNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="2.5" width="6" height="5" rx="1"/><rect x="2.5" y="16.5" width="6" height="5" rx="1"/><rect x="15.5" y="16.5" width="6" height="5" rx="1"/><path d="M12 7.5v4.5M5.5 16.5V12h13v4.5"/></svg><span data-i18n="nav_nodes">Nodes</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-setup" tabindex="-1" class="nav-item" data-tab="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span data-i18n="nav_setup">Setup</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-xray" tabindex="-1" class="nav-item" data-tab="xray" id="xrayNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 5l7 7-7 7"/><path d="M20 5l-7 7 7 7"/></svg><span data-i18n="nav_xray">Xray</span><span class="nav-lock hidden" id="navXrayPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
-      <button role="tab" aria-selected="false" aria-controls="tab-g6fwd" tabindex="-1" class="nav-item" data-tab="g6fwd" id="g6Nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span data-i18n="nav_g6fwd">IPv6 GRE Forward</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-autopilot" tabindex="-1" class="nav-item" data-tab="autopilot" id="autopilotNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2.5 14.6 9l6.9 2.2-6.9 2.2L12 20l-2.6-6.6L2.5 11.2 9.4 9z"/></svg><span data-i18n="nav_autopilot">Autopilot</span><span class="nav-lock hidden" id="navAutopilotPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-customers" tabindex="-1" class="nav-item" data-tab="customers" id="customersNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg><span data-i18n="nav_customers">Customers</span><span class="nav-lock hidden" id="navCustomersPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-logs" tabindex="-1" class="nav-item" data-tab="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="nav_logs">Logs</span></button>
@@ -2143,6 +2142,7 @@
           <div class="ent-sec-label u-mt-6 hidden" id="peerCardsLabel">Peer tunnels</div>
           <div id="peerCards" class="det-grid"></div>
           <div id="tunXrayCards" class="xr-stack"></div>
+          <div id="tunG6Cards"></div>
           <div class="tun-acts hidden" id="tunnelActs">
             <div class="tun-acts-main">
               <button class="hashem-btn hashem-btn-secondary hidden" id="tunnelCarrierCycleBtn" title="Switch how GRE packets are carried (Direct GRE or WSS)">GRE wrap: <span id="tunnelCarrierTxt" data-no-i18n>GRE</span></button>
@@ -2458,6 +2458,7 @@
                 <button type="button" id="engGreFrp" aria-pressed="true" data-i18n="setup_eng_frp">GRE + FRP</button>
                 <button type="button" id="engBh" aria-pressed="false"><span data-i18n="setup_eng_bh">Backhaul</span> <span class="eng-pro hidden" id="engBhPro" data-no-i18n>PRO</span></button>
                 <button type="button" id="engBagher" aria-pressed="false"><span data-i18n="setup_eng_bagher">Bagher</span> <span class="eng-pro hidden" id="engBagherPro" data-no-i18n>PRO</span></button>
+                <button type="button" id="engG6" aria-pressed="false"><span data-i18n="setup_eng_g6">IPv6 GRE</span> <span class="eng-pro hidden" id="engG6Pro" data-no-i18n>PRO</span></button>
               </div>
               <input type="hidden" id="sEngine" value="frp">
               <div class="qs-hint" id="engHint">High-stability Linux GRE kernel tunnel paired with FRP reverse proxy.</div>
@@ -2536,6 +2537,28 @@
                   </div>
                 </details>
               </div>
+              <!-- IPv6 GRE Forward (g6fwd*.go; g6SetupApply in app.js) -->
+              <div id="g6Fields" hidden>
+                <div id="g6LicWarn" class="warnbox hidden">
+                  <span data-i18n="setup_g6_lic">IPv6 GRE Forward needs a Hashem Pro license on both servers. Links that already run keep running.</span>
+                  <button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" id="g6LicOpenBtn" data-i18n="setup_bagher_lic_btn">Activate License</button>
+                </div>
+                <div class="qs-row">
+                  <div class="fg hidden" id="g6TargetWrap"><label for="g6Target">Foreign server</label><select class="hashem-input" id="g6Target"><option value="bundle">A new server: paste the bundle there</option></select></div>
+                  <div class="fg"><label for="g6Remote6">Foreign server IPv6 (optional)</label><input class="hashem-input u-ltr u-mono" id="g6Remote6" inputmode="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="e.g. 2001:db8::20"><div class="qs-hint u-mt-4" id="g6Remote6Hint">Optional: the foreign server tells this one its IPv6 when it imports the bundle.</div></div>
+                  <div class="fg"><label for="g6Name">Name of the foreign server (optional)</label><input class="hashem-input" id="g6Name" maxlength="40" autocomplete="off" placeholder="e.g. Frankfurt"></div>
+                  <div class="fg"><label for="g6Ports" data-i18n="setup_forward_ports">Forwarded Ports (single, ranges, mappings)</label><input class="hashem-input u-ltr" id="g6Ports" autocomplete="off" placeholder="e.g. 443, 2083=8443, 10000-10010"></div>
+                </div>
+                <div class="fg"><label class="u-check-row"><input type="checkbox" id="g6Udp"><span data-i18n="setup_bh_udp">Also forward UDP on these ports</span></label>
+                  <div class="qs-hint u-mt-4" id="g6UdpHint">TCP only. The foreign service sees the user's real IP.</div></div>
+                <details class="qs-adv u-mt-8">
+                  <summary>This server's IPv6 and MTU</summary>
+                  <div class="qs-row">
+                    <div class="fg"><label for="g6Local6">This server's IPv6 (auto, editable)</label><input class="hashem-input u-ltr u-mono" id="g6Local6" inputmode="text" spellcheck="false" autocapitalize="off" autocomplete="off"></div>
+                    <div class="fg"><label for="g6MTU">MTU (1280 to 1452)</label><input class="hashem-input u-ltr u-mono" id="g6MTU" inputmode="numeric" placeholder="1380"></div>
+                  </div>
+                </details>
+              </div>
             </div></div>
             <div class="qs-step"><span class="qs-num">4</span><div class="qs-body">
               <label class="qs-label" data-i18n="setup_step4_token">Token &amp; apply</label>
@@ -2544,6 +2567,7 @@
               <div id="setupWarn" class="warnbox hidden"></div>
               <div id="setupToken" class="tokenbox hidden"></div>
               <div id="setupBundle" class="tokenbox hidden"></div>
+              <div id="g6SetupJob" class="hidden" aria-live="polite"></div>
               <details class="qs-adv u-mt-8 hidden" id="bagherManual">
                 <summary data-i18n="setup_bagher_manual">Foreign server without a panel: manual commands</summary>
                 <div class="fg u-mt-8"><label for="sshfwdForeignCmd" data-i18n="setup_bagher_cmd">Run on the foreign server</label>
@@ -2566,7 +2590,7 @@
             <div class="qs-step"><span class="qs-num">2</span><div class="qs-body">
               <label class="qs-label" data-i18n="setup_foreign_step2">Connect this server to Iran</label>
               <div class="u-grid-gap-10">
-                <div class="fg"><label for="jToken" data-i18n="setup_bundle_paste_lbl">Setup bundle or token (from Iran side)</label><input class="hashem-input" id="jToken" autocomplete="off" data-i18n-ph="setup_bundle_paste_ph" placeholder="paste hsh1_..., bh1_..., gh1_... or BAGHER:... bundle"></div>
+                <div class="fg"><label for="jToken" data-i18n="setup_bundle_paste_lbl">Setup bundle or token (from Iran side)</label><input class="hashem-input" id="jToken" autocomplete="off" data-i18n-ph="setup_bundle_paste_ph" placeholder="paste hsh1_..., bh1_..., gh1_..., hg6_... or BAGHER:... bundle"></div>
                 <div class="fg"><label for="jName">Name of the Iran server (optional)</label><input class="hashem-input" id="jName" maxlength="40" autocomplete="off" placeholder="e.g. Tehran"></div>
                 <div class="fg" id="jPortsWrap"><label for="jPorts">Reverse ports (ranges &amp; mappings allowed)</label><input class="hashem-input" id="jPorts" placeholder="auto-filled from bundle, or 443, 10000-10050"></div>
                 <div id="joinFrpOpts" class="u-grid-gap-10">
@@ -2603,7 +2627,7 @@
                     <option value="public" data-i18n="setup_dial_public">Public IP only</option>
                   </select>
                 </div>
-                <div class="qs-hint" id="joinBundleHint">Paste any bundle (hsh1_, bh1_, gh1_, BAGHER:) → all fields auto-fill. A legacy token works too.</div>
+                <div class="qs-hint" id="joinBundleHint">Paste any bundle (hsh1_, bh1_, gh1_, hg6_, BAGHER:) → all fields auto-fill. A legacy token works too.</div>
                 <div class="qs-hint u-hint-accent" id="joinBundleInfo" aria-live="polite" hidden></div>
                 <div id="joinWarn" class="warnbox hidden"></div>
                 <div class="qs-actions">
@@ -3699,19 +3723,6 @@
           <div id="xrayTop"></div>
           <div id="xrayLinks"><div class="ent-skel u-h-14"></div></div>
           <div id="xrayWizard"></div>
-        </div>
-      </section>
-      <!-- Tab: IPv6 GRE Forward (g6fwd*.go; loadG6 in app.js) -->
-      <section id="tab-g6fwd" role="tabpanel" hidden>
-        <div class="tunnel-card u-mb-20">
-          <div class="tc-header u-bb-ln u-pb-16 u-mb-16">
-            <div>
-              <span class="tc-title u-fs-18 u-fw-700" data-i18n="g6_title">IPv6 GRE Forward</span>
-              <div class="qs-hint u-mt-4" data-i18n="g6_sub">A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works. GRE runs between the public IPv6 addresses with its own key; the chosen ports of the Iran server are forwarded in the kernel to the foreign server, which sees the user's real IP. A tunnel of another kind can also be swapped onto it from its Swap button.</div>
-            </div>
-            <span class="badge dim" id="g6Badge">No link yet</span>
-          </div>
-          <div id="g6Body"><div class="ent-skel u-h-14"></div></div>
         </div>
       </section>
       <!-- Nodes: one central panel drives the other servers (node*.go; loadNodes in app.js) -->

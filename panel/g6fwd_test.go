@@ -8,11 +8,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -138,6 +140,12 @@ func TestG6NftRules(t *testing.T) {
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("rules lack %q:\n%s", want, got)
+		}
+	}
+	// a chain named after an nft keyword ("mss" in nft 1.0.2) breaks the file
+	for _, m := range regexp.MustCompile(`chain (\w+) \{`).FindAllStringSubmatch(got, -1) {
+		if m[1] != "pre" && m[1] != "post" && m[1] != "clamp" {
+			t.Errorf("chain %q: keep to names nft never reads as a keyword", m[1])
 		}
 	}
 	if strings.Contains(got, "2083 } counter masquerade") || strings.Count(got, "masquerade") != 1 {
@@ -595,6 +603,7 @@ func TestG6Address6Change(t *testing.T) {
 }
 
 func TestG6PeerApplyAuth(t *testing.T) {
+	withPro(t)
 	g6Sandbox(t)
 	oldPeer := loadPeerConfig()
 	defer func() { _ = savePeerConfig(oldPeer) }()
@@ -730,5 +739,148 @@ func TestG6NetnsScripts(t *testing.T) {
 		}
 		// the scripts' own paths, relative to the output dir
 		_ = os.WriteFile(filepath.Join(out, side+".dir"), []byte(l.dir()), 0644)
+	}
+}
+
+// IPv6 GRE Forward is Pro: making, importing, starting, editing and testing
+// a link need a license, on both servers; stop and remove never do, and a
+// link already made keeps being applied without one.
+func TestG6ProGate(t *testing.T) {
+	post := func(body string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		handleG6Post(rr, httptest.NewRequest("POST", "/api/g6fwd", strings.NewReader(body)))
+		return rr
+	}
+	locked := []string{
+		`{"action":"create","ports":"443","local6":"2001:db8:1::10"}`,
+		`{"action":"import","bundle":"hg6_x"}`,
+		`{"action":"start","id":3}`,
+		`{"action":"edit","id":3,"mtu":1400}`,
+		`{"action":"test","id":3}`,
+	}
+	t.Run("locked without a license", func(t *testing.T) {
+		setTestLicense(t, nil)
+		calls := g6Sandbox(t)
+		l := g6TestLink()
+		l.Enabled, l.State = true, "up"
+		_ = g6Put(l)
+		for _, b := range locked {
+			if rr := post(b); rr.Code != 403 || apiCode(t, rr) != "E-LIC-01" {
+				t.Errorf("%s: %d %s", b, rr.Code, rr.Body.String())
+			}
+		}
+		if got, _ := g6Get(3); got.MTU != 1380 {
+			t.Fatal("an edit went through without a license")
+		}
+		// stop and remove are free (here on the foreign side, which takes
+		// only itself down, with no job and no call to the other server)
+		f := g6Mirror(g6TestLink())
+		f.ID, f.Enabled, f.State = 4, true, "up"
+		_ = g6Put(f)
+		if rr := post(`{"action":"stop","id":4}`); rr.Code != 200 {
+			t.Fatalf("stop without a license: %d %s", rr.Code, rr.Body.String())
+		}
+		if rr := post(`{"action":"remove","id":4}`); rr.Code != 200 {
+			t.Fatalf("remove without a license: %d %s", rr.Code, rr.Body.String())
+		}
+		if _, ok := g6Get(4); ok {
+			t.Fatal("the link was not removed")
+		}
+		if !strings.Contains(strings.Join(*calls, "\n"), "disable --now hashem-g6fwd-4") {
+			t.Fatalf("not taken down: %v", *calls)
+		}
+		// the swap onto a link is locked too; going back is not (tested in
+		// startSwapOn: a carried tunnel never reaches the gate)
+		rr := httptest.NewRecorder()
+		startSwapOn(rr, httptest.NewRequest("POST", "/api/tunnel/swap", nil), swapTunnel{ID: 7}, carrierChoice{Engine: "g6fwd", Transport: "ip6gre"}, false)
+		if apiCode(t, rr) != "E-LIC-01" {
+			t.Fatalf("swap onto IPv6 GRE Forward: %d %s", rr.Code, rr.Body.String())
+		}
+	})
+	t.Run("the foreign server needs a license for a new link", func(t *testing.T) {
+		setTestLicense(t, nil)
+		g6Sandbox(t)
+		oldPeer := loadPeerConfig()
+		defer func() { _ = savePeerConfig(oldPeer) }()
+		_ = savePeerConfig(PeerConfig{Role: "worker", PeerSecret: strings.Repeat("h", 32)})
+		g6HasAddr6 = func(string) bool { return true }
+		body, _ := json.Marshal(g6ApplyRequest{Link: g6TestLink()})
+		mux := http.NewServeMux()
+		mountG6PeerRoutes(mux)
+		req := httptest.NewRequest("POST", peerRoutePrefix+"/api/peer/g6fwd/apply", strings.NewReader(string(body)))
+		req.Header.Set("X-Peer-Secret", strings.Repeat("h", 32))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != 403 || apiCode(t, rec) != "E-LIC-01" {
+			t.Fatalf("new link without a license: %d %s", rec.Code, rec.Body)
+		}
+		if len(loadG6().Links) != 0 {
+			t.Fatal("a link was saved")
+		}
+		// a link made while licensed is applied again without one
+		m := g6Mirror(g6TestLink())
+		m.ID = 1
+		_ = g6Put(m)
+		req = httptest.NewRequest("POST", peerRoutePrefix+"/api/peer/g6fwd/apply", strings.NewReader(string(body)))
+		req.Header.Set("X-Peer-Secret", strings.Repeat("a", 32))
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Fatalf("re-apply of a link already made: %d %s", rec.Code, rec.Body)
+		}
+	})
+	t.Run("open with a Pro key", func(t *testing.T) {
+		withPro(t)
+		g6Sandbox(t)
+		for _, b := range locked {
+			if rr := post(b); apiCode(t, rr) == "E-LIC-01" {
+				t.Errorf("%s: still locked: %s", b, rr.Body.String())
+			}
+		}
+	})
+}
+
+// A bundle link whose foreign server never said hello: the admin can give
+// it the foreign IPv6 by hand, and only while it is stopped.
+func TestG6EditRemote6(t *testing.T) {
+	withPro(t)
+	g6Sandbox(t)
+	l := g6TestLink()
+	l.Remote6, l.State, l.Enabled = "", "waiting", false
+	_ = g6Put(l)
+	// an edit that leaves it out keeps it waiting (and is saved)
+	if err := g6Edit(&l, g6PostRequest{MTU: 1400}); err != nil {
+		t.Fatalf("edit of a waiting link: %v", err)
+	}
+	if err := g6Edit(&l, g6PostRequest{Remote6: "not-an-ip"}); err == nil {
+		t.Fatal("a bad IPv6 was taken")
+	}
+	if err := g6Edit(&l, g6PostRequest{Remote6: tF6}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := g6Get(3); got.Remote6 != tF6 || got.MTU != 1400 {
+		t.Fatalf("link = %+v", got)
+	}
+	l.Enabled = true
+	if err := g6Edit(&l, g6PostRequest{Remote6: "2001:db8:2::99"}); err == nil {
+		t.Fatal("the IPv6 of a running link changed")
+	}
+}
+
+// The GRE key stays clear of this server's keys and the other server's.
+func TestG6FreeKeyAvoidsPeer(t *testing.T) {
+	g6Sandbox(t)
+	first := g6FreeKey(1, g6Manual{})
+	if k := g6FreeKey(1, g6Manual{}, first, first+1); k == first || k == first+1 || k < g6KeyMin || k > g6KeyMax {
+		t.Fatalf("key %d (first %d)", k, first)
+	}
+	g6Cmd = func(name string, args ...string) (string, error) {
+		if name == "ip" && len(args) > 5 && args[5] == "ip6gre" {
+			return fmt.Sprintf("9: x@NONE: <> mtu 1380\\    ip6gre remote any local any key %d", first+2), nil
+		}
+		return "", nil
+	}
+	if k := g6FreeKey(1, g6Manual{}, first, first+1); k != first+3 {
+		t.Fatalf("key %d, want %d", k, first+3)
 	}
 }

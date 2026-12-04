@@ -201,6 +201,11 @@ func handleG6PeerApply(w http.ResponseWriter, r *http.Request) {
 		// only this server's Iran hub makes links here
 		writeAPIError(w, r, "E-G6-01", "only the Iran server this one serves may make an IPv6 GRE Forward link here")
 		return
+	} else if !hasPro(proG6Fwd) {
+		// a new link needs a license on both servers; one already made
+		// keeps being applied (edits, a new address) without it
+		writeAPIError(w, r, "E-LIC-01", "IPv6 GRE Forward is a Hashem Pro feature, on both servers: activate a license on the foreign server (Machine: "+getMachineHash()+")")
+		return
 	} else if l.ID = g6NextID(nil); l.ID == 0 {
 		writeAPIError(w, r, "E-G6-02", "no free link number on this server")
 		return

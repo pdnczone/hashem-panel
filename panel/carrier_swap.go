@@ -1476,6 +1476,7 @@ func swapView(id int, probe bool) map[string]any {
 	}
 	resp["ipv6"] = map[string]any{"local": detectPublicIP6Cached() != "", "remote": g6TunnelRemote6(t) != ""}
 	resp["backhaul_pro"] = hasPro(proBackhaul) || t.Current.Engine != "frp"
+	resp["g6_pro"] = hasPro(proG6Fwd)
 	resp["bins"] = map[string]bool{"frps": engineBinaryPresent("frps"), "backhaul": engineBinaryPresent("backhaul")}
 	if j := swapJobView(t.ID); j != nil {
 		resp["job"] = j
@@ -1543,6 +1544,10 @@ func startSwapOn(w http.ResponseWriter, r *http.Request, t swapTunnel, to carrie
 		return
 	}
 	if to.Engine == "g6fwd" {
+		// going onto a link is Pro (going back, above, never is)
+		if proRequired(w, r, proG6Fwd, "IPv6 GRE Forward") {
+			return
+		}
 		if manual {
 			writeAPIError(w, r, "E-ACTION-01", "IPv6 GRE Forward needs the foreign panel to answer (over IPv6 is enough); it cannot be set up on one side alone")
 			return

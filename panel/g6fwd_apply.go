@@ -73,7 +73,9 @@ func g6NftRules(l g6Link) string {
 		fmt.Fprintf(&b, "    oifname \"%s\" ip daddr %s udp dport { %s } counter masquerade\n", dev, l.ForeignIn, strings.Join(nat, ", "))
 	}
 	b.WriteString("  }\n")
-	fmt.Fprintf(&b, "  chain mss {\n    type filter hook forward priority mangle; policy accept;\n")
+	// "mss" is a keyword to nft 1.0.2 (Ubuntu 22.04): a chain by that name
+	// makes the whole file fail to load
+	fmt.Fprintf(&b, "  chain clamp {\n    type filter hook forward priority mangle; policy accept;\n")
 	fmt.Fprintf(&b, "    oifname \"%s\" tcp flags syn tcp option maxseg size set %d\n", dev, l.mss())
 	fmt.Fprintf(&b, "    iifname \"%s\" tcp flags syn tcp option maxseg size set %d\n", dev, l.mss())
 	b.WriteString("  }\n}\n")

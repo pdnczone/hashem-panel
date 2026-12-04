@@ -677,25 +677,31 @@ func g6FreePair(used []string) (string, string) {
 }
 
 // g6FreeKey picks a GRE key nothing on this server (or the manual tunnel)
-// uses, derived from the link ID so both sides usually agree on it.
-func g6FreeKey(id int, man g6Manual) int {
+// uses, nor the other server (also: its keys), derived from the link ID so
+// both sides usually agree on it. 0 when every key is taken.
+func g6FreeKey(id int, man g6Manual, also ...int) int {
 	used := g6UsedKeys()
 	if man.Key > 0 {
 		used[man.Key] = true
+	}
+	for _, k := range also {
+		used[k] = true
 	}
 	for _, l := range loadG6().Links {
 		if l.ID != id {
 			used[l.Key] = true
 		}
 	}
-	for k := g6KeyMin + id*97%(g6KeyMax-g6KeyMin); ; k++ {
-		if k > g6KeyMax {
-			k = g6KeyMin
-		}
+	k := g6KeyMin + id*97%(g6KeyMax-g6KeyMin)
+	for n := 0; n <= g6KeyMax-g6KeyMin; n++ {
 		if !used[k] {
 			return k
 		}
+		if k++; k > g6KeyMax {
+			k = g6KeyMin
+		}
 	}
+	return 0
 }
 
 // g6NextID is the lowest link ID neither this server nor the other uses.

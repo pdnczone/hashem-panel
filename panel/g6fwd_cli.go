@@ -34,6 +34,12 @@ func cliG6(args []string) int {
 		}
 		return l, ok
 	}
+	// making or starting a link is Pro (the panel's own rule); status,
+	// check (the watchdog) and stop never are
+	if (sub == "import" || sub == "start") && !hasPro(proG6Fwd) {
+		fmt.Fprintln(os.Stderr, "[!] IPv6 GRE Forward is a Hashem Pro feature: activate a license (hashem license activate KEY). Machine: "+getMachineHash())
+		return 1
+	}
 	switch sub {
 	case "status":
 		cliG6Status()
@@ -124,7 +130,7 @@ func cliG6Status() {
 	}
 	ls := loadG6().Links
 	if len(ls) == 0 {
-		fmt.Println("No IPv6 GRE Forward link on this server. Make one in the panel (IPv6 GRE Forward tab) on the Iran server.")
+		fmt.Println("No IPv6 GRE Forward link on this server. Make one in the panel on the Iran server: Setup, engine IPv6 GRE.")
 		return
 	}
 	for _, l := range ls {
