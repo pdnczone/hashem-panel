@@ -1993,7 +1993,11 @@ async function refresh() {
     tunHubCache = hubLinks(s.hubs);
     tunG6Cache = g6Links(s.g6);
     // the IPv6 GRE + FRP cards show the same live state and speed
-    try { if (_g6 && $('tunG6Cards') && !$('tunG6Cards').contains(document.activeElement)) renderG6(); } catch (_) { /* not loaded yet */ }
+    // (cards only, while the Tunnel tab shows them and no Edit form is open)
+    try {
+      const box = $('tunG6Cards'), tab = $('tab-tunnel');
+      if (_g6 && box && tab && !tab.hidden && ![...box.querySelectorAll('[id^="g6Edit"]')].some(e => e.innerHTML)) g6RenderCards();
+    } catch (_) { /* not loaded yet */ }
     renderTunnel(s.local);
     renderPeers(s.peers);
     updatePeerHints(s);
@@ -6475,11 +6479,21 @@ function g6LinkCard(l) {
 // renderG6 draws the links in the Tunnel tab (an edit form that is open
 // stays open) and the Setup form's parts that follow them.
 function renderG6() {
+  g6RenderCards();
+  g6SetupSync();
+}
+
+function g6RenderCards() {
   const d = _g6 || {};
   const box = $('tunG6Cards');
   if (box) {
-    const open = {};
-    box.querySelectorAll('[id^="g6Edit"]').forEach(e => { if (e.innerHTML) open[e.id] = e.innerHTML; });
+    // an open Edit form stays open, with what was typed into it
+    const open = {}, typed = [];
+    box.querySelectorAll('[id^="g6Edit"]').forEach(e => {
+      if (!e.innerHTML) return;
+      open[e.id] = e.innerHTML;
+      e.querySelectorAll('input').forEach(i => typed.push([i.id, i.type === 'checkbox' ? i.checked : i.value]));
+    });
     const shown = [...box.querySelectorAll('details[id^="g6Job"][open]')].map(e => e.id);
     const man = d.manual || {};
     const manual = man.found ? `<div class="sw-result warn"><b>${esc(tr('', 'A hand-made tunnel of this kind was found'))}</b>
@@ -6492,9 +6506,9 @@ function renderG6() {
       const e = $(id);
       if (e) { e.innerHTML = open[id]; g6BindEdit(+id.slice(6)); }
     });
+    typed.forEach(([id, v]) => { const i = $(id); if (i) { if (i.type === 'checkbox') i.checked = v; else i.value = v; } });
     shown.forEach(id => { if ($(id)) $(id).open = true; });
   }
-  g6SetupSync();
 }
 
 // g6Action runs a button of a link card (Tunnel tab).
