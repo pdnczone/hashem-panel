@@ -113,6 +113,11 @@ type g6Link struct {
 	// nothing readable crosses the border. See g6fwd_frp.go.
 	FRP     bool `json:"frp,omitempty"`
 	FRPPort int  `json:"frp_port,omitempty"`
+	// FRPNoMux: each user connection gets a TCP connection of its own
+	// through the link (FRP's tcpMux off, a warm pool). Set at Start when the
+	// foreign panel can run it too: both sides must agree, or FRP cannot log
+	// in. See g6FRPConfig.
+	FRPNoMux bool `json:"frp_nomux,omitempty"`
 
 	// Token authenticates the two panels to each other for this link and
 	// names it in their calls; each side numbers its links itself (PeerID is

@@ -140,7 +140,7 @@ func localG6Info() g6PeerInfo {
 	in := g6PeerInfo{Version: panelVersion, PublicIP6: g6PickLocal6Cached(), PublicIP4: savedPublicIP(), PanelPort: cfg.Port, Manual: man,
 		Nets: g6UsedNets(0, man)}
 	if g6FRPReady() {
-		in.Features = append(in.Features, g6FeatureFRP)
+		in.Features = append(in.Features, g6FeatureFRP, g6FeatureFRPNoMux)
 	}
 	for _, l := range loadG6().Links {
 		in.IDs = append(in.IDs, l.ID)

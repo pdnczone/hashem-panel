@@ -87,6 +87,8 @@ Checked on a real pair of servers: a known text sent through a plain link was re
 
 TCP through the link uses **BBR**, set on the link's own routes only (the server's default is left as it is). Cross-border IPv6 paths often lose a few percent of packets in one direction; the default (cubic) then falls to about 1 Mbit/s, BBR keeps its speed.
 
+Each user connection gets its own TCP connection through the link (FRP without `tcpMux`; packing all of them into one connection held the whole link to one connection's speed across a lossy border). The foreign server keeps a warm pool of FRP connections so new user connections never wait for a handshake. The pool sizes itself like the GRE + FRP tunnel's **Auto Pool** (Performance; same switch and rules): 20 to 200, larger when more connections are in use, smaller after quiet minutes, applied only while fewer than 30 user connections are open. Its last decision is in `pool.json` in the link's folder on the foreign server.
+
 ## Live status
 
 **Live status** on a link (Tunnel tab) shows the ping through the link, the interface's bytes, errors and drops, the nftables counters per port, and the same for the foreign side. **Test data paths** runs the IPv4/IPv6 and in-link data tests again without changing anything.

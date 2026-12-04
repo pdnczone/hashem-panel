@@ -22,6 +22,9 @@ import (
 const (
 	g6FRPPortBase = 7400 // frps of link N listens on IranIn:7400+N (or the next free port)
 	g6FeatureFRP  = "frp"
+	// g6FeatureFRPNoMux: this panel writes FRP without tcpMux when the link
+	// says so (FRPNoMux)
+	g6FeatureFRPNoMux = "frp-nomux"
 )
 
 // g6FRPBinDir holds frps and frpc (installed with Hashem); a var for tests.
@@ -109,7 +112,15 @@ func g6FRPConfig(l g6Link) string {
 		// reached from the internet, only from the foreign side of the link
 		fmt.Fprintf(&b, "bindAddr = %q\nbindPort = %d\nproxyBindAddr = %q\n", l.IranIn, l.FRPPort, bind)
 		fmt.Fprintf(&b, "auth.method = \"token\"\nauth.token = %q\n", l.frpToken())
-		b.WriteString("transport.tls.force = true\ntransport.tcpKeepalive = 15\ntransport.heartbeatTimeout = 45\ntransport.maxPoolCount = 50\n")
+		b.WriteString("transport.tls.force = true\ntransport.tcpKeepalive = 15\ntransport.heartbeatTimeout = 45\n")
+		maxPool := 50
+		if l.FRPNoMux {
+			maxPool = g6FRPMaxPoolFor() // the foreign side's Auto Pool grows under it
+		}
+		fmt.Fprintf(&b, "transport.maxPoolCount = %d\n", maxPool)
+		if l.FRPNoMux {
+			b.WriteString("transport.tcpMux = false\n")
+		}
 		b.WriteString("log.to = \"console\"\nlog.level = \"warn\"\n")
 		b.WriteString("allowPorts = [\n")
 		for _, p := range l.Ports {
@@ -120,7 +131,15 @@ func g6FRPConfig(l g6Link) string {
 	}
 	fmt.Fprintf(&b, "serverAddr = %q\nserverPort = %d\nloginFailExit = false\n", l.IranIn, l.FRPPort)
 	fmt.Fprintf(&b, "auth.method = \"token\"\nauth.token = %q\n", l.frpToken())
-	b.WriteString("transport.protocol = \"tcp\"\ntransport.tls.enable = true\ntransport.poolCount = 5\n")
+	// tcpMux (FRP's default) puts every user connection into one TCP
+	// connection: the link then carries what one connection can over a lossy
+	// border (on a real pair 74 Mbit/s for 8 streams), and one lost packet
+	// stalls everyone. A connection each: 583 Mbit/s for 8, 917 for 16.
+	// The warm pool sizes itself (Auto Pool, g6fwd_pool.go).
+	if l.FRPNoMux {
+		b.WriteString("transport.tcpMux = false\n")
+	}
+	fmt.Fprintf(&b, "transport.protocol = \"tcp\"\ntransport.tls.enable = true\ntransport.poolCount = %d\n", g6PoolSize(l))
 	b.WriteString("transport.heartbeatInterval = 15\ntransport.heartbeatTimeout = 45\ntransport.dialServerTimeout = 10\ntransport.dialServerKeepalive = 15\n")
 	b.WriteString("log.to = \"console\"\nlog.level = \"warn\"\n")
 	for _, p := range l.Ports {

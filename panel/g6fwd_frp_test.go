@@ -184,6 +184,41 @@ func TestG6FRPActivateNeedsForeignFRP(t *testing.T) {
 			t.Fatalf("verify did not check FRP: %+v", s)
 		}
 	}
+	// a foreign panel that only knows tcpMux keeps it on both sides
+	if got.FRPNoMux || !f.saw("/apply") {
+		t.Fatalf("an older foreign panel got no tcpMux: %+v", got)
+	}
+	// one that writes FRP without it gets a connection per user connection
+	f.features = []string{g6FeatureFRP, g6FeatureFRPNoMux}
+	if got, err = g6Activate(l, f.via, &g6Job{}); err != nil || !got.FRPNoMux {
+		t.Fatalf("no-mux not taken: %v %+v", err, got)
+	}
+}
+
+// tcpMux puts every user connection into one TCP connection through the
+// link, which a lossy border holds to one connection's speed: without it
+// both sides turn it off together, and frpc keeps a warm pool.
+func TestG6FRPNoMuxConfig(t *testing.T) {
+	g6Sandbox(t)
+	l := g6FRPLink()
+	for _, side := range []g6Link{l, g6Mirror(l)} {
+		c := g6FRPConfig(side)
+		if strings.Contains(c, "tcpMux") {
+			t.Fatalf("an older link keeps FRP's default:\n%s", c)
+		}
+	}
+	if c := g6FRPConfig(g6Mirror(l)); !strings.Contains(c, "transport.poolCount = 5") {
+		t.Fatalf("frpc pool:\n%s", c)
+	}
+	l.FRPNoMux = true
+	for _, side := range []g6Link{l, g6Mirror(l)} {
+		if c := g6FRPConfig(side); !strings.Contains(c, "transport.tcpMux = false\n") {
+			t.Fatalf("%s side keeps tcpMux:\n%s", side.Role, c)
+		}
+	}
+	if c := g6FRPConfig(g6Mirror(l)); !strings.Contains(c, "transport.poolCount = 20") {
+		t.Fatalf("frpc pool:\n%s", c)
+	}
 }
 
 func TestG6FRPActivateRollsBackWhenFRPDoesNotConnect(t *testing.T) {

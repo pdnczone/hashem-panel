@@ -195,6 +195,9 @@ func g6Activate(l g6Link, via g6Via, j *g6Job) (g6Link, error) {
 		j.step("check", "fail", err.Error())
 		return l, err
 	}
+	// a connection each through the link when the foreign panel writes its
+	// side the same way (an older one keeps tcpMux, which both then use)
+	l.FRPNoMux = l.FRP && containsString(info.Features, g6FeatureFRPNoMux)
 	if l.FRP && !g6FRPReady() {
 		err := errors.New("FRP is not installed on this server: run hashem update, which installs it")
 		j.step("check", "fail", err.Error())
@@ -733,6 +736,9 @@ func startG6Monitor() {
 		n := 0
 		for {
 			g6Tick(n%8 == 0) // the IPv6 check every 2 minutes
+			if n%4 == 3 {
+				g6PoolTick() // Auto Pool once a minute
+			}
 			n++
 			time.Sleep(g6MonitorEvery)
 		}
