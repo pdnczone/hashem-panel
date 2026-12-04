@@ -2,7 +2,12 @@
 
 A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works.
 
-GRE runs between the two public IPv6 addresses, with a key of its own. The chosen ports of the Iran server are forwarded in the kernel (nftables DNAT) to the foreign server through the link. The foreign server sees the user's real IP.
+GRE runs between the two public IPv6 addresses, with a key of its own. The chosen ports of the Iran server reach the foreign server through the link in one of two ways:
+
+- **Encrypted (FRP + TLS), the default for new links.** FRP runs inside the link with TLS, so what crosses the border is TLS inside GRE, never the users' own packets. The foreign service sees `127.0.0.1` instead of the user's IP. See [Encryption](#encryption-frp--tls).
+- **Plain GRE.** The ports are forwarded in the kernel (nftables DNAT). The foreign server sees the user's real IP, and the users' packets cross the border as they are.
+
+The link shows like every other tunnel: on the Dashboard (state, latency, speed, the tunnel map), in the Tunnel tab, in the traffic history and in the Telegram bot.
 
 It is made like every other tunnel: **Setup** on the Iran server, engine **IPv6 GRE**. The links show and run in the **Tunnel** tab next to the other tunnels. A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
 
@@ -22,6 +27,9 @@ Every link has its own of each, so it never touches the panel's GRE (10.10.10.x)
 | iptables comment | `hashem-g6fwd-<ID>` |
 | systemd unit | `hashem-g6fwd-<ID>` (oneshot, comes back after a reboot) |
 | Files | `/etc/gre-panel/g6fwd/<ID>/up.sh`, `down.sh` |
+| Encrypted: FRP | `hashem-g6frps-<ID>` (Iran) / `hashem-g6frpc-<ID>` (foreign), bound to the link's unit; `frp.toml` in the same folder (root only); frps on `<Iran inner>:7400+ID`; its own copy of frps/frpc in `/usr/local/lib/hashem-g6/` |
+
+**This server's IPv6** is found by trying each public address (static ones first) and taking the first that gets an answer. A server can have two, one of which its provider does not route (a SLAAC address next to the assigned static one), and the kernel may pick that dead one as its source. The panels' own calls and the data tests go out from the link's address. A link made on a dead address moves to the working one when **Start** is pressed again.
 
 The MTU is 1380 by default (1280 to 1452); TCP MSS is clamped to MTU − 40.
 
@@ -32,6 +40,7 @@ Only the link's own rules are added and removed. The firewall is never flushed.
 - `ip6tables INPUT -p 47 -s <other server's IPv6> -j ACCEPT`.
 - `iptables INPUT -i h6f<ID> -j ACCEPT`.
 - Iran side, for a FORWARD policy of DROP: `FORWARD -i/-o h6f<ID> -j ACCEPT`.
+- Iran side of an encrypted link: `INPUT -p tcp|udp --dport <port> -j ACCEPT` for each user port (frps takes them on this server itself).
 - The rules carry the comment `hashem-g6fwd-<ID>`. `down.sh` deletes exactly those, and every cleanup command ends in `|| true`.
 
 Firewalls that are only nftables with a drop policy in their own `inet filter` table are not handled: allow GRE (protocol 47) from the other server there yourself.
@@ -64,6 +73,18 @@ The steps:
 If any step fails, both servers are taken down again; SSH and the panel are never touched.
 
 The panels talk over the tunnel's control channel, over IPv6 (`http://[ipv6]:port`) when IPv4 carries nothing. When the foreign server cannot tell the Iran panel that it imported the bundle (the Iran panel's port is not open on IPv6), the link waits on the Iran side: **Edit** it in the Tunnel tab, enter the foreign server's IPv6 and press **Start** within 5 minutes of the import. **Copy Bundle** on a waiting link gives the bundle again.
+
+## Encryption (FRP + TLS)
+
+**Encrypt the traffic** is on by default in Setup. For a link that exists, stop it, turn it on or off with **Edit** (or `hashem g6fwd encrypt <ID> on|off` on the Iran server) and press **Start**.
+
+- The Iran server runs frps on the link's inner address only: it cannot be reached from the internet, only from the foreign side of the link. TLS is forced, and its token is made from the link's own.
+- The foreign server runs frpc to it through the link. frps takes the user ports on the Iran server; nothing is forwarded in the kernel.
+- **The foreign service sees `127.0.0.1`** instead of the user's IP, and must listen on `127.0.0.1` or `0.0.0.0`.
+- Start checks that the foreign panel can run FRP (it must run this version; FRP comes with every Hashem install) and counts the link as up only once frpc has logged in through it.
+- The watchdog starts FRP again if it stopped. `hashem update` and removing the first tunnel, which kill every `/usr/local/bin/frps`, never cut it: it runs its own copy.
+
+Checked on a real pair of servers: a known text sent through a plain link was readable 2977 times out of 3000 on the GRE device; with encryption, 0 times, and all of it arrived. UDP passes too.
 
 ## Live status
 
@@ -99,13 +120,14 @@ hashem g6fwd check
 hashem g6fwd import <bundle>
 hashem g6fwd start <ID>
 hashem g6fwd stop <ID>
+hashem g6fwd encrypt <ID> on|off
 ```
 
-Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**. `import` and `start` need the license; `status`, `check` and `stop` do not.
+Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**. `import`, `start` and `encrypt` need the license; `status`, `check` and `stop` do not.
 
 ## Removing
 
-**Remove** takes the link down on both servers: the device, the nftables table, the rule and routes, its own firewall rules, the unit and its files. `rp_filter` goes back to what it was. **Danger zone → remove everything** removes every link too.
+**Remove** takes the link down on both servers: the device, the nftables table, the rule and routes, its own firewall rules, FRP, the unit and its files. `rp_filter` goes back to what it was. **Danger zone → remove everything** removes every link too.
 
 ## Peer authentication messages
 

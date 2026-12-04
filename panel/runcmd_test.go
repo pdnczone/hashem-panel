@@ -130,3 +130,46 @@ func TestExitIsAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The [CMD-ERROR] lines of a healthy server (real outputs from Ubuntu 24.04,
+// iptables-nft 1.8.10): none of them is a failure.
+func TestOutputSaysAbsent(t *testing.T) {
+	quiet := []struct {
+		name string
+		args []string
+		code int
+		out  string
+	}{
+		{"iptables", []string{"-w", "5", "-F", "HASHEM_LIMIT"}, 2, "iptables v1.8.10 (nf_tables): Chain 'HASHEM_LIMIT' does not exist Try `iptables -h' or 'iptables --help' for more information."},
+		{"ip6tables", []string{"-w", "5", "-X", "HASHEM_LIMIT"}, 2, "ip6tables v1.8.10 (nf_tables): Chain 'HASHEM_LIMIT' does not exist"},
+		{"iptables", []string{"-t", "nat", "-S", "HASHEM-CLUSTER-PREROUTING"}, 2, "iptables v1.8.10 (nf_tables): Chain 'HASHEM-CLUSTER-PREROUTING' does not exist"},
+		{"iptables", []string{"-n", "-L", "HASHEM_CUST"}, 1, "iptables: No chain/target/match by that name."},
+		{"ip", []string{"-d", "link", "show", "dev", "pdtun"}, 1, `Device "pdtun" does not exist.`},
+		{"nft", []string{"list", "table", "ip", "pdtun"}, 1, "Error: No such file or directory\nlist table ip pdtun\n                 ^^^^^"},
+		{"nft", []string{"delete", "table", "ip", "hashem_g6f1"}, 1, "Error: No such file or directory"},
+		{"systemctl", []string{"disable", "--now", "hashem-g6fwd-1"}, 1, "Failed to disable unit: Unit file hashem-g6fwd-1.service does not exist."},
+	}
+	for _, c := range quiet {
+		if !outputSaysAbsent(c.name, c.args, c.code, c.out) {
+			t.Errorf("must not be logged: %s %v", c.name, c.args)
+		}
+	}
+	loud := []struct {
+		name string
+		args []string
+		code int
+		out  string
+	}{
+		{"iptables", []string{"-F", "HASHEM_LIMIT"}, 4, "Another app is currently holding the xtables lock"},
+		{"iptables", []string{"-A", "INPUT", "-j", "HASHEM_LIMIT"}, 2, "Chain 'HASHEM_LIMIT' does not exist"}, // adding a jump to a missing chain is a bug
+		{"iptables", []string{"-D", "INPUT", "-p", "tcp", "--dport", "x"}, 2, "iptables v1.8.10: invalid port/service `x' specified"},
+		{"ip", []string{"link", "add", "h6f1", "type", "ip6gre"}, 2, "RTNETLINK answers: File exists"},
+		{"nft", []string{"-f", "/etc/gre-panel/g6fwd/1/rules.nft"}, 1, "Error: syntax error"},
+		{"systemctl", []string{"restart", "hashem-g6fwd-1"}, 1, "Job for hashem-g6fwd-1.service failed"},
+	}
+	for _, c := range loud {
+		if outputSaysAbsent(c.name, c.args, c.code, c.out) {
+			t.Errorf("must still be logged: %s %v", c.name, c.args)
+		}
+	}
+}

@@ -3991,6 +3991,5 @@ window.FA_TEXT = {
   "TCP only.": "فقط TCP.",
   "Encrypted: FRP + TLS": "رمزنگاری‌شده: FRP + TLS",
   "Not encrypted": "بدون رمزنگاری",
-  "Stop the link to turn encryption on or off.": "برای روشن یا خاموش کردن رمزنگاری، لینک را متوقف کنید.",
-  "FRP (TLS)": "FRP (TLS)"
+  "Stop the link to turn encryption on or off.": "برای روشن یا خاموش کردن رمزنگاری، لینک را متوقف کنید."
 };
