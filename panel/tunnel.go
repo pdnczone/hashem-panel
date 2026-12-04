@@ -40,7 +40,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 	lv.CarrierID = mainCarrierID(snap.Local)
 	lv.Name = linkLabel("main")
 	lv.Rx, lv.Tx = mainCounters(snap)
-	resp := map[string]any{"local": lv, "peers": peers, "hubs": snap.Hubs, "peer_count": len(peers), "peer_max": maxPeers(), "snapshot_age_ms": snap.AgeMs(),
+	resp := map[string]any{"local": lv, "peers": peers, "hubs": snap.Hubs, "g6": g6OrEmpty(snap.G6), "peer_count": len(peers), "peer_max": maxPeers(), "snapshot_age_ms": snap.AgeMs(),
 		"counters_at": countersAtMs(snap), "server": statusServer(snap)}
 	if c, err := r.Cookie("gre_session"); err == nil && c.Value != "" {
 		resp["csrf_token"] = GenerateCSRFToken(c.Value)

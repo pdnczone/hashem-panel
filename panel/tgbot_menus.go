@@ -191,7 +191,7 @@ func tgOnButton(c tgBotConfig, usr *tgBotUser, chat int64, data string) tgScreen
 		return tgTunnel(c, usr, id)
 	case "tr", "tg", "tp", "tn", "tx":
 		return tgTunnelAction(c, usr, key, id)
-	case "hb", "xl", "bl", "sp":
+	case "hb", "xl", "bl", "sp", "g6":
 		return tgOtherTunnel(c, usr, data)
 	case "xs", "xp":
 		return tgXrayAction(c, usr, key, id)

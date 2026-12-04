@@ -5310,8 +5310,9 @@ release_frps_port() {
     for pid in $(fuser "${port}/tcp" 2>/dev/null); do
         comm=$(cat "/proc/${pid}/comm" 2>/dev/null)
         exe=$(readlink "/proc/${pid}/exe" 2>/dev/null)
-        # a sold customer tunnel's frps (panel Customers tab) is never a stray
-        if [[ "$comm" == frps* && "$exe" != /usr/local/lib/hashem-sell/* ]]; then
+        # a sold customer tunnel's frps (panel Customers tab) or an encrypted
+        # IPv6 GRE Forward link's (its own copy) is never a stray
+        if [[ "$comm" == frps* && "$exe" != /usr/local/lib/hashem-sell/* && "$exe" != /usr/local/lib/hashem-g6/* ]]; then
             kill "$pid" 2>/dev/null || true
         else
             echo -e "${RED}[!] Port ${port} is held by '${comm:-unknown}' (pid ${pid}); not killing it. Pick another control port or stop that service.${NC}" >&2
@@ -6827,6 +6828,10 @@ uninstall_all_force() {
         pkill -9 -f "backhaul-core/backhaul_premium" >/dev/null 2>&1 || true
         pkill -9 -f "${INSTALL_DIR}/gre-panel" >/dev/null 2>&1 || true
         pkill -9 -f "${INSTALL_DIR}/spoof" >/dev/null 2>&1 || true
+        # encrypted IPv6 GRE Forward links run their own FRP copy (units
+        # hashem-g6frp*, purged above with every hashem-* unit)
+        pkill -9 -f "^/usr/local/lib/hashem-g6/" >/dev/null 2>&1 || true
+        rm -rf /usr/local/lib/hashem-g6
 
         # 3. Remove all systemd files
         rm -f /etc/systemd/system/frps*.service /etc/systemd/system/frpc*.service \

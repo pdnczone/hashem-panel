@@ -158,6 +158,8 @@ func handleDashboard(w http.ResponseWriter, r *http.Request) {
 			health = "DOWN"
 		}
 	}
+	health, anyUp, latMs, latKind, reasons = g6Rollup(snap, health, anyUp, latMs, latKind, reasons,
+		len(all) > 0 || len(snap.Hubs) > 0 || st.Gre.Exists || st.FrpUp || bagherActive)
 	if reasons == nil {
 		reasons = []string{}
 	}
@@ -197,6 +199,7 @@ func handleDashboard(w http.ResponseWriter, r *http.Request) {
 		"peer_count":      len(peers),
 		"peers":           peers,
 		"hubs":            snap.Hubs,
+		"g6":              g6OrEmpty(snap.G6),
 		"base_peer":       st.BasePeer, // the first tunnel is this peer, not one more
 		"ping_ok":         st.PingOK,
 		"ping":            nilIfEmpty(st.PingMs),
@@ -428,7 +431,7 @@ func isTunnelInterface(ifname string) bool {
 	if custGRENameRe.MatchString(ifname) {
 		return false
 	}
-	if strings.HasPrefix(ifname, "gre-") || strings.HasPrefix(ifname, "tun") || ifname == spoofIface {
+	if strings.HasPrefix(ifname, "gre-") || strings.HasPrefix(ifname, "tun") || strings.HasPrefix(ifname, "h6f") || ifname == spoofIface {
 		return true
 	}
 	known := getKnownPeerIfs()

@@ -109,10 +109,11 @@ func TestG6FRPValidate(t *testing.T) {
 }
 
 func withFRPReady(t *testing.T, ok bool) {
-	old, oldWait := g6FRPReady, g6WaitFRP
+	old, oldWait, oldPrep := g6FRPReady, g6WaitFRP, g6PrepFRPBin
 	g6FRPReady = func() bool { return ok }
 	g6WaitFRP = func(g6Link) error { return nil }
-	t.Cleanup(func() { g6FRPReady, g6WaitFRP = old, oldWait })
+	g6PrepFRPBin = func(g6Link) error { return nil }
+	t.Cleanup(func() { g6FRPReady, g6WaitFRP, g6PrepFRPBin = old, oldWait, oldPrep })
 }
 
 func TestG6FRPUpAndDown(t *testing.T) {
@@ -242,5 +243,36 @@ func TestG6UsedNetsSkipsOwnLiveDevice(t *testing.T) {
 	}
 	if why := greOverlap(l.ForeignIn, g6UsedNets(0, g6Manual{})); why == "" {
 		t.Fatal("for another link the network is in use")
+	}
+}
+
+// The link runs its own copy of frps, out of reach of hashem.sh's pkill of
+// /usr/local/bin/frps, and takes a new one after an FRP upgrade.
+func TestG6FRPOwnBinaryCopy(t *testing.T) {
+	oldBin, oldRun := g6FRPBinDir, g6FRPRunDir
+	g6FRPBinDir, g6FRPRunDir = t.TempDir(), t.TempDir()+"/run"
+	t.Cleanup(func() { g6FRPBinDir, g6FRPRunDir = oldBin, oldRun })
+	l := g6FRPLink()
+	if err := g6PrepFRPBin(l); err == nil {
+		t.Fatal("no FRP installed: want an error")
+	}
+	if err := os.WriteFile(g6FRPBinDir+"/frps", []byte("v1"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := g6PrepFRPBin(l); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(l.frpBin()); string(b) != "v1" || !strings.HasPrefix(l.frpBin(), g6FRPRunDir) {
+		t.Fatalf("copy = %q at %s", b, l.frpBin())
+	}
+	if !strings.Contains(g6FRPUnitText(l), "ExecStart="+g6FRPRunDir+"/frps -c") {
+		t.Fatal("the unit must run the copy")
+	}
+	if err := os.WriteFile(g6FRPBinDir+"/frps", []byte("v2-longer"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	_ = g6PrepFRPBin(l)
+	if b, _ := os.ReadFile(l.frpBin()); string(b) != "v2-longer" {
+		t.Fatalf("an upgraded FRP was not taken: %q", b)
 	}
 }

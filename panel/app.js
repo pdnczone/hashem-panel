@@ -1255,7 +1255,7 @@ function tokenRGB(name) {
 const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
 function engLabel(e) {
   e = String(e || '').toLowerCase();
-  return e === 'backhaul' ? 'Backhaul' : e === 'frp' ? 'FRP' : e === 'bagher' ? 'Bagher' : '';
+  return e === 'backhaul' ? 'Backhaul' : e === 'frp' ? 'FRP' : e === 'bagher' ? 'Bagher' : e === 'g6fwd' ? 'IPv6 GRE' : '';
 }
 // Dashboard state: unset (fresh install), ok, warn, err.
 function dashState(d, unset, bagherUp) {
@@ -1281,6 +1281,17 @@ function hubLinks(hubs) {
   return (hubs || []).map(h => Object.assign({}, h, { id: 'hub-' + h.id, name: h.name || 'hub-' + h.id, remote_pub: h.iran_pub,
     frps_svc: h.svc, no_gre: !h.gre_if || h.gre_if === 'none', ping_ok: false }));
 }
+// g6Links are the IPv6 GRE Forward links in the shape of a peer (id "g6-N",
+// never a peer's number): the Dashboard, the status line and the badges count
+// and draw them like every other tunnel. Their card is in the Tunnel tab.
+function g6Links(list) {
+  return (list || []).map(g => ({ id: 'g6-' + g.id, g6: g.id, g6_role: g.role, name: g.name, remote_pub: g.remote6, engine: 'g6fwd',
+    frp: !!g.frp, gre_up: !!g.gre_up, frp_up: !!g.frp_up, ping_ok: false, health_state: g.health_state, reasons: g.reasons || [],
+    latency_ms: g.latency_ms, latency_kind: g.latency_kind, rx: g.rx, tx: g.tx, ports: (g.ports || []).map(p => p.port) }));
+}
+// g6Role: the side this server is on when IPv6 GRE links are its only tunnels.
+function g6Role(list) { return (list || []).some(g => g.role === 'iran') ? 'iran' : (list || []).length ? 'foreign' : ''; }
+function g6CardOf(id) { return String(id).startsWith('g6-') ? $('g6Link' + String(id).slice(3)) : null; }
 const ICO_SRV = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r="1" fill="currentColor"/><circle cx="7" cy="16.5" r="1" fill="currentColor"/></svg>';
 const ICO_GRE = '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
 const ICO_FRP = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
@@ -1536,8 +1547,9 @@ function renderPeers(peers) {
   if (!peers || !peers.length) {
     if (bagherCardHtml || hubCards) {
       box.innerHTML = bagherCardHtml + hubCards;
-    } else if (!hasMain) {
+    } else if (!hasMain && !(tunG6Cache || []).length && !((typeof _g6 !== 'undefined' && _g6 && _g6.links) || []).length) {
       // Nothing on this server yet: one clear next step instead of empty cards.
+      // (IPv6 GRE links have their own cards below: renderG6)
       box.innerHTML = '<div class="u-col-full">' + stateEmpty({ title: tr('', 'No tunnel on this server yet'), msg: tr('', 'Set one up from the Setup tab. It takes about a minute on each server.'), actionKey: 'setup', actionLabel: tr('onb_go', 'Open Setup'), icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>' }) + '</div>';
     } else {
       // A foreign server has exactly one tunnel; only the Iran hub adds more.
@@ -1695,8 +1707,8 @@ function linkStrip(s) {
     el.title = '';
     return;
   }
-  const hubs = hubLinks(s.hubs);
-  const iran = /iran/i.test(L.role || '') || L.frp_svc === 'frps' || peers.length > 0;
+  const hubs = hubLinks(s.hubs).concat(g6Links(s.g6));
+  const iran = /iran/i.test(L.role || g6Role(s.g6)) || L.frp_svc === 'frps' || peers.length > 0;
   const here = iran ? tr('x002', 'Iran') : tr('x003', 'Foreign');
   // the tunnel made in Setup is a server too: it sits beside the peers, not among them
   const others = peers.concat(hubs);
@@ -1754,7 +1766,7 @@ function greMate(cidr) {
 function renderTunnel(st) {
   const gre = st.gre || {};
   const hasMain = hasBaseTunnel(st);
-  const others = (tunPeerCache || []).length + (tunHubCache || []).length;
+  const others = (tunPeerCache || []).length + (tunHubCache || []).length + (tunG6Cache || []).length;
   const anyTunnel = hasMain || others > 0;
   const up = !!(gre.exists || st.frp_up);
   const eng = tunEngine(st);
@@ -1763,7 +1775,7 @@ function renderTunnel(st) {
   const bhSvc = (st.frp_svc || '').startsWith('backhaul');
   const d = $('tunnelDot');
   if (d) {
-    const on = up || [...(tunPeerCache || []), ...(tunHubCache || [])].some(p => p.gre_up || p.frp_up);
+    const on = up || [...(tunPeerCache || []), ...(tunHubCache || []), ...(tunG6Cache || [])].some(p => p.gre_up || p.frp_up);
     d.className = 'status-indicator ' + (!anyTunnel ? '' : (on ? 'active' : 'offline'));
     $('tunnelDotTxt').textContent = !anyTunnel ? tr('', 'Not set up') : tr('', on ? 'Up' : 'Down');
   }
@@ -1875,6 +1887,7 @@ function renderTunnel(st) {
 // shared cache: refresh() fills it from /api/status before renderTunChips runs
 let tunPeerCache = null;
 let tunHubCache = null; // a foreign server's other Iran hubs, same poll
+let tunG6Cache = null; // IPv6 GRE Forward links as tunnels (their cards: renderG6)
 // Port lists. A tunnel's ports come as numbers (FRP forwards each port on
 // its own) or as the entries of a Backhaul config ("1051-1060",
 // "2083=8443", "1.2.3.4:443"). compactPorts shows them short: numbers that
@@ -1947,7 +1960,7 @@ function renderTunChips(st) {
       sub: traffic || ((st.frp_svc || 'frp') + ' :' + (st.frp_port || st.bind_port || '?')),
     });
   }
-  [...(tunPeerCache || []), ...(tunHubCache || [])].forEach((p, i) => {
+  [...(tunPeerCache || []), ...(tunHubCache || []), ...(tunG6Cache || [])].forEach((p, i) => {
     const cs = chipState(p);
     const traffic = (p.rx != null && p.tx != null)
       ? ('↓ ' + fmtBytes(p.rx) + ' · ↑ ' + fmtBytes(p.tx)) : null;
@@ -1965,7 +1978,7 @@ function renderTunChips(st) {
     `<button class="tun-chip" data-chip="${esc(c.key)}"><span class="ent-st ${c.up ? 'on' : 'off'}"><i></i></span><span>${esc(c.name)}</span><span class="qs-hint">${esc(c.ping)} · ${esc(c.sub)}</span></button>`
   ).join('');
   box.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
-    const target = $('peer-card-' + b.dataset.chip) || $('peerCards');
+    const target = g6CardOf(b.dataset.chip) || $('peer-card-' + b.dataset.chip) || $('peerCards');
     if (target && target.scrollIntoView) target.scrollIntoView({behavior: 'smooth', block: 'start'});
   });
 }
@@ -1977,6 +1990,7 @@ async function refresh() {
     // peers first: renderTunChips (called inside renderTunnel) reads the cache
     tunPeerCache = s.peers || null;
     tunHubCache = hubLinks(s.hubs);
+    tunG6Cache = g6Links(s.g6);
     renderTunnel(s.local);
     renderPeers(s.peers);
     updatePeerHints(s);
@@ -2687,10 +2701,11 @@ async function refreshDash() {
     if (!d || typeof d !== 'object') return;
     window._lastDash = d;
     // a foreign server's other Iran hubs count and draw as its first one does
-    d.peers = (d.peers || []).concat(hubLinks(d.hubs));
+    d.peers = (d.peers || []).concat(hubLinks(d.hubs), g6Links(d.g6));
     const on = !!d.online;
     const peers = d.peers || [];
-    const nPeers = d.peer_count || peers.length;
+    // every other tunnel: peers, other Iran hubs and IPv6 GRE links (merged above)
+    const nPeers = peers.length || d.peer_count || 0;
     { const g0 = $('dashGrid'); if (g0) g0.classList.remove('dash-loading'); }
     const multi = nPeers > 0;
     const bObj = d.bagher || {};
@@ -2703,7 +2718,7 @@ async function refreshDash() {
     const xrOnly = xrLinks.length && !on && !(d.gre || {}).exists && !(d.frp || {}).svc;
     const state = dashState(d, unset, bagherUp || (xrOnly && xrLinks.some(x => x.link === 'up' || x.link === 'listening')));
     const g = d.gre || {}, f = d.frp || {};
-    const role = String(d.role || '').toLowerCase();
+    const role = String(d.role || g6Role(d.g6)).toLowerCase();
     const iran = /iran|master/.test(role), foreign = /foreign/.test(role);
     const engine = engLabel(d.active_engine);
     // The tunnel made in Setup is one more server next to the peers (the map
@@ -3260,7 +3275,7 @@ function renderDashPeers(peers, main) {
     const traffic = (p.rx != null || p.tx != null) ? fmtBytes((p.rx || 0) + (p.tx || 0)) : '—';
     return '<div class="pt-row" role="row" tabindex="0" data-goto-peer="' + p.id + '"' + (tip ? ' title="' + tip + '"' : '') + '>'
       + '<span class="pt-name" role="cell"><i class="pt-dot' + (up ? ' on' : '') + '"></i><b data-no-i18n>' + esc(p.name || ('peer-' + p.id)) + '</b></span>'
-      + '<span role="cell">' + k(String(p.id).startsWith('hub-') ? 'Iran server' : 'Foreign server') + '<span class="pt-mono">' + esc(p.remote_pub || '—') + '</span></span>'
+      + '<span role="cell">' + k(String(p.id).startsWith('hub-') || (p.g6 && p.g6_role !== 'iran') ? 'Iran server' : 'Foreign server') + '<span class="pt-mono">' + esc(p.remote_pub || '—') + '</span></span>'
       + '<span role="cell">' + k('Engine') + esc(engLabel(p.engine) || 'FRP') + '</span>'
       + '<span role="cell">' + k('Ports') + '<span class="pt-mono">' + esc(compactPorts(p.raw_ports || p.ports).join(', ') || '—') + '</span></span>'
       + '<span role="cell">' + k('Ping') + '<span class="badge ' + (pg.ok ? 'ok' : 'err') + '"><span class="dot"></span>' + esc(pg.ok ? pg.txt : tr('', 'No answer')) + '</span>' + pg.chip + '</span>'
@@ -3297,6 +3312,11 @@ function dashLinks(d, bObj, iran, foreign) {
       lat: msOf(st.health_state ? st : d), rate });
   }
   peers.forEach(p => {
+    if (p.g6) {
+      L.push({ key: String(p.id), name: p.name, ip: p.remote_pub || '', state: vizState(p) || ((p.gre_up || p.frp_up) ? 'ok' : 'down'),
+        eng: 'IPv6 GRE' + (p.frp ? ' · FRP' : ''), gre: true, lat: msOf(p), rate: linkRate('p' + p.id, p.rx, p.tx, d.counters_at) });
+      return;
+    }
     const bh = p.engine === 'backhaul' || p.engine === 'gre-backhaul' || /backhaul/.test(p.frps_svc || '');
     // a tunnel that leaves from another address of this server says which
     const via = p.local_pub && d.local_pub && p.local_pub !== d.local_pub ? p.local_pub : '';
@@ -3379,7 +3399,7 @@ function heroTopo(links, hubName, hubIp) {
 function gotoPeerCard(peerId) {
   goTab('tunnel');
   requestAnimationFrame(() => {
-    const el = $('peer-card-' + peerId);
+    const el = g6CardOf(peerId) || $('peer-card-' + peerId);
     if (el && el.scrollIntoView) el.scrollIntoView({behavior: 'smooth', block: 'start'});
   });
 }
@@ -9835,7 +9855,7 @@ function navBadge(tab, n, kind, titleKey) {
   });
 }
 function uiObserve(s) {
-  const peers = ((s && s.peers) || []).concat(hubLinks(s && s.hubs)), L = (s && s.local) || {};
+  const peers = ((s && s.peers) || []).concat(hubLinks(s && s.hubs), g6Links(s && s.g6)), L = (s && s.local) || {};
   let bad = peers.filter(p => p.health_state ? p.health_state !== 'healthy' : !(p.gre_up && p.frp_up && p.ping_ok)).length;
   const anyDown = peers.some(p => !p.gre_up && !p.frp_up);
   if (!peers.length && L.gre && L.gre.exists && !L.frp_up) bad = 1;

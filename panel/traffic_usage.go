@@ -499,6 +499,9 @@ func usageOnSnapshot(s *HubSnapshot) {
 	for _, l := range s.All() {
 		trafficUsage.observe(usageKey(l), linkName(l), now, l.Rx, l.Tx)
 	}
+	for _, g := range s.G6 {
+		trafficUsage.observe(g6UsageKey(g.ID), g.Name, now, g.Rx, g.Tx)
+	}
 	// every tunnel interface, plus the Backhaul/Bagher port counters, each
 	// on its own (the chains count only what no interface does)
 	cur := trafficTunnelIfs(s.DevData)

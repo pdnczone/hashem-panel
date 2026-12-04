@@ -238,7 +238,12 @@ func g6WriteFiles(l g6Link) error {
 // down again here, so a half-made link never stays.
 func g6Up(l g6Link) error {
 	if l.FRP && !g6FRPReady() {
-		return fmt.Errorf("FRP is not installed on this server (%s): run hashem update, which installs it", l.frpBin())
+		return fmt.Errorf("FRP is not installed on this server (%s): run hashem update, which installs it", filepath.Join(g6FRPBinDir, l.frpName()))
+	}
+	if l.FRP {
+		if err := g6PrepFRPBin(l); err != nil {
+			return err
+		}
 	}
 	if !l.FRP {
 		_, _ = g6Cmd("systemctl", "disable", "--now", l.frpUnit())

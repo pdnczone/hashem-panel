@@ -8,7 +8,8 @@ package main
 // tunnels, and the extra Iran hubs a foreign server serves, were missing
 // everywhere. tgAllTunnels is the whole list, each kind with a button of its
 // own (their IDs overlap): t:N a hub link or this server's first tunnel,
-// hb:N a joined Iran hub, xl:N an Xray link, bl:N a Bagher link, sp:1 Spoof.
+// hb:N a joined Iran hub, xl:N an Xray link, bl:N a Bagher link, sp:1 Spoof,
+// g6:N an IPv6 GRE Forward link.
 
 import (
 	"context"
@@ -149,6 +150,28 @@ func tgAllTunnels(c tgBotConfig) (*HubSnapshot, []tgTun) {
 		}
 		t.Detail = []string{"Xray · " + l.Mode + " · " + l.Profile.Transport + "/" + l.Profile.Security,
 			fmt.Sprintf(tgT(c, "پورت تونل: %d", "Tunnel port: %d"), l.TunnelPort), tgT(c, "پورت‌ها: ", "Ports: ") + tgPortList(l.Ports)}
+		out = append(out, t)
+	}
+	for _, g := range s.G6 {
+		t := tgTun{Data: "g6:" + strconv.Itoa(g.ID), Name: g.Name, Engine: "ipv6-gre", State: g.HealthState, Lat: g.LatencyMs, Rx: g.Rx, Tx: g.Tx}
+		if g.HealthState != stateHealthy {
+			t.Why = strings.Join(g.Reasons, "; ")
+		}
+		if g.Remote6 != "" && !strings.Contains(t.Name, g.Remote6) {
+			t.Name += " (" + g.Remote6 + ")"
+		}
+		enc := tgT(c, "بدون رمزنگاری", "not encrypted")
+		if g.FRP {
+			enc = tgT(c, "رمزنگاری‌شده: FRP + TLS", "encrypted: FRP + TLS")
+		}
+		side := tgT(c, "سمت ایران", "Iran side")
+		if g.Role != "iran" {
+			side = tgT(c, "سمت خارج", "foreign side")
+		}
+		t.Detail = []string{"IPv6 GRE · " + side + " · " + enc, tgT(c, "دستگاه: ", "Device: ") + g.Dev}
+		if len(g.Ports) > 0 {
+			t.Detail = append(t.Detail, tgT(c, "پورت‌ها: ", "Ports: ")+g6PortsSpec(g.Ports))
+		}
 		out = append(out, t)
 	}
 	out = append(out, tgBagherTunnels(c, s.Bagher)...)

@@ -25,7 +25,13 @@ const (
 )
 
 // g6FRPBinDir holds frps and frpc (installed with Hashem); a var for tests.
-var g6FRPBinDir = "/usr/local/bin"
+// A link runs its own copy from g6FRPRunDir, as sold customer tunnels do:
+// hashem.sh's `pkill -f /usr/local/bin/frps` (update, removing the first
+// tunnel) must never cut an encrypted link.
+var (
+	g6FRPBinDir = "/usr/local/bin"
+	g6FRPRunDir = "/usr/local/lib/hashem-g6"
+)
 
 func (l g6Link) frpUnit() string {
 	if l.iran() {
@@ -34,11 +40,39 @@ func (l g6Link) frpUnit() string {
 	return "hashem-g6frpc-" + strconv.Itoa(l.ID)
 }
 
-func (l g6Link) frpBin() string {
+func (l g6Link) frpName() string {
 	if l.iran() {
-		return filepath.Join(g6FRPBinDir, "frps")
+		return "frps"
 	}
-	return filepath.Join(g6FRPBinDir, "frpc")
+	return "frpc"
+}
+
+func (l g6Link) frpBin() string { return filepath.Join(g6FRPRunDir, l.frpName()) }
+
+// g6PrepFRPBin puts the link's copy of frps/frpc in place (again when the
+// installed one changed, after an FRP upgrade); a var for tests.
+var g6PrepFRPBin = func(l g6Link) error {
+	src := filepath.Join(g6FRPBinDir, l.frpName())
+	si, err := os.Stat(src)
+	if err != nil {
+		return fmt.Errorf("FRP is not installed on this server (%s): run hashem update, which installs it", src)
+	}
+	dst := l.frpBin()
+	if di, err := os.Stat(dst); err == nil && di.Size() == si.Size() && !di.ModTime().Before(si.ModTime()) {
+		return nil
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(g6FRPRunDir, 0755); err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, data, 0755); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst) // a running copy keeps its old file
 }
 
 func (l g6Link) frpConf() string { return filepath.Join(l.dir(), "frp.toml") }

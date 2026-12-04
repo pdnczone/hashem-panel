@@ -212,6 +212,7 @@ func timedStep(name string, f func()) {
 func collectHost(recs []peerRecord, prev map[string]devCounters) *hostView {
 	v := &hostView{inner: map[string]string{}, active: map[string]bool{}, flowing: map[string]bool{}}
 	hubs := readJoinedHubs()
+	g6 := loadG6().Links
 	timedStep("ip_tunnel", func() {
 		if out, err := runCmdTimeout(5*time.Second, "ip", "tunnel", "show"); err == nil {
 			v.tunnelShow, v.tunnelOK = string(out), true
@@ -228,6 +229,7 @@ func collectHost(recs []peerRecord, prev map[string]devCounters) *hostView {
 		for _, h := range hubs {
 			units = append(units, h.Svc)
 		}
+		units = append(units, g6Units(g6)...)
 		out, _ := runCmdTimeoutOut(5*time.Second, "systemctl", append([]string{"is-active"}, units...)...)
 		if m, ok := parseIsActive(units, string(out)); ok {
 			v.active = m
@@ -423,6 +425,8 @@ type HubSnapshot struct {
 	PublicIPv6 []string
 	FrpSince   string
 	Bagher     map[string]any
+	// G6: the IPv6 GRE Forward links shown as tunnels (g6fwd_live.go).
+	G6 []g6Live
 }
 
 // AgeMs is the snapshot age in milliseconds, -1 for the empty snapshot.
@@ -538,6 +542,7 @@ func buildSnapshot() *HubSnapshot {
 		}
 	})
 	s.Hubs = liveHubsFrom(v, readJoinedHubs())
+	s.G6 = liveG6From(v, loadG6().Links)
 	// Debounce: the published state only changes after healthDebounceN
 	// consecutive snapshots agree. First sight of a peer publishes immediately.
 	alive := map[int]bool{}
@@ -547,6 +552,11 @@ func buildSnapshot() *HubSnapshot {
 	}
 	for i := range s.Peers {
 		debounce(&s.Peers[i])
+	}
+	for i := range s.G6 {
+		g := &s.G6[i]
+		alive[g6DebBase+g.ID] = true
+		g.HealthState, g.Reasons = snapDeb.observe(g6DebBase+g.ID, LinkHealth{State: g.HealthState, Reasons: g.Reasons})
 	}
 	if s.Main != nil {
 		debounce(s.Main)
@@ -645,6 +655,11 @@ func icmpTargets(s *HubSnapshot) map[string]bool {
 	for _, l := range s.All() {
 		if l.icmpTarget != "" {
 			m[l.icmpTarget] = m[l.icmpTarget] || (l.FrpUp && l.Linked)
+		}
+	}
+	for _, g := range s.G6 {
+		if g.icmpTarget != "" && !m[g.icmpTarget] {
+			m[g.icmpTarget] = false
 		}
 	}
 	return m
