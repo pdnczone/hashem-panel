@@ -891,7 +891,8 @@ type g6PostRequest struct {
 	Ports   string `json:"ports"`
 	MTU     int    `json:"mtu"`
 	Bundle  string `json:"bundle"`
-	// FRP: encrypt with FRP and TLS inside the link (nil on create: yes)
+	// FRP: edit only, to turn FRP on for an older plain link. A new link
+	// always has it (IPv6 GRE + FRP).
 	FRP *bool `json:"frp"`
 }
 
@@ -1052,7 +1053,7 @@ func g6Create(w http.ResponseWriter, r *http.Request, req g6PostRequest) {
 		// no channel yet: a bundle for the foreign server
 		l, err := g6NewIran(req.Name, req.Local6, req.Remote6, req.Local4, "", ports, req.MTU, 0, nil)
 		if err == nil {
-			err = g6UseFRP(&l, req.FRP == nil || *req.FRP)
+			err = g6UseFRP(&l, true)
 		}
 		if err == nil {
 			err = g6CheckPorts(l, detectG6Manual())
@@ -1087,7 +1088,7 @@ func g6Create(w http.ResponseWriter, r *http.Request, req g6PostRequest) {
 	}
 	l, err := g6NewIran(req.Name, req.Local6, req.Remote6, req.Local4, t.RemotePub, ports, req.MTU, 0, &info)
 	if err == nil {
-		err = g6UseFRP(&l, req.FRP == nil || *req.FRP)
+		err = g6UseFRP(&l, true)
 	}
 	if err == nil {
 		err = g6CheckPorts(l, detectG6Manual())

@@ -1209,7 +1209,8 @@ func handleClusterStatus(w http.ResponseWriter, r *http.Request) {
 	dns := dnsView(cfg)
 	// every tunnel of this hub with its traffic, pool or not (the map draws
 	// a line as soon as a tunnel is up)
-	tunnels := meshLinksOf(lbSnapshot())
+	snap := lbSnapshot()
+	tunnels := meshLinksOf(snap)
 	rt := clusterRT
 	rt.mu.Lock()
 	links := append([]lbLinkView(nil), rt.view...)
@@ -1262,6 +1263,7 @@ func handleClusterStatus(w http.ResponseWriter, r *http.Request) {
 		"hubs":        meshView(cfg),
 		"dns":         dns,
 		"joined_hubs": joinedHubsView(),
+		"g6":          g6ClusterLinks(snap),
 	}
 	if !rt.appliedAt.IsZero() {
 		resp["applied_at"] = rt.appliedAt.Format("2006-01-02 15:04:05")

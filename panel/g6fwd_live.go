@@ -8,6 +8,7 @@ package main
 
 import (
 	"strconv"
+	"time"
 )
 
 // g6DebBase keeps the links' health debounce apart from peer IDs.
@@ -173,4 +174,24 @@ func g6Rollup(s *HubSnapshot, health string, anyUp bool, latMs float64, latKind 
 		health = "DOWN"
 	}
 	return health, anyUp, latMs, latKind, reasons
+}
+
+// g6ClusterLink is a link as the Cluster page draws it: with its traffic per
+// second, like the map's other tunnels (it is never a pool member: its ports
+// are its own).
+type g6ClusterLink struct {
+	g6Live
+	Bps float64 `json:"bps"`
+}
+
+func g6ClusterLinks(s *HubSnapshot) []g6ClusterLink {
+	out := []g6ClusterLink{}
+	if s == nil {
+		return out
+	}
+	now := time.Now()
+	for _, g := range s.G6 {
+		out = append(out, g6ClusterLink{g6Live: g, Bps: linkBps(g6UsageKey(g.ID)+"|"+g.Remote6, g.Rx, g.Tx, now)})
+	}
+	return out
 }

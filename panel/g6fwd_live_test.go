@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -78,5 +80,39 @@ func TestTgListsG6(t *testing.T) {
 	}
 	if found == nil || !strings.Contains(found.Name, "fra") || found.Rx == nil || !strings.Contains(strings.Join(found.Detail, " "), "FRP") {
 		t.Fatalf("telegram: %+v", list)
+	}
+}
+
+// The Cluster page gets the links with their traffic per second, and an empty
+// list (never null) without a snapshot.
+func TestG6ClusterLinks(t *testing.T) {
+	if got := g6ClusterLinks(nil); got == nil || len(got) != 0 {
+		t.Fatalf("no snapshot: %#v", got)
+	}
+	rx, tx := uint64(100), uint64(200)
+	s := &HubSnapshot{G6: []g6Live{{ID: 2, Name: "fra", Role: "iran", Remote6: "2001:db8::2", FRP: true, Rx: &rx, Tx: &tx, HealthState: stateHealthy}}}
+	got := g6ClusterLinks(s)
+	if len(got) != 1 || got[0].ID != 2 || got[0].Name != "fra" || !got[0].FRP {
+		t.Fatalf("links: %#v", got)
+	}
+	b, _ := json.Marshal(got[0])
+	if !strings.Contains(string(b), `"bps":`) || !strings.Contains(string(b), `"remote6":"2001:db8::2"`) {
+		t.Fatalf("json: %s", b)
+	}
+}
+
+// Every new link is IPv6 GRE + FRP: create makes it encrypted even when the
+// request asks for a plain one.
+func TestG6CreateAlwaysFRP(t *testing.T) {
+	withPro(t)
+	g6Sandbox(t)
+	rr := httptest.NewRecorder()
+	handleG6Post(rr, httptest.NewRequest("POST", "/api/g6fwd", strings.NewReader(`{"action":"create","ports":"443","local6":"2001:db8:1::10","frp":false}`)))
+	if rr.Code != 200 {
+		t.Fatalf("create: %d %s", rr.Code, rr.Body.String())
+	}
+	ls := loadG6().Links
+	if len(ls) != 1 || !ls[0].FRP || ls[0].FRPPort == 0 {
+		t.Fatalf("not encrypted: %+v", ls)
 	}
 }

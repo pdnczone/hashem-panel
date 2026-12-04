@@ -150,7 +150,7 @@ func cliG6Status() {
 	}
 	ls := loadG6().Links
 	if len(ls) == 0 {
-		fmt.Println("No IPv6 GRE Forward link on this server. Make one in the panel on the Iran server: Setup, engine IPv6 GRE.")
+		fmt.Println("No IPv6 GRE Forward link on this server. Make one in the panel on the Iran server: Setup, engine IPv6 GRE + FRP.")
 		return
 	}
 	for _, l := range ls {

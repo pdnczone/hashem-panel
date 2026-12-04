@@ -160,15 +160,15 @@ func tgAllTunnels(c tgBotConfig) (*HubSnapshot, []tgTun) {
 		if g.Remote6 != "" && !strings.Contains(t.Name, g.Remote6) {
 			t.Name += " (" + g.Remote6 + ")"
 		}
-		enc := tgT(c, "بدون رمزنگاری", "not encrypted")
-		if g.FRP {
-			enc = tgT(c, "رمزنگاری‌شده: FRP + TLS", "encrypted: FRP + TLS")
+		eng := "IPv6 GRE + FRP"
+		if !g.FRP {
+			eng = "IPv6 GRE · " + tgT(c, "بدون رمزنگاری", "not encrypted")
 		}
 		side := tgT(c, "سمت ایران", "Iran side")
 		if g.Role != "iran" {
 			side = tgT(c, "سمت خارج", "foreign side")
 		}
-		t.Detail = []string{"IPv6 GRE · " + side + " · " + enc, tgT(c, "دستگاه: ", "Device: ") + g.Dev}
+		t.Detail = []string{eng + " · " + side, tgT(c, "دستگاه: ", "Device: ") + g.Dev}
 		if len(g.Ports) > 0 {
 			t.Detail = append(t.Detail, tgT(c, "پورت‌ها: ", "Ports: ")+g6PortsSpec(g.Ports))
 		}
