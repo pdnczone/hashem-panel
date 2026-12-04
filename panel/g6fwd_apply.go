@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -153,9 +154,19 @@ func g6UpScript(l g6Link) string {
 	fmt.Fprintf(&b, "sh %s >/dev/null 2>&1 || true\n", shq(filepath.Join(l.dir(), "down.sh")))
 	fmt.Fprintf(&b, "i=0\nwhile ! ip -6 addr show | grep -q 'inet6 %s/'; do\n  i=$((i+1)); [ \"$i\" -ge 30 ] && { echo 'the IPv6 address %s is not on this server' >&2; exit 1; }\n  sleep 2\ndone\n", l.Local6, l.Local6)
 	b.WriteString("modprobe ip6_gre 2>/dev/null || true\n")
+	// TCP through the link uses BBR, set on the link's own routes only (the
+	// server's default stays as it is). Cross-border IPv6 paths often lose a
+	// few percent of packets in one direction whatever the rate: cubic reads
+	// that as congestion and fell to about 1 Mbit/s on a real pair at 100 ms
+	// (2% loss foreign to Iran), BBR carried 130 Mbit/s on the same path.
+	// FRP's connection runs between the link's inner addresses, so it gets
+	// BBR too; so do the replies of a plain link (from the inner address).
+	b.WriteString("modprobe tcp_bbr 2>/dev/null || true\n")
+	b.WriteString("cc=''; grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null && cc='congctl bbr' || true\n")
 	fmt.Fprintf(&b, "ip -6 tunnel add %s mode ip6gre local %s remote %s key %d encaplimit none hoplimit 64\n", dev, l.Local6, l.Remote6, l.Key)
 	fmt.Fprintf(&b, "ip addr add %s/30 dev %s\n", l.localIn(), dev)
 	fmt.Fprintf(&b, "ip link set %s mtu %d txqueuelen 1000 up\n", dev, l.MTU)
+	fmt.Fprintf(&b, "ip route replace %s dev %s proto kernel scope link src %s $cc\n", g6InnerNet(l.localIn()), dev, l.localIn())
 	fmt.Fprintf(&b, "sysctl -qw net.ipv4.conf.%s.rp_filter=0\n", dev)
 	if l.iran() {
 		b.WriteString("sysctl -qw net.ipv4.ip_forward=1\n")
@@ -165,13 +176,23 @@ func g6UpScript(l g6Link) string {
 		// strict reverse-path filtering (1) would drop them. Loose (2) keeps
 		// the check for unroutable sources.
 		b.WriteString("[ \"$(sysctl -n net.ipv4.conf.all.rp_filter 2>/dev/null || echo 0)\" = 1 ] && sysctl -qw net.ipv4.conf.all.rp_filter=2 || true\n")
-		fmt.Fprintf(&b, "ip route replace default dev %s table %d\n", dev, l.table())
+		fmt.Fprintf(&b, "ip route replace default dev %s table %d $cc\n", dev, l.table())
 		fmt.Fprintf(&b, "ip rule add from %s table %d priority %d\n", l.ForeignIn, l.table(), l.table())
 	}
 	for _, c := range g6FirewallCmds(l, true) {
 		b.WriteString(c + "\n")
 	}
 	return b.String()
+}
+
+// g6InnerNet is the link's /30 (its two inner addresses), as the kernel
+// names the route it makes for the address.
+func g6InnerNet(in string) string {
+	ip := net.ParseIP(in).To4()
+	if ip == nil {
+		return in + "/30"
+	}
+	return ip.Mask(net.CIDRMask(30, 32)).String() + "/30"
 }
 
 func g6UnitText(l g6Link) string {
