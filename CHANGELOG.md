@@ -3,7 +3,9 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
-## Unreleased
+## v3.2.11 — 2026-12-04
+
+**A new tunnel for servers whose IPv4 between them carries no data while IPv6 works: IPv6 GRE Forward, made in Setup like the other tunnels (Hashem Pro, on both servers).** Run `hashem update` on both servers before making a link: the foreign server must run this version too.
 
 - **IPv6 GRE Forward is made in Setup, like the other tunnels.** Setup on the Iran server has a fourth engine, **IPv6 GRE**: the ports in the same box as Backhaul's, **Also forward UDP** (UDP comes back through the link with NAT back), the foreign IPv6 optional, this server's IPv6 and the MTU under the advanced part. A foreign server the panel already reaches over a tunnel comes up at once; a new one gets a bundle (`hg6_…`) that is pasted into its Setup as Foreign, like any other bundle. It never replaces or locks the tunnels already there. The links show in the Tunnel tab with live status, data tests, edit, stop and remove; the separate IPv6 GRE Forward tab is gone (old links to it open Setup).
 - **IPv6 GRE Forward is Hashem Pro, on both servers.** Making, importing, starting, editing and testing a link, and swapping a tunnel onto one, need a license (`hashem g6fwd import` and `start` too). Every existing Pro key includes it. Links that already run keep running without one, and stop and remove are always free.
