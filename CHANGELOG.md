@@ -3,9 +3,9 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
-## Unreleased
+## v3.2.13 — 2026-12-08
 
-**Cluster: a third Iran hub links from any hub, a reset really resets, and DNS failover keeps going when the hub that controls it dies.** Update every hub (`hashem update`).
+**Cluster: a third Iran hub links from any hub, a reset really resets (Leave Cluster), and DNS failover keeps going when the hub that controls it dies.** Run `hashem update` on every Iran hub and on the foreign servers: an older panel still leaves a ghost of a reinstalled hub.
 
 - **New: Leave Cluster (reset).** **Cluster → Iran Hubs → Leave Cluster**, `hashem cluster leave`, or the menu's **Cluster → Leave the cluster**. Every linked hub is told and forgets this one, DNS failover moves to another hub at once when this one controlled it, and the secret, hub links, pools and DNS failover are cleared here (the tunnels stay). Before, nothing cleared them short of uninstalling, so a hub that was "reset" stayed tied to its old cluster. Uninstalling now leaves the cluster first.
 - **Fixed: a reinstalled hub left a ghost behind.** A hub reinstalled at the same address got a new id while the others kept the old one: it showed as down forever, was passed on to newly linked hubs, and the reinstalled hub even listed itself as a hub. Unlinking the ghost then unlinked the real hub at that address too (its goodbye was taken by whoever answered). A hub at an address already listed now replaces the old entry, a hub never links with its own address, and a goodbye names the hub it is for.
