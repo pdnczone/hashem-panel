@@ -3,6 +3,10 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+- **Nodes: `hashem node-join --core` installs the tunnel cores too.** On a server without Hashem it installed only the node core. The system tools and the FRP and Backhaul binaries were fetched later, inside the central's first tunnel job, where a slow or blocked GitHub failed the tunnel. Now the join fetches them right after the core (each tried twice), like the full installer. If a download still fails, the node joins anyway and prints what to run (`hashem download-cores`).
+
 ## v3.2.12 — 2026-12-05
 
 **IPv6 GRE + FRP: the IPv6 tunnel is now always encrypted (FRP with TLS inside GRE) and far faster: a connection per user connection, BBR on the link and a pool that sizes itself (measured 74 → 583–917 Mbit/s downloads through the link). It shows everywhere the other tunnels do: Dashboard, Tunnel tab, Cluster, traffic history, Telegram.** Run `hashem update` on both servers, then press **Start** on each existing link so it takes the new settings.
