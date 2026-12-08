@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 )
@@ -76,10 +77,13 @@ func TestG6ActivateHealsDeadLocal6(t *testing.T) {
 	g6StubNet(t, f)
 	dead := "2001:db8:1::99"
 	withG6Addrs(t, []string{dead, tIR6}, map[string]bool{tIR6: true})
+	var srcMu sync.Mutex // the data tests run in parallel
 	var srcs []string
 	g6DataTest = func(src, proto, host string, port, size int, timeout time.Duration) (float64, error) {
 		if host == tF6 {
+			srcMu.Lock()
 			srcs = append(srcs, src)
+			srcMu.Unlock()
 		}
 		return 20, nil
 	}
@@ -98,9 +102,16 @@ func TestG6ActivateHealsDeadLocal6(t *testing.T) {
 	if saved, _ := g6Get(l.ID); saved.Local6 != tIR6 {
 		t.Fatalf("saved local6 = %s", saved.Local6)
 	}
-	if len(srcs) == 0 || srcs[0] != tIR6 {
-		t.Fatalf("the IPv6 data test went out from %v", srcs)
+	srcMu.Lock()
+	for _, s := range srcs {
+		if s != tIR6 {
+			t.Errorf("an IPv6 data test went out from %s", s)
+		}
 	}
+	if len(srcs) == 0 {
+		t.Error("no IPv6 data test ran")
+	}
+	srcMu.Unlock()
 	// a way to the other panel made before the heal calls from the new address
 	var from string
 	g6CallFn = func(x g6Link, method, path string, payload any, timeout time.Duration) ([]byte, error) {

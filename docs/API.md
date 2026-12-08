@@ -46,11 +46,11 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/cluster/dns` | session + CSRF | `handleClusterDNS` |
 | `POST` | `/api/cluster/hubs/add` | session + CSRF | `handleClusterHubAdd` |
 | `POST` | `/api/cluster/hubs/delete` | session + CSRF | `handleClusterHubDelete` |
-| `POST` | `/api/cluster/leave` | session + CSRF | `handleClusterLeave` |
 | `GET` | `/api/cluster/hubs/sync` | session | `handleClusterHubSyncStatus` |
 | `POST` | `/api/cluster/hubs/sync` | session + CSRF | `handleClusterHubSync` |
 | `POST` | `/api/cluster/join-code` | session + CSRF | `handleClusterJoinCode` |
 | `POST` | `/api/cluster/join-hub` | session + CSRF | `handleClusterJoinHub` |
+| `POST` | `/api/cluster/leave` | session + CSRF | `handleClusterLeave` |
 | `POST` | `/api/cluster/leave-hub` | session + CSRF | `handleClusterLeaveHub` |
 | `POST` | `/api/cluster/member` | session + CSRF | `handleClusterMember` |
 | `POST` | `/api/cluster/pool` | session + CSRF | `handleClusterPool` |
@@ -186,4 +186,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 161 routes.
+Total: 162 routes.
