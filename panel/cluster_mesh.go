@@ -465,7 +465,7 @@ func meshAddHub(code string) (HubPeer, error) {
 		// reset, reinstalled or dismantled): it joins the new cluster as a
 		// hub with no cluster would.
 		forgot := len(c.Hubs)
-		c, err = meshForgetCluster()
+		c, err = meshForgetCluster(false)
 		if err != nil {
 			return HubPeer{}, err
 		}
@@ -726,16 +726,23 @@ func meshClusterAlive(c ClusterConfig) bool {
 }
 
 // meshForgetCluster clears this hub's membership: the secret, the linked hubs
-// and the DNS failover settings it followed or controlled. The id, the name,
-// the pools and the health settings stay.
-func meshForgetCluster() (ClusterConfig, error) {
+// and the DNS failover settings it followed. With all, also the ones it
+// controls itself (leaving); else those stay (joining another cluster keeps
+// what was set on this hub). The id, the name, the pools and the health
+// settings stay.
+func meshForgetCluster(all bool) (ClusterConfig, error) {
 	var gone []string
 	c, err := updateClusterConfig(func(x *ClusterConfig) error {
 		for _, h := range x.Hubs {
 			gone = append(gone, h.ID)
 		}
 		x.Secret, x.Hubs = "", nil
-		x.DNS = DNSConfig{TTL: 60}
+		switch {
+		case all:
+			x.DNS = DNSConfig{TTL: 60}
+		case x.DNS.ManagedBy != "":
+			dnsRelease(&x.DNS)
+		}
 		return nil
 	})
 	if err != nil {
@@ -770,7 +777,7 @@ func meshLeave() error {
 		wg.Wait()
 	}
 	n := len(c.Hubs)
-	if _, err := meshForgetCluster(); err != nil {
+	if _, err := meshForgetCluster(true); err != nil {
 		return err
 	}
 	if _, err := updateClusterConfig(func(x *ClusterConfig) error {

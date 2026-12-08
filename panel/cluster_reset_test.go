@@ -132,8 +132,24 @@ func TestMeshAddHubForgetsADeadCluster(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 	c := loadClusterConfig()
-	if c.Secret != syncTestSecret || len(c.Hubs) != 1 || c.Hubs[0].ID != "hub-a" || c.DNS.Enabled {
-		t.Fatalf("after joining: %+v", c)
+	if c.Secret != syncTestSecret || len(c.Hubs) != 1 || c.Hubs[0].ID != "hub-a" || c.DNS.Enabled || c.DNS.Token != "" {
+		t.Fatalf("after joining, the followed settings must go: %+v", c)
+	}
+
+	// a hub that controlled DNS failover in its dead cluster keeps its own settings
+	if _, err := updateClusterConfig(func(c *ClusterConfig) error {
+		c.Secret = hubsSecretB
+		c.Hubs = []HubPeer{{ID: "hub-old", URL: "http://127.0.0.1:1"}}
+		c.DNS = DNSConfig{Enabled: true, Master: true, Provider: "cloudflare", Token: "mine", Name: "old.example.com", TTL: 60, Version: 3}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := meshAddHub(code); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if d := loadClusterConfig().DNS; !d.Enabled || d.Token != "mine" || !d.Master {
+		t.Fatalf("its own DNS settings were lost: %+v", d)
 	}
 }
 
