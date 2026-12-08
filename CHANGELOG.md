@@ -3,6 +3,18 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+**Cluster: a third Iran hub links from any hub, a reset really resets, and DNS failover keeps going when the hub that controls it dies.** Update every hub (`hashem update`).
+
+- **New: Leave Cluster (reset).** **Cluster → Iran Hubs → Leave Cluster**, `hashem cluster leave`, or the menu's **Cluster → Leave the cluster**. Every linked hub is told and forgets this one, DNS failover moves to another hub at once when this one controlled it, and the secret, hub links, pools and DNS failover are cleared here (the tunnels stay). Before, nothing cleared them short of uninstalling, so a hub that was "reset" stayed tied to its old cluster. Uninstalling now leaves the cluster first.
+- **Fixed: a reinstalled hub left a ghost behind.** A hub reinstalled at the same address got a new id while the others kept the old one: it showed as down forever, was passed on to newly linked hubs, and the reinstalled hub even listed itself as a hub. Unlinking the ghost then unlinked the real hub at that address too (its goodbye was taken by whoever answered). A hub at an address already listed now replaces the old entry, a hub never links with its own address, and a goodbye names the hub it is for.
+- **Fixed: a hub whose old cluster was gone could not join a new one** ("already linked with other hubs"), from either code. When none of its linked hubs answers, it forgets them and joins; a hub whose cluster still answers is refused as before, with the way out (Leave Cluster) in the message.
+- **Fixed: a foreign server refused to serve a hub again after that hub was reset** ("already serves a hub at this address from an earlier join"). An earlier join with another token that never connects is replaced; the same join again, the first hub and a connected one are left alone.
+- **DNS failover: control moves when the controller is gone.** The record was already written by another hub within 20 s, but the settings stayed locked to the dead controller, and unlinking it turned DNS failover off on every hub and deleted the key, so nobody wrote the record. Now, after 5 minutes of silence or when it is unlinked, one follower (the writer rule picks the same one on every hub) takes control with the same domain, key and shares. The old controller follows it when it comes back, and a follower never goes back to an older controller's settings.
+- **Pools forget removed tunnels.** A member whose tunnel is gone from the server for 2 minutes (Danger Zone, Remove Tunnel) leaves its pools, with an event.
+- **Tested with three hubs as three processes over the real hub channel** (`HASHEM_MESH_LAB=1`): a third hub from its own code, a reinstalled hub, leaving, a hub with a dead cluster joining from either code, the controller dying and coming back, and the controller unlinked.
+
 ## v3.2.12 — 2026-12-05
 
 **IPv6 GRE + FRP: the IPv6 tunnel is now always encrypted (FRP with TLS inside GRE) and far faster: a connection per user connection, BBR on the link and a pool that sizes itself (measured 74 → 583–917 Mbit/s downloads through the link). It shows everywhere the other tunnels do: Dashboard, Tunnel tab, Cluster, traffic history, Telegram.** Run `hashem update` on both servers, then press **Start** on each existing link so it takes the new settings.

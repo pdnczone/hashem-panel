@@ -46,6 +46,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/cluster/dns` | session + CSRF | `handleClusterDNS` |
 | `POST` | `/api/cluster/hubs/add` | session + CSRF | `handleClusterHubAdd` |
 | `POST` | `/api/cluster/hubs/delete` | session + CSRF | `handleClusterHubDelete` |
+| `POST` | `/api/cluster/leave` | session + CSRF | `handleClusterLeave` |
 | `GET` | `/api/cluster/hubs/sync` | session | `handleClusterHubSyncStatus` |
 | `POST` | `/api/cluster/hubs/sync` | session + CSRF | `handleClusterHubSync` |
 | `POST` | `/api/cluster/join-code` | session + CSRF | `handleClusterJoinCode` |
