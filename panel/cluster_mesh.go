@@ -70,6 +70,10 @@ type meshBeat struct {
 	DNS     string                   `json:"dns,omitempty"`  // record this hub keeps (DNS failover)
 	Version string                   `json:"version"`
 	Bye     bool                     `json:"bye,omitempty"`
+	// To is the hub a Bye is for. A Bye sent to an address where another hub
+	// now answers (the old one was reinstalled there) must not unlink that
+	// one: it is ignored when To names another hub.
+	To string `json:"to,omitempty"`
 
 	Weight int  `json:"weight,omitempty"` // this hub's share of users (1..100)
 	Master bool `json:"master,omitempty"` // this hub is DNS failover's master
@@ -456,6 +460,17 @@ func meshAddHub(code string) (HubPeer, error) {
 		return HubPeer{}, fmt.Errorf("this is this hub's own code: paste it on another Iran server")
 	}
 	secret := mc.Secret
+	if c.Secret != "" && c.Secret != mc.Secret && len(c.Hubs) > 0 && !meshClusterAlive(c) {
+		// The hubs this one was linked with are all gone (a cluster that was
+		// reset, reinstalled or dismantled): it joins the new cluster as a
+		// hub with no cluster would.
+		forgot := len(c.Hubs)
+		c, err = meshForgetCluster()
+		if err != nil {
+			return HubPeer{}, err
+		}
+		clusterEventf("info", "Forgot %d linked hub(s) that no longer answer, to join the cluster of %s.", forgot, mc.Name)
+	}
 	if c.Secret != "" && c.Secret != mc.Secret && len(c.Hubs) > 0 {
 		// This hub already has a cluster and the new hub made its code with
 		// a secret of its own (its first Show Join Code): the new hub takes
@@ -466,6 +481,7 @@ func meshAddHub(code string) (HubPeer, error) {
 		}
 		secret = c.Secret
 	}
+	selfURL := meshSelfURL(c)
 	self := meshSelfBeat(c)
 	self.Hubs = c.Hubs // the new hub links with them too (meshMeet)
 	ans, _, err := meshPost(mc.URL, "/hello", secret, self)
@@ -476,12 +492,13 @@ func meshAddHub(code string) (HubPeer, error) {
 		return HubPeer{}, fmt.Errorf("the hub at %s answered as %s, not %s", mc.URL, ans.ID, mc.ID)
 	}
 	h := HubPeer{ID: ans.ID, Name: ans.Name, URL: mc.URL, PublicIP: ans.IP}
+	var gone []string
 	_, err = updateClusterConfig(func(x *ClusterConfig) error {
 		x.Secret = secret
-		meshUpsert(x, h)
+		gone = append(gone, meshUpsert(x, h)...)
 		for _, o := range ans.Hubs {
-			if o.ID != x.NodeID && o.ID != h.ID {
-				meshUpsert(x, o)
+			if o.ID != x.NodeID && o.ID != h.ID && !meshSameURL(o.URL, selfURL) {
+				gone = append(gone, meshUpsert(x, o)...)
 			}
 		}
 		return nil
@@ -489,10 +506,11 @@ func meshAddHub(code string) (HubPeer, error) {
 	if err != nil {
 		return HubPeer{}, err
 	}
+	meshForgetState(gone...)
 	clusterEventf("info", "Linked with Iran hub %s (%s).", h.Name, h.PublicIP)
 	// Introduce ourselves to the hubs we learned about.
 	for _, o := range ans.Hubs {
-		if o.ID != c.NodeID && o.ID != h.ID {
+		if o.ID != c.NodeID && o.ID != h.ID && !meshSameURL(o.URL, selfURL) {
 			if _, _, err := meshPost(o.URL, "/hello", secret, self); err != nil {
 				clusterEventf("warn", "Hub %s could not be told about this hub yet: %v", o.Name, err)
 			}
@@ -558,16 +576,29 @@ func handleMeshAdopt(w http.ResponseWriter, r *http.Request) {
 		meshAnswer(w, c.Secret, ans)
 		return
 	}
+	// hubs of a cluster that is gone (none answers) do not keep this hub out
+	stale := len(c.Hubs) > 0 && c.Secret != newSecret && !meshClusterAlive(c)
+	var gone []string
 	_, err = updateClusterConfig(func(x *ClusterConfig) error {
 		if x.Secret != c.Secret {
 			return errors.New("this hub's cluster secret changed meanwhile: try again")
 		}
-		if len(x.Hubs) > 0 && x.Secret != newSecret {
-			return errors.New("this hub is already linked with other hubs: show its join code and paste it on the other hub instead, or unlink its hubs first")
+		if len(x.Hubs) > 0 && x.Secret != newSecret && !stale {
+			return errors.New("this hub is already linked with other hubs that still answer: leave that cluster on it first (Cluster, Leave Cluster), or paste the code of a hub of that cluster here instead")
+		}
+		if stale {
+			for _, h := range x.Hubs {
+				gone = append(gone, h.ID)
+			}
+			x.Hubs = nil
+			if x.DNS.ManagedBy != "" {
+				dnsRelease(&x.DNS)
+			}
 		}
 		x.Secret = newSecret
 		return nil
 	})
+	meshForgetState(gone...)
 	if err != nil {
 		ans.Error = err.Error()
 	} else {
@@ -583,8 +614,9 @@ func handleMeshAdopt(w http.ResponseWriter, r *http.Request) {
 func meshMeet(hubs []HubPeer) {
 	c := loadClusterConfig()
 	self := meshSelfBeat(c)
+	selfURL := meshSelfURL(c)
 	for _, o := range hubs {
-		if o.ID == "" || o.ID == c.NodeID || o.URL == "" {
+		if o.ID == "" || o.ID == c.NodeID || o.URL == "" || meshSameURL(o.URL, selfURL) {
 			continue
 		}
 		known := false
@@ -600,20 +632,156 @@ func meshMeet(hubs []HubPeer) {
 			continue
 		}
 		h := HubPeer{ID: ans.ID, Name: ans.Name, URL: o.URL, PublicIP: ans.IP}
-		_, _ = updateClusterConfig(func(x *ClusterConfig) error { meshUpsert(x, h); return nil })
+		var gone []string
+		_, _ = updateClusterConfig(func(x *ClusterConfig) error { gone = meshUpsert(x, h); return nil })
+		meshForgetState(gone...)
 		clusterEventf("info", "Linked with Iran hub %s (%s).", h.Name, h.PublicIP)
 	}
 }
 
-func meshUpsert(c *ClusterConfig, h HubPeer) {
-	for i := range c.Hubs {
-		if c.Hubs[i].ID == h.ID {
-			c.Hubs[i] = h
-			return
+// meshUpsert adds or updates hub h. A hub listed under another id at the same
+// address is the same server, reinstalled (a new id): its old entry goes, and
+// its id is returned (for meshForgetState).
+func meshUpsert(c *ClusterConfig, h HubPeer) (replaced []string) {
+	out := c.Hubs[:0]
+	found := false
+	for _, x := range c.Hubs {
+		switch {
+		case x.ID == h.ID:
+			if !found {
+				out = append(out, h)
+			}
+			found = true
+		case h.URL != "" && meshSameURL(x.URL, h.URL):
+			replaced = append(replaced, x.ID)
+		default:
+			out = append(out, x)
 		}
 	}
-	c.Hubs = append(c.Hubs, h)
+	c.Hubs = out
+	if !found {
+		c.Hubs = append(c.Hubs, h)
+	}
 	sort.Slice(c.Hubs, func(i, j int) bool { return c.Hubs[i].ID < c.Hubs[j].ID })
+	return replaced
+}
+
+// meshSameURL: two hub addresses name the same panel (host and port).
+func meshSameURL(a, b string) bool {
+	norm := func(s string) string {
+		s = strings.ToLower(strings.TrimRight(strings.TrimSpace(s), "/"))
+		return strings.TrimPrefix(strings.TrimPrefix(s, "http://"), "https://")
+	}
+	return a != "" && b != "" && norm(a) == norm(b)
+}
+
+// meshForgetState drops what this hub knew about hubs that are no longer linked.
+func meshForgetState(ids ...string) {
+	if len(ids) == 0 {
+		return
+	}
+	meshMu.Lock()
+	for _, id := range ids {
+		delete(meshState, id)
+	}
+	meshMu.Unlock()
+	dnsFollowMu.Lock()
+	for _, id := range ids {
+		delete(dnsFollow, id)
+	}
+	dnsFollowMu.Unlock()
+}
+
+// meshClusterAlive: one of the hubs this hub is linked with answers. What the
+// heartbeats know comes first; with no hub seen working, each is asked once.
+func meshClusterAlive(c ClusterConfig) bool {
+	if len(c.Hubs) == 0 || c.Secret == "" {
+		return false
+	}
+	meshMu.Lock()
+	for _, h := range c.Hubs {
+		if st := meshState[h.ID]; st != nil && st.Up {
+			meshMu.Unlock()
+			return true
+		}
+	}
+	meshMu.Unlock()
+	self := meshSelfBeat(c)
+	var mu sync.Mutex
+	alive := false
+	var wg sync.WaitGroup
+	for _, h := range c.Hubs {
+		wg.Add(1)
+		go func(h HubPeer) {
+			defer wg.Done()
+			if ans, _, err := meshPost(h.URL, "/beat", c.Secret, self); err == nil && ans.ID == h.ID {
+				mu.Lock()
+				alive = true
+				mu.Unlock()
+			}
+		}(h)
+	}
+	wg.Wait()
+	return alive
+}
+
+// meshForgetCluster clears this hub's membership: the secret, the linked hubs
+// and the DNS failover settings it followed or controlled. The id, the name,
+// the pools and the health settings stay.
+func meshForgetCluster() (ClusterConfig, error) {
+	var gone []string
+	c, err := updateClusterConfig(func(x *ClusterConfig) error {
+		for _, h := range x.Hubs {
+			gone = append(gone, h.ID)
+		}
+		x.Secret, x.Hubs = "", nil
+		x.DNS = DNSConfig{TTL: 60}
+		return nil
+	})
+	if err != nil {
+		return c, err
+	}
+	meshForgetState(gone...)
+	dnsLeading.Store(false)
+	return c, nil
+}
+
+// meshLeave takes this hub out of its cluster: every linked hub is told (and
+// forgets it; DNS failover moves to another hub at once when this one
+// controlled it), then the secret, the hubs, the DNS failover settings and
+// the pools are cleared here. Kernel rules of the pools go with them.
+func meshLeave() error {
+	c := loadClusterConfig()
+	if c.Secret != "" && len(c.Hubs) > 0 {
+		self := meshSelfBeat(c)
+		self.Bye = true
+		var wg sync.WaitGroup
+		for _, h := range c.Hubs {
+			wg.Add(1)
+			go func(h HubPeer) {
+				defer wg.Done()
+				b := self
+				b.To = h.ID
+				if _, _, err := meshPost(h.URL, "/beat", c.Secret, b); err != nil {
+					clusterEventf("warn", "Iran hub %s could not be told that this hub leaves: %v (it shows this hub as down; unlink it there)", hubLabel(h), err)
+				}
+			}(h)
+		}
+		wg.Wait()
+	}
+	n := len(c.Hubs)
+	if _, err := meshForgetCluster(); err != nil {
+		return err
+	}
+	if _, err := updateClusterConfig(func(x *ClusterConfig) error {
+		x.Pools = nil
+		x.HubForward = true
+		return nil
+	}); err != nil {
+		return err
+	}
+	clusterEventf("info", "Left the cluster: %d linked hub(s), the pools and DNS failover were removed from this hub.", n)
+	return nil
 }
 
 // meshRemoveHub forgets a hub here and asks it to forget this one.
@@ -635,11 +803,9 @@ func meshRemoveHub(id string) bool {
 	if gone == nil {
 		return false
 	}
-	meshMu.Lock()
-	delete(meshState, id)
-	meshMu.Unlock()
+	meshForgetState(id)
 	b := meshSelfBeat(c)
-	b.Bye = true
+	b.Bye, b.To = true, id
 	go func() { _, _, _ = meshPost(gone.URL, "/beat", c.Secret, b) }()
 	clusterEventf("info", "Unlinked from Iran hub %s.", gone.Name)
 	return true
@@ -678,6 +844,9 @@ func meshHandler(hello bool) http.HandlerFunc {
 			known = known || h.ID == in.ID
 		}
 		switch {
+		case in.Bye && in.To != "" && in.To != c.NodeID:
+			// meant for a hub that answered at this address before (this
+			// server was reinstalled): not for this one
 		case in.Bye:
 			if known {
 				c, _ = updateClusterConfig(func(x *ClusterConfig) error {
@@ -690,7 +859,9 @@ func meshHandler(hello bool) http.HandlerFunc {
 					x.Hubs = out
 					return nil
 				})
+				meshForgetState(in.ID)
 				clusterEventf("info", "Iran hub %s unlinked itself.", in.Name)
+				dnsWake()
 			}
 		case hello || !known:
 			if !hello && !known {
@@ -704,7 +875,9 @@ func meshHandler(hello bool) http.HandlerFunc {
 				ip, _, _ = net.SplitHostPort(r.RemoteAddr)
 			}
 			h := HubPeer{ID: in.ID, Name: in.Name, URL: "http://" + net.JoinHostPort(ip, strconv.Itoa(in.Port)), PublicIP: ip}
-			c, _ = updateClusterConfig(func(x *ClusterConfig) error { meshUpsert(x, h); return nil })
+			var gone []string
+			c, _ = updateClusterConfig(func(x *ClusterConfig) error { gone = meshUpsert(x, h); return nil })
+			meshForgetState(gone...)
 			if !known {
 				clusterEventf("info", "Iran hub %s (%s) linked with this hub.", h.Name, h.PublicIP)
 			}
@@ -712,7 +885,9 @@ func meshHandler(hello bool) http.HandlerFunc {
 				go meshMeet(in.Hubs)
 			}
 		}
-		meshRecord(in, 0, nil)
+		if !in.Bye {
+			meshRecord(in, 0, nil)
+		}
 		out := meshSelfBeat(c)
 		if hello {
 			out.Hubs = c.Hubs
@@ -915,4 +1090,15 @@ func handleClusterHubDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"status": "ok"})
+}
+
+// handleClusterLeave takes this hub out of its cluster (meshLeave). It needs
+// no license: leaving must work when the license is gone too.
+func handleClusterLeave(w http.ResponseWriter, r *http.Request) {
+	c := loadClusterConfig()
+	if err := meshLeave(); err != nil {
+		writeAPIError(w, r, "E-CLUSTER-06", err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"status": "ok", "hubs": len(c.Hubs), "pools": len(c.Pools)})
 }

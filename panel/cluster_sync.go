@@ -472,10 +472,27 @@ func handlePeerJoinHub(w http.ResponseWriter, r *http.Request) {
 	}
 	if b, err := ParseBundle(strings.TrimSpace(req.Bundle)); err == nil {
 		for _, h := range joinedHubsView() {
-			if h.IranPub == b.IranPub {
+			if h.IranPub != b.IranPub {
+				continue
+			}
+			// The same join again (a retry), the first hub, or one that is
+			// connected: nothing changes.
+			old := ""
+			if h.Conf != "" {
+				old = confToken(h.Conf)
+			}
+			if h.First || h.Session || old == "" || old == b.Token {
 				writeJSON(w, map[string]any{"status": "already"})
 				return
 			}
+			// An earlier join for that Iran server with another token that does
+			// not connect: the hub there was reset or reinstalled and made a new
+			// tunnel. The old client goes, the new one takes its place.
+			if out, err := peerLeaveHub(h.ID); err != nil {
+				writeAPIError(w, r, "E-CLUSTER-11", "the earlier join for "+h.IranPub+" could not be removed: "+lastLines(out, 3))
+				return
+			}
+			clusterEventf("info", "Replaced the earlier join for Iran hub %s (it did not connect, and the hub made a new tunnel).", h.IranPub)
 		}
 	}
 	r.Body = io.NopCloser(bytes.NewReader(data))
@@ -977,7 +994,7 @@ func syncOne(c ClusterConfig, hub HubPeer, t syncTunnel, greAvoid ...string) (st
 		// The foreign server already serves an Iran hub with this address, from an
 		// older join: it would keep dialing that one, never the tunnel just made
 		// here (a new token). Remove this tunnel and leave the old join alone.
-		derr = errors.New("the foreign server already serves a hub at this address from an earlier join: remove that one first (hashem leave-hub on the foreign server)")
+		derr = errors.New("the foreign server already serves a hub at this address and it is connected (an earlier join): remove that one first (hashem leave-hub on the foreign server)")
 	}
 	if derr != nil {
 		if rerr := syncRemove(id); rerr != nil {
@@ -1161,4 +1178,13 @@ func handleClusterHubSync(w http.ResponseWriter, r *http.Request) {
 // GET /api/cluster/hubs/sync: how the copy is going.
 func handleClusterHubSyncStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, syncSnapshot())
+}
+
+// peerLeaveHub stops serving extra Iran hub id (hashem leave-hub; a var for tests).
+var peerLeaveHub = func(id int) (string, error) {
+	out, err := runHashemCluster(time.Minute, "leave-hub", "--id", strconv.Itoa(id))
+	joinedMu.Lock()
+	joinedAt = time.Time{}
+	joinedMu.Unlock()
+	return out, err
 }

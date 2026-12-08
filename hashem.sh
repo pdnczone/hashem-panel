@@ -6810,6 +6810,11 @@ uninstall_all() {
 # `hashem` stops working.
 uninstall_all_force() {
         echo -e "${CYAN}[*] Performing complete uninstallation of Hashem...${NC}"
+        # 0. Leave the cluster first, so the other Iran hubs forget this one
+        # (and DNS failover moves on) instead of keeping a hub that never comes back
+        if [[ -x "$PANEL_BIN" ]] && grep -q '"secret"' "${PANEL_CONFIG_DIR}/cluster.json" 2>/dev/null; then
+            timeout 30 "$PANEL_BIN" cluster leave >/dev/null 2>&1 || true
+        fi
         # 1. Stop & disable all services & timers (bounded: a stuck unit is killed)
         timeout 15 systemctl stop hashem-watchdog.timer gre-panel >/dev/null 2>&1 || systemctl kill -s KILL gre-panel >/dev/null 2>&1 || true
         purge_legacy_obfuscation
@@ -11028,6 +11033,7 @@ menu_cluster() {
             "6|Join code|The code another Iran hub pastes to link with this one." \
             "7|Link a hub|Paste the join code of another Iran hub." \
             "8|Unlink a hub|Stop backing up with a hub." \
+            "11|Leave the cluster|Reset: unlink every hub, remove the pools and DNS failover here." \
             "-|Log" \
             "9|Events|Failovers, servers going down and up, rule changes." \
             "10|Kernel rules|The DNAT rules the cluster keeps."
@@ -11124,6 +11130,14 @@ menu_cluster() {
                 ;;
             9) ui_run "Cluster events" cluster_cmd events ;;
             10) ui_run "Cluster kernel rules" cluster_cmd rules ;;
+            11)
+                ui_page "Leave the cluster"
+                echo -e " Every linked hub is told and forgets this one. When this hub controls DNS"
+                echo -e " failover, another hub takes control. The pools, DNS failover and the hub"
+                echo -e " links are removed here; the tunnels stay.\n"
+                ui_confirm "Leave the cluster?" && cluster_cmd leave
+                ui_pause
+                ;;
             0) return 0 ;;
         esac
     done
@@ -11583,7 +11597,7 @@ Usage:
   hashem tls [status | issue DOMAIN [EMAIL] | renew | remove | ip [IP] | custom CERT KEY]   # panel HTTPS (Settings tab)
   hashem settings [show | 2fa off | terminal on|off | terminal-allow [IP ...] | idle MIN]  # panel settings
   hashem license [status | activate KEY | machine-id | deactivate]
-  hashem cluster [status | pool add PORT [--mode M] | pool rm|mode ... | member add|rm|drain|resume PORT LINK | join-code | add-hub CODE | events | rules]
+  hashem cluster [status | pool add PORT [--mode M] | pool rm|mode ... | member add|rm|drain|resume PORT LINK | join-code | add-hub CODE | remove-hub ID | leave | events | rules]
   hashem panel [status | install | remove]   # this server with the web panel, or as a node core (no panel, managed by its central)
   hashem node-join <hn1.code | -> [--name N] [--core] | node [status | leave | move]   # this server as a node of a central panel (move: look for the Iran panel's move offer again)
   hashem join-hub --bundle hsh1_...|bh1_...|gh1_... | leave-hub --id N | hubs   # foreign side: serve several Iran hubs

@@ -67,10 +67,11 @@ func TestMeshAdoptLetsAThirdHubIn(t *testing.T) {
 		t.Fatalf("the new hub has secret %q, want the cluster's", got)
 	}
 
-	// a hub that is in a cluster of its own does not leave it
+	// a hub that is in a cluster of its own (its hub answers) does not leave it
+	z := fakeHub(t, hubsSecretB, func(string, []byte) any { return meshBeat{ID: "hub-z", Version: panelVersion} })
 	if _, err := updateClusterConfig(func(c *ClusterConfig) error {
 		c.Secret = hubsSecretB
-		c.Hubs = []HubPeer{{ID: "hub-z", URL: "http://192.0.2.99:1"}}
+		c.Hubs = []HubPeer{{ID: "hub-z", URL: z.URL}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -82,6 +83,16 @@ func TestMeshAdoptLetsAThirdHubIn(t *testing.T) {
 	if loadClusterConfig().Secret != hubsSecretB {
 		t.Fatal("the secret of a hub in another cluster was changed")
 	}
+
+	// a cluster whose hubs are all gone does not keep it out
+	z.Close()
+	if err := meshAdopt(a, meshCode{ID: "hub-c", URL: srv.URL, Secret: hubsSecretB}); err != nil {
+		t.Fatalf("a hub of a dead cluster: %v", err)
+	}
+	if c := loadClusterConfig(); c.Secret != syncTestSecret || len(c.Hubs) != 0 {
+		t.Fatalf("a hub of a dead cluster keeps %q %+v", c.Secret, c.Hubs)
+	}
+	_, _ = updateClusterConfig(func(c *ClusterConfig) error { c.Secret = hubsSecretB; return nil })
 
 	// a wrong secret (an old code) is a bare 404, told as "older panel or new code"
 	err = meshAdopt(a, meshCode{ID: "hub-c", URL: srv.URL, Secret: "00000000000000000000000000000000"})

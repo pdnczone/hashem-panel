@@ -204,11 +204,13 @@ func TestDNSFollowerReleasesItself(t *testing.T) {
 	if d := loadClusterConfig().DNS; d.Enabled || d.Token != "" {
 		t.Fatalf("still on after the controller turned it off: %+v", d)
 	}
+	// unlinked (it died for good): DNS failover goes on, this hub (the only
+	// follower) takes control with newer settings
 	follow()
 	_, _ = updateClusterConfig(func(c *ClusterConfig) error { c.Hubs = nil; return nil })
 	dnsFollowerCheck(loadClusterConfig())
-	if loadClusterConfig().DNS.Enabled {
-		t.Fatal("still on after the controller was unlinked")
+	if d := loadClusterConfig().DNS; !d.Enabled || d.ManagedBy != "" || !d.Master || d.Version <= 1 || d.Token != "t" {
+		t.Fatalf("after the controller was unlinked this hub must control it: %+v", d)
 	}
 }
 

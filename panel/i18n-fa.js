@@ -3990,5 +3990,9 @@ window.FA_TEXT = {
   "Last check: passed": "آخرین بررسی: موفق",
   "Key · MTU": "کلید · MTU",
   "An IPv6 GRE + FRP link: it is managed in the Tunnel tab.": "یک لینک GRE + FRP روی IPv6: از تب تونل مدیریت می‌شود.",
-  "An IPv6 GRE + FRP link: its ports are its own, so it does not join a pool. It is managed in the Tunnel tab.": "یک لینک GRE + FRP روی IPv6: پورت‌هایش مال خودش است، پس به هیچ استخری نمی‌پیوندد. از تب تونل مدیریت می‌شود."
+  "An IPv6 GRE + FRP link: its ports are its own, so it does not join a pool. It is managed in the Tunnel tab.": "یک لینک GRE + FRP روی IPv6: پورت‌هایش مال خودش است، پس به هیچ استخری نمی‌پیوندد. از تب تونل مدیریت می‌شود.",
+  "Leave Cluster": "خروج از کلاستر",
+  "Every linked hub is told and forgets this one. When this hub controls DNS failover, another hub takes control. The pools, DNS failover and the hub links are removed here; the tunnels stay.": "به همه‌ی هاب‌های متصل خبر داده می‌شود و این هاب را فراموش می‌کنند. اگر کنترل جابه‌جایی DNS دست این هاب باشد، هاب دیگری آن را به دست می‌گیرد. استخرها، جابه‌جایی DNS و اتصال هاب‌ها اینجا پاک می‌شوند؛ تونل‌ها می‌مانند.",
+  "This hub left the cluster": "این هاب از کلاستر خارج شد",
+  "Cannot leave the cluster": "خروج از کلاستر ممکن نشد"
 };

@@ -12079,6 +12079,15 @@ async function clHubRemove(id, name) {
   loadClusterStatus();
 }
 
+// clLeave takes this hub out of its cluster: the other hubs forget it, DNS
+// failover moves to another hub, the pools and DNS settings go here.
+async function clLeave() {
+  if (!await entConfirm(tr('', 'Leave Cluster'), tr('', 'Every linked hub is told and forgets this one. When this hub controls DNS failover, another hub takes control. The pools, DNS failover and the hub links are removed here; the tunnels stay.'), tr('', 'Leave'))) return;
+  try { await api('/api/cluster/leave', {}); toastOk(tr('', 'This hub left the cluster')); }
+  catch (e) { toastErr(tr('', 'Cannot leave the cluster'), e.message || String(e)); }
+  loadClusterStatus();
+}
+
 // ---- settings ----
 
 function clRenderHealth(d) {
@@ -13147,6 +13156,7 @@ function clInsForm(key, d) {
           <button type="button" class="hashem-btn hashem-btn-secondary" onclick="clJoinCodeOpen()">${esc(tr('', 'Show Join Code'))}</button>
           <button type="button" class="hashem-btn hashem-btn-secondary" onclick="clHubAddOpen()">${esc(tr('', 'Link a Hub'))}</button>
           <button type="button" class="hashem-btn hashem-btn-ghost" onclick="clInsRules()">${esc(tr('', 'Show Kernel Rules'))}</button>
+          <button type="button" class="hashem-btn hashem-btn-ghost" onclick="clLeave()">${esc(tr('', 'Leave Cluster'))}</button>
         </div>
         <pre class="ent-code hidden cl-ins-pre" id="clIRules"></pre>
       </div>`;
