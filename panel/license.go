@@ -203,6 +203,10 @@ func verifyLicenseKey(token string) (*LicensePayload, error) {
 		}
 	}
 
+	if err := licenseStatusDenies(token); err != nil {
+		return nil, err
+	}
+
 	return &payload, nil
 }
 
