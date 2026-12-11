@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 // Port / SNI suggestion helpers. Pure ordering logic plus a bind probe; they
@@ -101,7 +103,7 @@ func handleSuggest(w http.ResponseWriter, r *http.Request) {
 	case "port":
 		writeJSON(w, map[string]any{"ports": suggestPorts(usedPortSet(), portFree, n)})
 	case "sni":
-		writeJSON(w, map[string]any{"sni": suggestSNI(loadWSSConfig().SNI, n)})
+		writeJSON(w, map[string]any{"sni": suggestSNI(wss.Load().SNI, n)})
 	default:
 		writeAPIError(w, r, "E-ACTION-01", "kind must be port or sni")
 	}

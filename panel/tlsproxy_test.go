@@ -6,6 +6,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 // B-01: the TLS front used for the FRP "wss" transport must terminate TLS and
@@ -26,7 +28,7 @@ func TestTLSProxyRelaysBothWays(t *testing.T) {
 			go func() { defer c.Close(); _, _ = io.Copy(c, c) }()
 		}
 	}()
-	cert, err := generateSelfSignedCert("127.0.0.1")
+	cert, err := wss.GenerateSelfSignedCert("127.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}
