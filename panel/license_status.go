@@ -54,9 +54,11 @@ type licenseStatusReply struct {
 
 func licenseStatusPath() string { return filepath.Join(configDir, "license_status.json") }
 
-// licenseID names a license without a field in it: the hash of the key text.
+// licenseID names a license without a field in it: the hash of the key text without any
+// whitespace (the key decoder ignores it too, so a key broken across lines is the same key;
+// the service does the same).
 func licenseID(token string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(token)))
+	sum := sha256.Sum256([]byte(strings.Join(strings.Fields(token), "")))
 	return hex.EncodeToString(sum[:16])
 }
 

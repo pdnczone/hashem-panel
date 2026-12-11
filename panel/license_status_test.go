@@ -258,3 +258,12 @@ func TestStatementFromTheWorker(t *testing.T) {
 		t.Error("a statement certified by an untrusted key must be refused")
 	}
 }
+
+func TestLicenseIDIgnoresWhitespace(t *testing.T) {
+	if licenseID("abc.def") != licenseID(" ab\nc. def\r\n") {
+		t.Fatal("a key broken across lines must have the same id")
+	}
+	if licenseID("abc.def") == licenseID("abc.deg") {
+		t.Fatal("different keys must differ")
+	}
+}
