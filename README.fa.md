@@ -1,20 +1,26 @@
 <div align="center" dir="rtl">
 
+<img src="docs/img/logo.svg" alt="Hashem" width="112">
+
 # پنل هاشم
 
 **تونل از سرور ایران به سرورهای خارج؛ ساخت، پایش و تعمیر از یک پنل وب.**
 
-کاربران به IP عمومی سرور ایران وصل می‌شوند و ترافیکشان از راه GRE، FRP، Backhaul، Xray، SSH یا تونل اسپوف به سرویس‌های سرور خارج می‌رسد؛ با بررسی سلامت، جابه‌جایی خودکار و آپدیتی که می‌شود برگرداند.
+</div>
 
-[![Release](https://img.shields.io/github/v/release/pdnczone/hashem-panel?label=release&color=blue)](https://github.com/pdnczone/hashem-panel/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=brightgreen)](https://github.com/pdnczone/hashem-panel/releases)
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.sh)
+```
+
+<div align="center" dir="rtl">
+
+[![Release](https://img.shields.io/github/v/release/pdnczone/hashem-panel?label=release&color=2563eb)](https://github.com/pdnczone/hashem-panel/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=38bdf8)](https://github.com/pdnczone/hashem-panel/releases)
 [![CI](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml/badge.svg)](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-blue)](#نیازمندیها)
-[![License: Proprietary](https://img.shields.io/badge/license-proprietary-red.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-3b82f6)](#نیازمندیها)
+[![License](https://img.shields.io/badge/license-proprietary-1e293b)](LICENSE)
 
-[English](README.md) · فارسی · [وب‌سایت](https://pdnczone.ir) · [تلگرام](https://t.me/pdnczone) · [یوتیوب](https://youtube.com/@pdnczone)
-
-<img src="docs/img/dashboard.png" alt="داشبورد هاشم: یک سرور ایران و چهار سرور خارج با ترافیک زنده" width="900">
+[نصب سریع](#نصب-سریع) · [موتورها](#موتورهای-تونل) · [امکانات](#امکانات) · [خط فرمان](#خط-فرمان) · [مستندات](#مستندات) · [English](README.md)
 
 </div>
 
@@ -71,30 +77,9 @@
 - **پنل امن:** رمز argon2id، محافظت CSRF، ورود دومرحله‌ای اختیاری، لاگ ممیزی، و ترمینال وب که پیش‌فرض خاموش است.
 - **همه‌چیز از SSH هم:** دستور `hashem` یک برنامه‌ی ترمینالی با همان منوهای پنل باز می‌کند.
 
-## تازه‌های نسخه‌ی ۳.۱.۲
-
-- **هسته‌ی نود و نقشه‌ی نودها:** نودها دیگر پنل کامل لازم ندارند و صفحه‌ی نودها کل شبکه را با سلامت زنده نشان می‌دهد.
-- **تست بین سرورها:** تست مسیر و بنچمارک تونل بین هر دو سرور، بدون کپی کردن کد.
-- **تب Autopilot:** تونلی که قطع بماند خودش به حاملی می‌رود که رد می‌شود.
-- **عیب‌یابی عمیق‌تر:** دسترسی‌پذیری، ساعت، مسیر، پایداری، پورت‌ها و تاریخچه.
-- **ارتقای FRP همراه هاشم:** `hashem update` حالا FRP قدیمی را به ۰.۷۱.۰ می‌رساند؛ اول همه‌ی کانفیگ‌ها را چک می‌کند و اگر سرویسی بالا نیاید برمی‌گردد.
-- **رفع مشکلات یک هاب پرترافیک** (بیش از ۲۰ هزار اتصال): لاگ‌ها دیگر دیسک را پر نمی‌کنند، frps و frpc سقف حافظه دارند و واچ‌داگ به تونل سالم دست نمی‌زند.
-- **کلاستر:** سرور خارج حالا می‌تواند با FRP به هاب ایران دوم وصل شود ([#14](https://github.com/pdnczone/hashem-panel/issues/14)).
-- طراحی تازه‌ی پنل: هدر و صفحه‌های تنظیمات، آپدیت، کارایی و بنچمارک.
-
-فهرست کامل: [CHANGELOG.md](CHANGELOG.md).
-
 ## نصب سریع
 
-روی **هر دو** سرور اجرا کنید:
-
-</div>
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.sh)
-```
-
-<div dir="rtl">
+دستور نصب بالای صفحه را روی **هر دو** سرور اجرا کنید، بعد:
 
 ۱. **سرور ایران:** گزینه‌ی `1`؛ تونل و پورت‌ها را انتخاب کنید و باندلی را که چاپ می‌شود (`hsh1_…`) کپی کنید.
 ۲. **سرور خارج:** گزینه‌ی `2` و باندل را بچسبانید.
@@ -137,7 +122,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/i
 
 ## Hashem Pro
 
-GRE + FRP، پنل و آپدیت‌ها رایگان‌اند. **لایسنس Pro** راه‌اندازی Backhaul، Xray، باقر، اسپوف، فوروارد GRE روی IPv6، محدودیت‌ها، کلاستر، Autopilot، تست مسیر، عیب‌یابی، تنظیمات کارایی، واچ‌داگ، بنچمارک و ربات تلگرام را باز می‌کند. هر لایسنس Pro همه‌ی امکانات Pro را باز می‌کند، حتی آن‌هایی که بعداً اضافه می‌شوند، و تونل‌ها و تنظیماتی که کار می‌کنند بدون لایسنس هم کار می‌کنند. خرید لایسنس: [pdnczone.ir](https://pdnczone.ir)
+رایگان: پنل، آپدیت‌ها و یک تونل GRE + FRP. **لایسنس Pro** تونل‌های بیشتر، Backhaul، Xray، باقر، اسپوف، فوروارد GRE روی IPv6، محدودیت‌ها، کلاستر، Autopilot، تست مسیر، عیب‌یابی، تنظیمات کارایی، واچ‌داگ، بنچمارک و ربات تلگرام را باز می‌کند؛ هر لایسنس Pro همه‌ی امکانات Pro را باز می‌کند، حتی آن‌هایی که بعداً اضافه می‌شوند. وقتی لایسنس تمام شود، تونل‌هایش تا فعال‌سازی لایسنس جدید متوقف می‌شوند. خرید لایسنس: [pdnczone.com](https://pdnczone.com)
 
 ## مستندات
 

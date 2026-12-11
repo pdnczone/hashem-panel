@@ -1,22 +1,22 @@
 <div align="center">
 
+<img src="docs/img/logo.svg" alt="Hashem" width="112">
+
 # Hashem Panel
 
 **Tunnels from an Iran server to your foreign servers — built, watched and repaired from one web panel.**
 
-Users connect to the Iran server's public IP. Their traffic reaches the services on your foreign servers over GRE, FRP, Backhaul, Xray, SSH or a spoofed pipe, with health checks, automatic failover and updates you can undo.
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.sh)
+```
 
-[![Release](https://img.shields.io/github/v/release/pdnczone/hashem-panel?label=release&color=blue)](https://github.com/pdnczone/hashem-panel/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=brightgreen)](https://github.com/pdnczone/hashem-panel/releases)
+[![Release](https://img.shields.io/github/v/release/pdnczone/hashem-panel?label=release&color=2563eb)](https://github.com/pdnczone/hashem-panel/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=38bdf8)](https://github.com/pdnczone/hashem-panel/releases)
 [![CI](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml/badge.svg)](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml)
-[![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-blue)](#requirements)
-[![License: Proprietary](https://img.shields.io/badge/license-proprietary-red.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-3b82f6)](#requirements)
+[![License](https://img.shields.io/badge/license-proprietary-1e293b)](LICENSE)
 
-English · [فارسی](README.fa.md) · [Website](https://pdnczone.ir) · [Telegram](https://t.me/pdnczone) · [YouTube](https://youtube.com/@pdnczone)
-
-<img src="docs/img/dashboard.png" alt="Hashem dashboard: one Iran server, four foreign servers, live traffic" width="900">
-
-[Quick start](#quick-start) · [Tunnels](#tunnel-engines) · [Features](#features) · [What's new](#whats-new-in-v312) · [CLI](#command-line) · [Docs](#documentation)
+[Quick start](#quick-start) · [Engines](#tunnel-engines) · [Features](#features) · [CLI](#command-line) · [Docs](#documentation) · [فارسی](README.fa.md)
 
 </div>
 
@@ -84,33 +84,9 @@ The GRE link itself can travel four ways: **Direct** (protocol 47), **WSS** (TLS
 - **A hardened panel:** argon2id passwords, CSRF protection, optional 2FA, an audit log, and a web terminal that is off by default.
 - **Everything from SSH too:** `hashem` opens a terminal app with the same menus as the panel.
 
-## What's new in v3.1.3
-
-- **A new New tunnel form** on the Nodes page: pick the engine and the transport from cards, add ports with one click, and see a checked plan before anything is made.
-- **A Watchdog that trusts traffic over ping:** a path that drops ICMP inside GRE no longer raises a false "Tunnel DOWN" or a restart. A client session or a GRE interface that receives packets counts as a working link.
-- **A new Watchdog tab:** a status hero, a failure bar, a switch for Auto-Restart and side-by-side cards.
-- **Fixes:** the server count on the dashboard includes the main tunnel, and a peer bound to a private cluster address is no longer reported critical.
-
-## What's new in v3.1.2
-
-- **Node core and the Nodes map:** nodes no longer need a full panel, and the Nodes page draws your whole network with live health.
-- **Test between servers:** path test and tunnel benchmark between any two servers, with no code to copy.
-- **Autopilot tab:** a tunnel that stays down moves itself to a carrier that gets through.
-- **Deeper Diagnostics:** reachability, clocks, route, stability, ports and history.
-- **FRP upgrades with Hashem:** `hashem update` now moves an older FRP to the pinned 0.71.0, checking every config first and rolling back if a service does not come up.
-- **Fixes from a busy hub** (20k+ connections): logs no longer fill the disk, frps/frpc get a memory limit, and the Watchdog leaves working tunnels alone.
-- **Cluster:** a foreign server can join a second Iran hub over FRP ([#14](https://github.com/pdnczone/hashem-panel/issues/14)).
-- A redesigned panel: header, Settings, Update, Performance and Benchmark pages.
-
-Full list: [CHANGELOG.md](CHANGELOG.md).
-
 ## Quick start
 
-Run on **both** servers:
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.sh)
-```
+Run the install command above on **both** servers, then:
 
 1. **Iran server:** choose `1`, pick the tunnel and the ports, and copy the bundle it prints (`hsh1_…`).
 2. **Foreign server:** choose `2` and paste the bundle.
@@ -153,7 +129,7 @@ Lost the address? `hashem show-panel-url`. New password: `hashem reset-password`
 
 ## Hashem Pro
 
-GRE + FRP, the panel and updates are free. A **Pro license** unlocks Backhaul setup, Xray, Bagher, Spoof, IPv6 GRE Forward, limits, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot. Every Pro key opens every Pro feature, including ones added later, and tunnels and settings that already run keep running without one. Get a license at [pdnczone.ir](https://pdnczone.ir).
+Free: the panel, updates and one GRE + FRP tunnel. A **Pro license** unlocks more tunnels, Backhaul, Xray, Bagher, Spoof, IPv6 GRE Forward, limits, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot; every Pro key opens every Pro feature, including later ones. When a license ends, its tunnels stop until a new one is activated. Licenses: [pdnczone.com](https://pdnczone.com).
 
 ## Documentation
 
