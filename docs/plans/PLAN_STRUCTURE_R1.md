@@ -72,7 +72,7 @@ needs from the rest of `main`, from compiling it alone with `-gcflags=-e`):
 Recommended pilot: **`wss`** (smallest, proves the recipe), then **`tls`** if it
 goes cleanly. `cluster` is Pro-gated, so it is left until the end, if ever.
 `package main` cannot be imported, so:
-1. **3a** Move the few leaf helpers that cluster and others share (command runner, atomic
+1. **3a** Move the few leaf helpers that the pilot family and others share (command runner, atomic
    file write, JSON helpers, config paths) into `panel/internal/base`, one small
    commit per helper, thin wrappers left in `main` so callers compile unchanged.
 2. **3b** Move the family into `panel/internal/<family>`. It receives what it
