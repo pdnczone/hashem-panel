@@ -116,3 +116,18 @@ func TestClusterGre(t *testing.T) {
 	greHubs.at, greHubs.m = time.Time{}, nil
 	greHubs.Unlock()
 }
+
+// Free: one tunnel. A valid add-peer next to an existing tunnel needs a
+// license, and is refused before anything is installed.
+func TestSetupSecondTunnelNeedsLicense(t *testing.T) {
+	newClusterFixture(t, false)
+	oldFT := firstTunnelInfo
+	firstTunnelInfo = func() firstTunnel { return firstTunnel{} }
+	defer func() { firstTunnelInfo = oldFT }()
+	_ = os.WriteFile(filepath.Join(configDir, "peers.json"), []byte(`{"peers":[{"id":2,"name":"de","local_pub":"5.5.5.5","remote_pub":"9.9.9.9","frp_port":7002,"local_gre":"10.12.0.2","peer_gre":"10.12.0.1","gre_if":"gre-t2","frps_svc":"frps-2","ports":[443]}]}`), 0o600)
+	rr := httptest.NewRecorder()
+	handleSetupPost(rr, httptest.NewRequest("POST", "/", strings.NewReader(`{"role":"add-peer","local_public":"5.5.5.5","remote_public":"8.8.4.4","local_gre":"10.13.0.2","peer_gre":"10.13.0.1","frp_port":7005,"ports":"8443","token":"0123456789abcdef0123456789abcdef"}`)))
+	if !strings.Contains(rr.Body.String(), "E-LIC-01") {
+		t.Fatal("a second tunnel without a license:", rr.Code, rr.Body)
+	}
+}

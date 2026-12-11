@@ -296,10 +296,11 @@ const (
 	proCustomers   = "customers"
 	proAutopilot   = "autopilot"
 	proTelegramBot = "telegram_bot"
-	proG6Fwd       = "g6fwd" // IPv6 GRE Forward (g6fwd*.go)
+	proG6Fwd       = "g6fwd"        // IPv6 GRE Forward (g6fwd*.go)
+	proMultiTunnel = "multi_tunnel" // free: one tunnel; a second one needs a license (setup.go add-peer, cli_add_peer)
 )
 
-var proFeatures = []string{proPathTest, proBackhaul, proDiagnostics, proPerformance, proWatchdog, proBenchmark, proSpoof, proXray, proLimits, proCustomers, proAutopilot, proTelegramBot, proG6Fwd}
+var proFeatures = []string{proPathTest, proBackhaul, proDiagnostics, proPerformance, proWatchdog, proBenchmark, proSpoof, proXray, proLimits, proCustomers, proAutopilot, proTelegramBot, proG6Fwd, proMultiTunnel}
 
 func hasPro(feature string) bool {
 	if HasFeature(feature) || HasFeature("bagher") || HasFeature("frp_ssh") {

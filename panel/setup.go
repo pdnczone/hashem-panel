@@ -796,6 +796,11 @@ func handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// free: one tunnel; every tunnel after the first needs a license
+	if body.Role == "add-peer" && (len(loadPeers()) > 0 || hasFirstTunnel(localStatus())) && proRequired(w, r, proMultiTunnel, "A second tunnel") {
+		return
+	}
+
 	// run the shared installer: GRE_SKIP_PANEL=1 because the panel is already
 	// running here — reinstalling/downloading it mid-request would be slow and
 	// could restart this very process.

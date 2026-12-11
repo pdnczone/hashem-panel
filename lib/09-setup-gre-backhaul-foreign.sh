@@ -391,6 +391,8 @@ cli_add_peer() {
     local FIRST_TUN=1
     tunnel_present && FIRST_TUN=0
     grep -q '"id"' "$PEERS_FILE" 2>/dev/null && FIRST_TUN=0
+    # free: one tunnel; every tunnel after the first needs a license
+    [[ "$FIRST_TUN" -eq 1 ]] || pro_ok multi_tunnel "A second tunnel" || return 1
     [[ "$FIRST_TUN" -eq 1 ]] && { backup_configs "pre_setup_iran" >/dev/null 2>&1 || true; ensure_dependencies_smart; }
     install_frp_binaries || return 1
     if [[ "$ID" -eq 1 && "$FIRST_TUN" -eq 1 ]]; then
