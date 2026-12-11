@@ -3,7 +3,7 @@
 One panel is the **central**; your other servers join it as **nodes**.
 A node does not need a panel of its own: a new one gets the **node core**,
 the same program without the web page, and the central manages all of it.
-The design is in [PLAN_NODES.md](PLAN_NODES.md).
+The design is in [PLAN_NODES.md](plans/PLAN_NODES.md).
 
 The short way to a first tunnel, also the first card on the **Setup** page:
 
