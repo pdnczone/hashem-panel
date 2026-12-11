@@ -119,3 +119,28 @@ func TestSpoofForwardPortsAPI(t *testing.T) {
 		t.Fatalf("ports not cleared: %v", got)
 	}
 }
+
+// The foreign end hands what comes over the tunnel for its tunnel address to
+// its own main address, so a service on the public IP is reached (like Xray).
+func TestSpoofForeignDeliversToItsOwnAddress(t *testing.T) {
+	s := spoofState{Role: "remote", WGLocalIP: "10.20.0.2", WGPeerIP: "10.20.0.1", WGListen: 51820}
+	for target, want := range map[string]bool{"198.51.100.20": true, "": false, "127.0.0.1": false, "10.20.0.2": false, "2001:db8::1": false} {
+		if got := s.delivering(target); got != want {
+			t.Errorf("delivering(%q) = %v", target, got)
+		}
+	}
+	if (spoofState{Role: "local", WGLocalIP: "10.20.0.1"}).delivering("198.51.100.20") {
+		t.Error("the Iran side never delivers")
+	}
+	nft := s.deliverNft("198.51.100.20")
+	if !strings.Contains(nft, `iifname "wg-spoof" ip daddr 10.20.0.2 meta l4proto { tcp, udp } dnat ip to 198.51.100.20`) {
+		t.Error(nft)
+	}
+	wg := s.wgConfigFor("198.51.100.20")
+	if !strings.Contains(wg, "PostUp = nft -f "+spoofForwardNftPath()) || !strings.Contains(wg, "PostDown = nft delete table inet hashem_spoof") {
+		t.Error(wg)
+	}
+	if strings.Contains(s.wgConfig(), "PostUp") {
+		t.Error("no target, no table")
+	}
+}

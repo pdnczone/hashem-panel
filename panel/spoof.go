@@ -239,6 +239,28 @@ const spoofNftTable = "hashem_spoof"
 // forwarding reports whether this server forwards user ports over the tunnel.
 func (s spoofState) forwarding() bool { return s.Role == "local" && len(s.ForwardPorts) > 0 }
 
+// delivering: the foreign end hands what arrives for its tunnel address to its
+// own main address (target), like Xray, so a service on the public IP is reached.
+func (s spoofState) delivering(target string) bool {
+	ip := net.ParseIP(target)
+	return s.Role == "remote" && ip != nil && ip.To4() != nil && !ip.IsLoopback() && target != s.WGLocalIP
+}
+
+// deliverNft is the foreign end's table: TCP and UDP that come in over the
+// tunnel for this server's tunnel address go to the same port on target;
+// conntrack sends the replies back over the tunnel.
+func (s spoofState) deliverNft(target string) string {
+	return fmt.Sprintf(`table inet %[1]s
+delete table inet %[1]s
+table inet %[1]s {
+  chain prerouting {
+    type nat hook prerouting priority dstnat - 4; policy accept;
+    iifname "%[2]s" ip daddr %[3]s meta l4proto { tcp, udp } dnat ip to %[4]s
+  }
+}
+`, spoofNftTable, spoofIface, s.WGLocalIP, target)
+}
+
 // forwardNft is the nftables file for the Iran side. Traffic to a forwarded
 // port on this host goes to the same port on the foreign WireGuard address;
 // masquerade makes the replies come back over the tunnel. The MSS clamp keeps
@@ -364,7 +386,10 @@ func (s spoofState) writeCoreConfig() error {
 
 // wgConfig renders the WireGuard config. The Iran side dials the core on
 // loopback; the foreign side listens and learns the endpoint from the pipe.
-func (s spoofState) wgConfig() string {
+func (s spoofState) wgConfig() string { return s.wgConfigFor("") }
+
+// wgConfigFor is wgConfig with the foreign end's delivery address (see delivering).
+func (s spoofState) wgConfigFor(target string) string {
 	var b strings.Builder
 	b.WriteString("[Interface]\n")
 	fmt.Fprintf(&b, "Address = %s/24\n", s.WGLocalIP)
@@ -375,6 +400,9 @@ func (s spoofState) wgConfig() string {
 	}
 	if s.forwarding() {
 		fmt.Fprintf(&b, "PostUp = sysctl -q -w net.ipv4.ip_forward=1; nft -f %s\n", spoofForwardNftPath())
+		fmt.Fprintf(&b, "PostDown = nft delete table inet %s 2>/dev/null || true\n", spoofNftTable)
+	} else if s.delivering(target) {
+		fmt.Fprintf(&b, "PostUp = nft -f %s\n", spoofForwardNftPath())
 		fmt.Fprintf(&b, "PostDown = nft delete table inet %s 2>/dev/null || true\n", spoofNftTable)
 	}
 	b.WriteString("\n[Peer]\n")
@@ -388,11 +416,19 @@ func (s spoofState) wgConfig() string {
 }
 
 func (s spoofState) writeWGConfig() error {
-	if s.forwarding() {
+	target := ""
+	if s.Role == "remote" {
+		target = getOutboundIP()
+	}
+	if s.forwarding() || s.delivering(target) {
+		nft := s.forwardNft()
+		if !s.forwarding() {
+			nft = s.deliverNft(target)
+		}
 		if err := os.MkdirAll(spoofDir, 0700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(spoofForwardNftPath(), []byte(s.forwardNft()), 0600); err != nil {
+		if err := os.WriteFile(spoofForwardNftPath(), []byte(nft), 0600); err != nil {
 			return err
 		}
 	} else {
@@ -402,7 +438,7 @@ func (s spoofState) writeWGConfig() error {
 		return err
 	}
 	tmp := spoofWGConfPath() + ".tmp"
-	if err := os.WriteFile(tmp, []byte(s.wgConfig()), 0600); err != nil {
+	if err := os.WriteFile(tmp, []byte(s.wgConfigFor(target)), 0600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, spoofWGConfPath())
