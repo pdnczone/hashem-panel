@@ -2,15 +2,17 @@
 
 ## What this repo is
 Hashem Panel: a hub-and-spoke tunnel manager. An Iran hub runs `frps` / Backhaul server and owns the public ports. Foreign spokes run `frpc` / Backhaul client and dial the hub. GRE (L3) is the carrier underneath. It has two parts:
-- Installer/CLI: `hashem.sh` (installed as `hashem`), plus `install.sh`. Both are bash, and systemd manages the services.
+- Installer/CLI: `hashem.sh`, generated from `lib/*.sh` (installed as `hashem`), plus `install.sh`. Both are bash, and systemd manages the services.
 - Panel: a Go backend (`gre-panel`) with a single-page web UI.
 
 ## Layout
-- `hashem.sh` — interactive menu and non-interactive CLI (`hashem setup-iran ...`). Owns setup, tuning, perf, watchdog and carrier logic.
+- `lib/*.sh` — the source of `hashem.sh` (joined byte for byte by `tools/build_sh.py`; edit here, rebuild, commit both).
+- `hashem.sh` — generated; interactive menu and non-interactive CLI (`hashem setup-iran ...`). Owns setup, tuning, perf, watchdog and carrier logic.
 - `install.sh` — one-line installer that fetches release binaries.
 - `panel/` — Go module, flat `package main`. Each feature has its own file (`setup.go`, `perf.go`, `watchdog.go`, `carrier.go`, `fleet.go`, `peer.go`, `tlsproxy.go`, `update.go`, `dashboard.go`, ...) with a matching `*_test.go`. The UI is `index.html` plus `*.css` and the vendored xterm and fonts.
 - `tests/` — bash regression scripts (`test_*.sh`): backhaul schema, dial route, legacy units, WSS front, watchdog/backup/install checks. `test_backhaul_e2e.sh` and `test_revpath_lab.sh` need netns/real binaries and are lab-only (CI skips them).
-- `panel/app.js` — the whole UI script (embedded and served with `index.html`); keep new UI code there, not inline.
+- `panel/web/src/*.js` — the source of `panel/app.js` (joined by `tools/build_web.py`); keep new UI code there, not inline.
+- `panel/app.js` — generated; the whole UI script (embedded and served with `index.html`).
 - `docs/` — deployment, FRP and engine guides, generated API and error-code references (`tools/gen_docs.py`), audit reports in `docs/audit/`. Root keeps `README.md`, `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`.
 - Runtime config lives in `/etc/gre-panel` (`watchdog.json`, `perf.json`, `carrier.json`, ...) and `/etc/frp`. Both are overridable with `GRE_PANEL_DIR`.
 

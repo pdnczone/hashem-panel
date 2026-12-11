@@ -8,13 +8,14 @@ Thanks for helping. Hashem is an AGPL-3.0 project; by contributing you agree you
 - **One concern per commit.** Use conventional prefixes as in the history: `feat(...)`, `fix(...)`, `docs`, `test`, `refactor`, `ci`.
 - **Tests first for behaviour changes.** New Go code gets a `_test.go` next to it; shell logic gets a hermetic `tests/test_*.sh`.
 - **Never test against a production server.** Tests must not touch the real `/etc`, systemd or the network. Use the existing isolation hooks (`GRE_PANEL_DIR`, `GRE_FRP_DIR`, `GRE_BACKHAUL_DIR`, `GRE_SKIP_PANEL`).
-- `hashem.sh` is the single source of truth for setup and tuning. The Go panel shells out to it; do not reimplement that logic in Go.
+- `hashem.sh` is the single source of truth for setup and tuning. The Go panel shells out to it; do not reimplement that logic in Go. It is **generated** from `lib/*.sh`: edit those, then run `python3 tools/build_sh.py` and commit both (CI fails when they differ). See [lib/README.md](lib/README.md).
 
 The layout, conventions and rules are in [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md).
 
 ## Before you open a PR
 
 ```bash
+python3 tools/build_sh.py --check && python3 tools/build_web.py --check   # generated files are current
 bash -n hashem.sh install.sh
 cd panel
 gofmt -l .                     # must print nothing
@@ -31,7 +32,7 @@ CI runs the same checks, plus the lab jobs and gosec. A PR with a red check will
 
 - **An API route:** register it in `panel/main.go` with `requireAuth` (and `requireCSRF` for anything that changes state), then run `python3 tools/gen_docs.py`.
 - **An error code:** add it to `errCatalog` in `panel/errors.go` with an HTTP status (or `0` for log annotations), a short message and an actionable hint, then regenerate the docs.
-- **A UI change:** UI script lives in `panel/app.js`, not inline in `index.html`.
+- **A UI change:** UI script lives in `panel/web/src/*.js`, built into `panel/app.js` by `python3 tools/build_web.py` (commit both), not inline in `index.html`. See [panel/web/README.md](panel/web/README.md).
 - **A user-visible change:** add a line to [CHANGELOG.md](CHANGELOG.md) under the upcoming version.
 
 ## Reporting bugs and ideas

@@ -62,6 +62,10 @@ jobs:
       - name: bash -n
         run: |
           for f in hashem.sh install.sh; do bash -n "$f"; done
+      - name: generated files are current (hashem.sh, panel/app.js)
+        run: |
+          python3 tools/build_sh.py --check
+          python3 tools/build_web.py --check
       - name: panel JavaScript parses
         run: |
           for f in panel/app.js panel/i18n-fa.js; do node --check "$f"; done
