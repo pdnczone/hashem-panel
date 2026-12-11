@@ -215,3 +215,46 @@ func TestAcceptedStatusTakesEffectWithoutRestart(t *testing.T) {
 		t.Fatal("a newer ok statement must switch Pro back on at once")
 	}
 }
+
+// A statement made by the author's Worker, and a license key it minted, must be read by this code.
+// The fixture is produced by the Worker's own test (throwaway keys, never-expiring key):
+// LIC_FIXTURE_OUT=panel/testdata/license_status_fixture.json node tests/license.test.mjs
+func TestStatementFromTheWorker(t *testing.T) {
+	raw, err := os.ReadFile("testdata/license_status_fixture.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		MasterPub string          `json:"master_pub"`
+		Token     string          `json:"token"`
+		Machine   string          `json:"machine"`
+		Now       int64           `json:"now"`
+		Status    json.RawMessage `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatal(err)
+	}
+	oldMaster, oldTrusted := masterPublicKeyB64, trustedMasterPublicKeysB64
+	masterPublicKeyB64, trustedMasterPublicKeysB64 = fx.MasterPub, nil
+	t.Cleanup(func() { masterPublicKeyB64, trustedMasterPublicKeysB64 = oldMaster, oldTrusted })
+
+	if _, err := verifyLicenseKey(fx.Token); err != nil {
+		t.Fatalf("a key minted by the Worker must verify here: %v", err)
+	}
+	r, err := parseLicenseStatus(fx.Status, time.Unix(fx.Now, 0))
+	if err != nil {
+		t.Fatalf("a statement signed by the Worker must verify here: %v", err)
+	}
+	if r.License != licenseID(fx.Token) {
+		t.Errorf("license id differs between the Worker (%s) and the panel (%s)", r.License, licenseID(fx.Token))
+	}
+	if r.Machine != fx.Machine || r.State != "ok" {
+		t.Errorf("got machine %q state %q", r.Machine, r.State)
+	}
+	// the same statement under another master key is refused
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	masterPublicKeyB64 = base64.StdEncoding.EncodeToString(other)
+	if _, err := parseLicenseStatus(fx.Status, time.Unix(fx.Now, 0)); err == nil {
+		t.Error("a statement certified by an untrusted key must be refused")
+	}
+}
