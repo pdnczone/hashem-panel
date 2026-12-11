@@ -266,6 +266,7 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-LIC-04` | 400 | license key expired | This license has expired. Contact your provider for renewal. |
 | `E-LIC-05` | 400 | license machine id mismatch | This license is bound to a different server. Machine hash does not match. |
 | `E-LIC-06` | 500 | failed saving license | Check that /etc/gre-panel is writable (disk full or read-only?). |
+| `E-LIC-07` | 403 | this server's license is no longer valid: every tunnel is stopped and the panel is locked | Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com |
 
 ## E-XRAY-xx — XRAY
 
@@ -349,4 +350,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 183 codes.
+Total: 184 codes.
