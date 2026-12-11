@@ -54,21 +54,29 @@ func licenseStatusBody(token string) []byte {
 	return b
 }
 
-func licenseStatusPost(c *http.Client, endpoint string, body []byte) ([]byte, error) {
+// licenseStatusPost returns reached=true when the service itself answered, whatever it said: its
+// answers are JSON, while a block page, a captive portal or a site that does not have the route is
+// not, and counts as "not reached" so the tunnels are tried.
+func licenseStatusPost(c *http.Client, endpoint string, body []byte) (data []byte, reached bool, err error) {
 	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer resp.Body.Close()
+	reached = strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
 	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New("license service answered " + resp.Status)
+		return nil, reached, errors.New("license service answered " + resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, licenseStatusMaxAnswer))
+	data, err = io.ReadAll(io.LimitReader(resp.Body, licenseStatusMaxAnswer))
+	if err == nil && !reached {
+		err = errors.New("license service answered something else than JSON")
+	}
+	return data, reached, err
 }
 
 // licenseRelayTunnels are this server's own tunnels, the main one first (a var for tests).
@@ -111,7 +119,8 @@ var licenseViaTunnel = func(t swapTunnel, endpoint string, body []byte) ([]byte,
 			return tc, nil
 		},
 	}}
-	return licenseStatusPost(c, endpoint, body)
+	data, _, err := licenseStatusPost(c, endpoint, body)
+	return data, err
 }
 
 // licenseStatusRefresh asks once and keeps a statement that checks out.
@@ -123,14 +132,19 @@ func licenseStatusRefresh() error {
 	body := licenseStatusBody(token)
 	direct := &http.Client{Timeout: 15 * time.Second}
 	var lastErr error
+	reachedAny := false
 	for _, u := range licenseStatusURLs {
-		data, err := licenseStatusPost(direct, u, body)
+		data, reached, err := licenseStatusPost(direct, u, body)
+		reachedAny = reachedAny || reached
 		if err == nil {
 			if _, err = acceptLicenseStatus(data, token); err == nil {
 				return nil
 			}
 		}
 		lastErr = err
+	}
+	if reachedAny {
+		return nil // the service itself answered (not configured, an error, nothing new): no tunnels, no early retry
 	}
 	tunnels := licenseRelayTunnels()
 	attempts := 0
@@ -155,10 +169,16 @@ func licenseStatusRefresh() error {
 func startLicenseStatusLoop() {
 	go func() {
 		time.Sleep(time.Duration(20+rand.Intn(40)) * time.Second)
+		fails := 0
 		for {
 			wait := licenseStatusEvery
 			if licenseStatusRefresh() != nil {
-				wait = licenseStatusRetry
+				if fails < 4 {
+					fails++
+				}
+				wait = licenseStatusRetry << (fails - 1) // 30m, 1h, 2h, 4h, then 4h until it works
+			} else {
+				fails = 0
 			}
 			time.Sleep(wait + time.Duration(rand.Intn(600))*time.Second)
 		}

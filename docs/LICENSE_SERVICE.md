@@ -28,8 +28,8 @@ against the trusted public keys it already has (`license_status.go`).
 - A statement can only make a license **stricter**. A missing, old, forged or foreign
   statement is ignored and the local license check decides exactly as before.
 - A refused license keeps its key file; when the author restores it, the next check brings it back.
-- There is no setting for this check and nothing to see in the web page; `gre-panel license status`
-  shows the reason when a license is refused by the service.
+- There is no setting for this check. A license the service refuses shows as not valid, exactly like
+  a missing one; the web page does not say why.
 
 ## When the service cannot be reached directly
 

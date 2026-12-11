@@ -16,9 +16,10 @@ import (
 func fetchEnv(t *testing.T, state string) (e *statusEnv, hits *[]map[string]string, srv *httptest.Server) {
 	t.Helper()
 	e = newStatusEnv(t)
-	oldCfgLoaded, oldURLs, oldTun, oldVia := cfgLoaded.Load(), licenseStatusURLs, licenseRelayTunnels, licenseViaTunnel
+	oldCfgLoaded, oldURLs, oldTun, oldVia, oldKey := cfgLoaded.Load(), licenseStatusURLs, licenseRelayTunnels, licenseViaTunnel, cfg.LicenseKey
 	cfgLoaded.Store(false)
 	t.Cleanup(func() {
+		cfg.LicenseKey = oldKey
 		cfgLoaded.Store(oldCfgLoaded)
 		licenseStatusURLs, licenseRelayTunnels, licenseViaTunnel = oldURLs, oldTun, oldVia
 		_ = os.Remove("/etc/hashem/license.key")
@@ -38,6 +39,7 @@ func fetchEnv(t *testing.T, state string) (e *statusEnv, hits *[]map[string]stri
 		var m map[string]string
 		_ = json.Unmarshal(b, &m)
 		*hits = append(*hits, m)
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(e.good(state))
 	}))
 	t.Cleanup(srv.Close)
@@ -69,7 +71,11 @@ func TestFetchSendsOnlyKeyMachineVersionAndAppliesTheAnswer(t *testing.T) {
 func TestFetchSendsNothingWithoutALicense(t *testing.T) {
 	_, hits, _ := fetchEnv(t, "ok")
 	_ = os.Remove(filepath.Join(configDir, "license.key"))
+	_ = os.Remove("/etc/hashem/license.key") // the one fetchEnv's own load wrote
 	cfg.LicenseKey = ""
+	if currentLicenseToken() != "" {
+		t.Skip("a real license is installed on this machine")
+	}
 	if err := licenseStatusRefresh(); err != nil || len(*hits) != 0 {
 		t.Fatalf("a free server must stay silent: err=%v requests=%d", err, len(*hits))
 	}
@@ -118,5 +124,33 @@ func TestRelayAllowsTheLicenseHostsOnlyOn443(t *testing.T) {
 	}
 	if egressAllow("example.com", 443) || egressAllow("evil.pdnczone.com", 443) {
 		t.Error("nothing else may be relayed")
+	}
+}
+
+// Only "no answer from the service" sends the key through the tunnels: not its 503, not a JSON
+// answer we cannot use; but a block page (HTML, even with status 200) does.
+func TestFetchUsesTunnelsOnlyWhenTheServiceDidNotAnswer(t *testing.T) {
+	_, _, srv := fetchEnv(t, "ok")
+	relayed := 0
+	licenseRelayTunnels = func() []swapTunnel { return []swapTunnel{{ID: 0, Main: true}} }
+	licenseViaTunnel = func(swapTunnel, string, []byte) ([]byte, error) { relayed++; return nil, errors.New("down") }
+	answer := func(status int, ctype, body string) {
+		srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", ctype)
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		})
+	}
+	answer(503, "application/json", `{"error":"not configured"}`)
+	if err := licenseStatusRefresh(); err != nil || relayed != 0 {
+		t.Errorf("503 from the service: err=%v relayed=%d (want nil, 0)", err, relayed)
+	}
+	answer(200, "application/json", `{"cert":"x"}`)
+	if err := licenseStatusRefresh(); err != nil || relayed != 0 {
+		t.Errorf("an unusable JSON answer: err=%v relayed=%d (want nil, 0)", err, relayed)
+	}
+	answer(200, "text/html", "<html>blocked</html>")
+	if err := licenseStatusRefresh(); err == nil || relayed != 1 {
+		t.Errorf("a block page must fall through to the tunnels: err=%v relayed=%d", err, relayed)
 	}
 }
