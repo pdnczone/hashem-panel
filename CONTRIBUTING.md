@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Hashem is an AGPL-3.0 project; by contributing you agree your work is released under the same license.
+Thanks for helping. Hashem is proprietary software (see [LICENSE](LICENSE)); by contributing you agree your work is licensed to the author under the same terms, and you agree the author may use, modify and relicense it. Versions released before 2026-12-11 were AGPL-3.0; a contribution made to one of those stays licensed the way it was made.
 
 ## Ground rules
 

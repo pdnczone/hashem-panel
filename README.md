@@ -10,7 +10,7 @@ Users connect to the Iran server's public IP. Their traffic reaches the services
 [![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=brightgreen)](https://github.com/pdnczone/hashem-panel/releases)
 [![CI](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml/badge.svg)](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-blue)](#requirements)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![License: Proprietary](https://img.shields.io/badge/license-proprietary-red.svg)](LICENSE)
 
 English · [فارسی](README.fa.md) · [Website](https://pdnczone.ir) · [Telegram](https://t.me/pdnczone) · [YouTube](https://youtube.com/@pdnczone)
 
@@ -170,4 +170,4 @@ Persian versions exist for this README and for the Nodes, Autopilot, cluster, cu
 
 Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and branch from `dev`. Report vulnerabilities privately ([SECURITY.md](SECURITY.md)).
 
-Hashem is made by **[pdnczone](https://github.com/pdnczone)** and licensed under the [GNU AGPL-3.0](LICENSE): if you run a modified version as a network service, publish your changes under the same license. The Pro features need a license from the author.
+Hashem is made by **[pdnczone](https://github.com/pdnczone)**. © pdnczone, all rights reserved (see [LICENSE](LICENSE)): copying, modifying or redistributing the source needs the author's permission. Versions released before 2026-12-11 remain available under the [GNU AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) to anyone who already has them. The Pro features need a license from the author.

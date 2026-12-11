@@ -10,7 +10,7 @@
 [![Downloads](https://img.shields.io/github/downloads/pdnczone/hashem-panel/total?label=downloads&color=brightgreen)](https://github.com/pdnczone/hashem-panel/releases)
 [![CI](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml/badge.svg)](https://github.com/pdnczone/hashem-panel/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/linux-amd64%20%7C%20arm64-blue)](#نیازمندیها)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![License: Proprietary](https://img.shields.io/badge/license-proprietary-red.svg)](LICENSE)
 
 [English](README.md) · فارسی · [وب‌سایت](https://pdnczone.ir) · [تلگرام](https://t.me/pdnczone) · [یوتیوب](https://youtube.com/@pdnczone)
 
@@ -152,6 +152,6 @@ GRE + FRP، پنل و آپدیت‌ها رایگان‌اند. **لایسنس Pr
 
 Issue و Pull Request خوش‌آمد است؛ [CONTRIBUTING.md](CONTRIBUTING.md) را بخوانید و از شاخه‌ی `dev` شروع کنید. مشکل امنیتی را خصوصی گزارش کنید ([SECURITY.md](SECURITY.md)).
 
-هاشم ساخته‌ی **[pdnczone](https://github.com/pdnczone)** است و تحت مجوز [AGPL-3.0](LICENSE) منتشر می‌شود: اگر نسخه‌ی تغییریافته را به‌صورت سرویس شبکه اجرا کنید، باید تغییراتتان را با همین مجوز منتشر کنید. امکانات Pro به لایسنس از سازنده نیاز دارند.
+هاشم ساخته‌ی **[pdnczone](https://github.com/pdnczone)** است. © pdnczone، همه‌ی حقوق محفوظ است (فایل [LICENSE](LICENSE) را ببینید): کپی، تغییر یا بازنشر کد منبع نیاز به اجازه‌ی سازنده دارد. نسخه‌هایی که پیش از ۲۰۲۶-۱۲-۱۱ منتشر شده‌اند، برای کسی که از قبل آن‌ها را دارد، همچنان تحت [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html) در دسترس می‌مانند. امکانات Pro به لایسنس از سازنده نیاز دارند.
 
 </div>
