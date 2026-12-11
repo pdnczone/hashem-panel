@@ -111,6 +111,15 @@ goes cleanly. `cluster` is Pro-gated, so it is left until the end, if ever.
   in GitHub CI after a push. I will not call a phase done until CI is green.
 - A real upgrade soak needs a Linux test server of yours (Phase 6, step 2).
 
+## Outcome (2026-12-11)
+- Phase 1, 2: done, generated files byte-identical to `origin/dev` (`tools/upgrade_check.sh`).
+- Phase 3: `wss` moved to `panel/internal/wss` (Deps = 5 functions). `tls` was measured at
+  31 dependencies on `main`, too many for a small `Deps`, so it stays until its helpers move to a
+  shared base package; nothing else was started.
+- Phase 4: `tools/check.sh`, `tests/README.md`.
+- Phase 5: `tools/upgrade_check.sh <ref>` (what updaters fetch, licence code, routes, JSON names,
+  paths, builds). The upgrade soak on a Linux server is still to do (Phase 6, step 2).
+
 ## Source of truth (needs your OK)
 CONTRIBUTING says "`hashem.sh` is the single source of truth". After Phase 2 the
 source is `lib/*.sh` and `hashem.sh` is **generated and still committed** at the
