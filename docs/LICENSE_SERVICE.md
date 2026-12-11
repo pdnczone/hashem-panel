@@ -43,8 +43,23 @@ against the trusted public keys it already has (`license_status.go`).
 - A statement can only make a license **stricter**. A missing, old, forged or foreign
   statement is ignored and the local license check decides exactly as before.
 - A refused license keeps its key file; when the author restores it, the next check brings it back.
-- There is no setting for this check. A license the service refuses shows as not valid, exactly like
-  a missing one; the web page does not say why.
+- There is no setting for this check.
+
+## When a license stops counting
+
+A server that runs on a license which then stops counting is locked (`license_lock.go`):
+every Hashem tunnel stops, and the panel answers only its license screen (`E-LIC-07`) until
+a valid license is activated. A popup says why.
+
+- `revoked`: at once.
+- Expired, or `over_limit`: after three days, with a warning popup in those three days.
+- A server that never had a license is never locked (free: one tunnel). Removing the key does
+  not lift a lock; only a valid license does, and after a revocation or `over_limit` only the
+  service's `ok` or a different license.
+- Nothing is removed: `hashem license lock` gives every Hashem unit but the panel a systemd
+  drop-in that keeps it from starting while `/etc/gre-panel/license.locked` exists, and stops it,
+  so no watchdog or reboot starts a tunnel again. `hashem license unlock` removes the drop-ins
+  and starts what is enabled.
 
 ## When the service cannot be reached directly
 

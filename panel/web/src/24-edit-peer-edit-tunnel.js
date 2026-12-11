@@ -1203,10 +1203,35 @@ async function loadLicense() {
     }
     _licenseData = d;
     renderLicense(d);
+    licLockNotice(d && d.lock);
     proSync(); // PRO tags on the tabs follow the license
   } catch (err) {
     console.warn('Failed loading license:', err);
   }
+}
+
+// The license lock (panel/license_lock.go): once per page load and state, a
+// popup says why; while locked only the license screen answers.
+let _licLockShown = '';
+function licLockNotice(lk) {
+  if (!lk || !lk.reason) return;
+  const k = lk.reason + (lk.locked ? ':locked' : ':grace');
+  if (_licLockShown === k) return;
+  _licLockShown = k;
+  const get = ' ' + tr('', 'For a new license visit pdnczone.com.');
+  let msg;
+  if (lk.reason === 'revoked') {
+    msg = tr('', 'Your license was deactivated by the author (for example because of misuse).') + get;
+  } else if (lk.locked) {
+    msg = (lk.reason === 'over_limit' ? tr('', 'Your license is in use on more servers than it allows.') : tr('', 'Your license has expired.')) +
+      ' ' + tr('', 'Every tunnel is stopped and the panel is locked until a valid license is activated.') + get;
+  } else {
+    const days = Math.max(0, Math.ceil((lk.lock_at * 1000 - Date.now()) / 86400000));
+    msg = (lk.reason === 'over_limit' ? tr('', 'Your license is in use on more servers than it allows.') : tr('', 'Your license has expired.')) +
+      ' ' + tr('', 'Renew it within {n} days, or every tunnel stops and the panel locks.').replace('{n}', days) + get;
+  }
+  if (lk.locked && $('licKeyInput')) goTab('settings');
+  custModal(tr('', lk.locked ? 'License locked' : 'License expiring'), '<p>' + esc(msg) + '</p>', null, null);
 }
 
 // Premium tier: the tag under the name and a gold ring on the logo, in the

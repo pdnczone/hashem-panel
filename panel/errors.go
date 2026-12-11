@@ -110,6 +110,7 @@ var errCatalog = map[string]errInfo{
 	"E-LIC-04": {400, "license key expired", "This license has expired. Contact your provider for renewal."},
 	"E-LIC-05": {400, "license machine id mismatch", "This license is bound to a different server. Machine hash does not match."},
 	"E-LIC-06": {500, "failed saving license", "Check that /etc/gre-panel is writable (disk full or read-only?)."},
+	"E-LIC-07": {403, "this server's license is no longer valid: every tunnel is stopped and the panel is locked", "Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com"},
 	// sentinel addon
 	"E-SENTINEL-01": {403, "license missing the sentinel feature", "Activate a license that includes the 'sentinel' feature."},
 	"E-SENTINEL-02": {500, "sentinel install failed", "The installer output is appended; check internet access for dependencies and Xray."},

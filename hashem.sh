@@ -12595,10 +12595,61 @@ cli_license() {
                 echo -e "${YELLOW}[*] No license key installed.${NC}"
             fi
             ;;
+        lock)   license_lock_units ;;
+        unlock) license_unlock_units ;;
         *)
             echo "Usage: hashem license [status|machine-id|activate <KEY>|deactivate]"
             ;;
     esac
+}
+
+# The license lock (panel/license_lock.go): while the flag exists, every Hashem
+# unit but the panel itself has a drop-in that keeps it from starting, so no
+# watchdog, autopilot or reboot starts a tunnel again. Nothing is removed.
+LICENSE_LOCK_DROPIN="hashem-license-lock.conf"
+license_lock_unit_list() {
+    local dir="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}" f u
+    for f in "$dir"/*.service "$dir"/*.timer; do
+        [[ -f "$f" ]] || continue
+        u="${f##*/}"
+        case "$u" in gre-panel.service) continue ;; esac
+        [[ "$u" =~ ^(gre-[a-z0-9-]+|frps[a-z0-9-]*|frpc[a-z0-9-]*|backhaul[a-z0-9-]*|hashem-[a-z0-9-]+|hsell-[0-9]+-[0-9]+|spoof-core)\.(service|timer)$ ]] && echo "$u"
+    done
+    [[ -f "${dir}/wg-quick@.service" || -f /lib/systemd/system/wg-quick@.service ]] && [[ -f /etc/wireguard/wg-spoof.conf ]] && echo "wg-quick@wg-spoof.service"
+    return 0
+}
+license_lock_units() {
+    local dir="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}" flag="${PANEL_CONFIG_DIR}/license.locked" u
+    [[ -f "$flag" ]] || { echo "[!] Not locked: ${flag} is missing"; return 1; }
+    local -a units
+    mapfile -t units < <(license_lock_unit_list)
+    for u in "${units[@]}"; do
+        mkdir -p "${dir}/${u}.d"
+        printf '[Unit]\nConditionPathExists=!%s\n' "$flag" > "${dir}/${u}.d/${LICENSE_LOCK_DROPIN}"
+    done
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    # timers first so they cannot start their service again
+    for u in "${units[@]}"; do [[ "$u" == *.timer ]] && systemctl stop "$u" >/dev/null 2>&1; done
+    for u in "${units[@]}"; do [[ "$u" != *.timer ]] && { timeout 15 systemctl stop "$u" >/dev/null 2>&1 || systemctl kill -s KILL "$u" >/dev/null 2>&1; }; done
+    echo "[OK] License lock: ${#units[@]} units stopped"
+    return 0
+}
+license_unlock_units() {
+    local dir="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}" f u
+    [[ -f "${PANEL_CONFIG_DIR}/license.locked" ]] && { echo "[!] Locked: activate a valid license (hashem license activate <KEY>)"; return 1; }
+    local -a units=()
+    for f in "$dir"/*.d/"${LICENSE_LOCK_DROPIN}"; do
+        [[ -f "$f" ]] || continue
+        u="${f%/*}"; u="${u##*/}"; u="${u%.d}"
+        rm -f "$f"; rmdir "${dir}/${u}.d" 2>/dev/null
+        units+=("$u")
+    done
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    for u in "${units[@]}"; do
+        systemctl is-enabled --quiet "$u" 2>/dev/null && systemctl start --no-block "$u" >/dev/null 2>&1
+    done
+    echo "[OK] License lock lifted: ${#units[@]} units"
+    return 0
 }
 
 # --------------------------------------------------------------- Cluster ----

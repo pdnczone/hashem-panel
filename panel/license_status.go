@@ -110,19 +110,25 @@ func parseLicenseStatus(data []byte, now time.Time) (*licenseStatusReply, error)
 // an error only for a valid, current statement about this license on this
 // machine that says it is not ok.
 func licenseStatusDenies(token string) error {
+	switch st := licenseStatusState(token); st {
+	case "revoked", "over_limit", "expired":
+		return fmt.Errorf("license %s by the license service", strings.ReplaceAll(st, "_", " "))
+	}
+	return nil
+}
+
+// licenseStatusState is the state a valid, current statement gives this
+// license on this machine ("" when there is none).
+func licenseStatusState(token string) string {
 	data, err := os.ReadFile(licenseStatusPath())
 	if err != nil {
-		return nil
+		return ""
 	}
 	r, err := parseLicenseStatus(data, time.Now())
 	if err != nil || r.License != licenseID(token) || !strings.EqualFold(r.Machine, getMachineHash()) {
-		return nil
+		return ""
 	}
-	switch r.State {
-	case "revoked", "over_limit", "expired":
-		return fmt.Errorf("license %s by the license service", strings.ReplaceAll(r.State, "_", " "))
-	}
-	return nil
+	return r.State
 }
 
 // acceptLicenseStatus keeps a statement from the service when it is valid, is

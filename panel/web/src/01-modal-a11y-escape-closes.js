@@ -77,6 +77,7 @@ async function api(path, body, method) {
       if (j.error_code) {
         const e = new Error((j.error_code ? '[' + j.error_code + '] ' : '') + (j.error || r.statusText) + (j.hint ? '\n\u21AA ' + j.hint : ''));
         e.code = j.error_code; e.hint = j.hint; e.steps = j.steps;
+        if (j.error_code === 'E-LIC-07') loadLicense(); // the license lock: its popup says why
         throw e;
       }
     } catch(e) { if (e.code) throw e; }

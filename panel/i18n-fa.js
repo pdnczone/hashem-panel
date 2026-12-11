@@ -3994,5 +3994,13 @@ window.FA_TEXT = {
   "Leave Cluster": "خروج از کلاستر",
   "Every linked hub is told and forgets this one. When this hub controls DNS failover, another hub takes control. The pools, DNS failover and the hub links are removed here; the tunnels stay.": "به همه‌ی هاب‌های متصل خبر داده می‌شود و این هاب را فراموش می‌کنند. اگر کنترل جابه‌جایی DNS دست این هاب باشد، هاب دیگری آن را به دست می‌گیرد. استخرها، جابه‌جایی DNS و اتصال هاب‌ها اینجا پاک می‌شوند؛ تونل‌ها می‌مانند.",
   "This hub left the cluster": "این هاب از کلاستر خارج شد",
-  "Cannot leave the cluster": "خروج از کلاستر ممکن نشد"
+  "Cannot leave the cluster": "خروج از کلاستر ممکن نشد",
+  "For a new license visit pdnczone.com.": "برای لایسنس جدید به pdnczone.com سر بزنید.",
+  "Your license was deactivated by the author (for example because of misuse).": "لایسنس شما توسط سازنده غیرفعال شد (برای مثال به دلیل سوءاستفاده).",
+  "Your license is in use on more servers than it allows.": "لایسنس شما روی سرورهای بیشتری از سقف مجازش استفاده می‌شود.",
+  "Your license has expired.": "لایسنس شما منقضی شده است.",
+  "Every tunnel is stopped and the panel is locked until a valid license is activated.": "همه تونل‌ها متوقف شده‌اند و پنل تا فعال‌سازی یک لایسنس معتبر قفل است.",
+  "Renew it within {n} days, or every tunnel stops and the panel locks.": "ظرف {n} روز تمدیدش کنید، وگرنه همه تونل‌ها متوقف و پنل قفل می‌شود.",
+  "License locked": "لایسنس قفل شد",
+  "License expiring": "لایسنس در حال انقضا"
 };
