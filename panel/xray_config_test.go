@@ -739,3 +739,36 @@ func TestXrayReverseLink(t *testing.T) {
 		t.Fatalf("direct link: %d VLESS outbounds", n)
 	}
 }
+
+// The foreign end delivers to its own main address, on the port the
+// connection came in on, so a service on the public IP is reached too; the
+// rule that keeps the link from being an open proxy does not change.
+func TestXrayForeignDeliversToItsOwnAddress(t *testing.T) {
+	for _, mode := range []string{xrayModeDirect, xrayModeReverse} {
+		l := xrayTestLink(t, "reality", mode, xraySideForeign)
+		for target, want := range map[string]string{"": "", "198.51.100.20": "198.51.100.20:0", "2001:db8::5": "[2001:db8::5]:0"} {
+			l.Target = target
+			cfg, err := buildXrayConfig(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(cfg)
+			var c struct {
+				Outbounds []struct {
+					Tag      string
+					Settings struct{ Redirect string }
+				}
+			}
+			_ = json.Unmarshal(raw, &c)
+			got := "missing"
+			for _, o := range c.Outbounds {
+				if o.Tag == xrayTagDirect {
+					got = o.Settings.Redirect
+				}
+			}
+			if got != want || !strings.Contains(string(raw), `"ip":["127.0.0.1"]`) {
+				t.Errorf("%s, target %q: redirect %q, want %q", mode, target, got, want)
+			}
+		}
+	}
+}

@@ -4002,5 +4002,6 @@ window.FA_TEXT = {
   "Every tunnel is stopped and the panel is locked until a valid license is activated.": "همه تونل‌ها متوقف شده‌اند و پنل تا فعال‌سازی یک لایسنس معتبر قفل است.",
   "Renew it within {n} days, or every tunnel stops and the panel locks.": "ظرف {n} روز تمدیدش کنید، وگرنه همه تونل‌ها متوقف و پنل قفل می‌شود.",
   "License locked": "لایسنس قفل شد",
-  "License expiring": "لایسنس در حال انقضا"
+  "License expiring": "لایسنس در حال انقضا",
+  "its own IP": "آی‌پی خودش"
 };

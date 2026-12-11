@@ -298,6 +298,7 @@ func applyXrayLink(l XrayLink, others []XrayLink) ([]xrayStep, error) {
 	}
 	steps = append(steps, xrayStep{Key: "ports", OK: true})
 
+	l.Target = getOutboundIP()
 	cfg, err := buildXrayConfig(l)
 	if err != nil {
 		return fail("config", "E-XRAY-01", err.Error())
@@ -393,6 +394,7 @@ func migrateXrayConfigs() int {
 		if l.Disabled || !fileExists(path) {
 			continue
 		}
+		l.Target = getOutboundIP()
 		cfg, err := buildXrayConfig(l)
 		if err != nil {
 			continue

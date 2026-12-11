@@ -2,9 +2,9 @@ package main
 
 // Xray Tunnel (Hashem Pro, "xray"): a port forward over Xray-core between the
 // Iran server and a foreign server, like Bagher and Backhaul. Users connect to
-// the Iran server's ports; Xray carries each connection to 127.0.0.1:<the same
-// port> on the foreign server, where the service (often a 3x-ui inbound)
-// listens.
+// the Iran server's ports; Xray carries each connection to the same port on
+// the foreign server's main address (XrayLink.Target), where the service
+// (often a 3x-ui inbound) listens.
 //
 //	direct:  Iran dials the foreign server (Iran is the VLESS client).
 //	reverse: the foreign server dials Iran (VLESS reverse proxy: Iran's
@@ -73,6 +73,11 @@ type XrayLink struct {
 	TunnelPort int   `json:"tunnel_port"`
 	Ports      []int `json:"ports"` // service ports, the same on both ends
 	UDP        bool  `json:"udp"`
+	// Target is where the foreign end delivers each connection, on its own
+	// port: this server's main address (getOutboundIP), so a service that
+	// listens on the public IP is reached too. Set when the config is built,
+	// never saved; "" keeps the old 127.0.0.1.
+	Target string `json:"-"`
 	// Listen is the address the users' ports bind on Iran ("" = every address).
 	Listen  string          `json:"listen,omitempty"`
 	Profile XrayProfile     `json:"profile"`
@@ -875,7 +880,12 @@ func buildXrayConfig(l XrayLink) (map[string]any, error) {
 			map[string]any{"inboundTag": []string{from}, "ip": []string{"127.0.0.1"}, "port": xrayPortList(l.Ports),
 				"network": l.network(), "outboundTag": xrayTagDirect},
 			map[string]any{"inboundTag": []string{from}, "outboundTag": xrayTagBlock})
-		outbounds = append(outbounds, map[string]any{"tag": xrayTagDirect, "protocol": "freedom"})
+		direct := map[string]any{"tag": xrayTagDirect, "protocol": "freedom"}
+		if l.Target != "" {
+			// port 0: Xray keeps the port the connection came in on
+			direct["settings"] = map[string]any{"redirect": net.JoinHostPort(l.Target, "0")}
+		}
+		outbounds = append(outbounds, direct)
 		outbounds = append(outbounds, map[string]any{"tag": xrayTagProbe, "protocol": "blackhole",
 			"settings": map[string]any{"response": map[string]any{"type": "http"}}})
 	}

@@ -36,7 +36,7 @@ function xrScene(o) {
     </div>
     ${node('foreign', ICO_GLOBE, true, o.forSub)}
     ${xrWire(busy)}
-    <div class="xr-end"><span class="tv-ico">${ICO_APP}</span>${esc(tr('', 'Service'))}<small class="u-mono" data-no-i18n>127.0.0.1</small></div>
+    <div class="xr-end"><span class="tv-ico">${ICO_APP}</span>${esc(tr('', 'Service'))}<small>${esc(tr('', 'its own IP'))}</small></div>
   </div>`;
 }
 
