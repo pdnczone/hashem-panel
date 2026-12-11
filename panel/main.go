@@ -26,6 +26,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 var configDir = "/etc/gre-panel"
@@ -849,7 +851,7 @@ func main() {
 	go func() {
 		cc := loadCarrierConfig()
 		if strings.HasPrefix(cc.ActiveCarrier, "wss") {
-			_ = startWSSCarrier(loadWSSConfig())
+			_ = wss.Start(wss.Load())
 		}
 	}()
 	ln, err := net.Listen("tcp", addr)

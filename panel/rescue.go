@@ -37,6 +37,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 const (
@@ -739,7 +741,7 @@ func rescueTargets() []rescueTarget {
 	}
 
 	// 4. WSS Carrier remote address
-	if wc := loadWSSConfig(); wc.RemoteAddr != "" {
+	if wc := wss.Load(); wc.RemoteAddr != "" {
 		h, pStr, err := net.SplitHostPort(wc.RemoteAddr)
 		if err == nil {
 			if p, e := strconv.Atoi(pStr); e == nil {

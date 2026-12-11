@@ -58,6 +58,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 const (
@@ -532,7 +534,7 @@ func ptBackhaulV2(bin string) bool {
 }
 
 func ptWriteCert(dir string) error {
-	cert, err := generateSelfSignedCert("")
+	cert, err := wss.GenerateSelfSignedCert("")
 	if err != nil {
 		return err
 	}
@@ -995,7 +997,7 @@ func (s *ptSession) hubRun() {
 	defer s.ptCleanup()
 	s.ptUfwOpen()
 	// TLS front for FRP wss: the same terminator production runs (tls-proxy).
-	if cert, err := generateSelfSignedCert(""); err == nil {
+	if cert, err := wss.GenerateSelfSignedCert(""); err == nil {
 		if ln, err := tls.Listen("tcp", net.JoinHostPort("", strconv.Itoa(s.base+ptOffWSS)),
 			&tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}); err == nil {
 			go serveTLSProxy(ln, net.JoinHostPort("127.0.0.1", strconv.Itoa(s.base+ptOffFRP)))

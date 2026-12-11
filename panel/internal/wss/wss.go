@@ -1,4 +1,4 @@
-package main
+package wss
 
 import (
 	"context"
@@ -27,12 +27,28 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// Deps is what the carrier needs from the rest of the panel. The panel sets it
+// once at start-up (panel/wss_glue.go); every field is read at call time, so a
+// test that changes the panel's config directory is seen here too.
+type Deps struct {
+	ConfigDir   func() string // the panel's config directory
+	LocalRole   func() string // this server's role: "iran...", "foreign..." or ""
+	PeerIP      func() string // the other end of the tunnel, "" when unknown
+	TLSCertFile func() string // the panel's TLS certificate
+	TLSKeyFile  func() string // the panel's TLS key
+}
+
+var deps Deps
+
+// SetDeps wires the carrier to the panel. Call it before anything else here.
+func SetDeps(d Deps) { deps = d }
+
 const (
 	LocalBridgeFOUPort     = 19998
 	LocalBridgeCapturePort = 19999
 )
 
-type wssConfig struct {
+type Config struct {
 	Enabled        bool   `json:"enabled"`
 	Role           string `json:"role"`             // "server", "client", "auto"
 	ListenPort     int    `json:"listen_port"`      // e.g. 8443
@@ -44,7 +60,7 @@ type wssConfig struct {
 	InsecureTLS    bool   `json:"insecure_tls"`     // allow self-signed
 }
 
-type wssCarrierStatus struct {
+type Status struct {
 	Running        bool    `json:"running"`
 	Connected      bool    `json:"connected"`
 	Role           string  `json:"role"`
@@ -66,8 +82,8 @@ var (
 )
 
 type wssCarrierManager struct {
-	cfg            wssConfig
-	tlsCertPath    string // panel cert paths, resolved at start so the server goroutine never reads configDir
+	cfg            Config
+	tlsCertPath    string // panel cert paths, resolved at start so the server goroutine never reads the config directory
 	tlsKeyPath     string
 	ctx            context.Context
 	cancel         context.CancelFunc
@@ -89,12 +105,12 @@ type wssCarrierManager struct {
 }
 
 func wssConfigPath() string {
-	return filepath.Join(configDir, "wss_carrier.json")
+	return filepath.Join(deps.ConfigDir(), "wss_carrier.json")
 }
 
-func defaultWSSConfig() wssConfig {
+func defaultWSSConfig() Config {
 	token := ""
-	data, err := os.ReadFile(filepath.Join(configDir, "setup.json"))
+	data, err := os.ReadFile(filepath.Join(deps.ConfigDir(), "setup.json"))
 	if err == nil {
 		var s struct {
 			Token string `json:"token"`
@@ -105,24 +121,17 @@ func defaultWSSConfig() wssConfig {
 	}
 
 	role := "server"
-	if strings.HasPrefix(localStatus().Role, "foreign") {
+	if strings.HasPrefix(deps.LocalRole(), "foreign") {
 		role = "client"
 	}
 
 	remoteAddr := ""
-	st := localStatus()
-	peerIP := peerOr(st)
-	if peerIP == "" {
-		peerIP = st.RemotePub
-	}
-	if peerIP == "" && st.Gre.PeerIP != "" {
-		peerIP = st.Gre.PeerIP
-	}
+	peerIP := deps.PeerIP()
 	if peerIP != "" {
 		remoteAddr = net.JoinHostPort(peerIP, "8443")
 	}
 
-	return wssConfig{
+	return Config{
 		Enabled:        false,
 		Role:           role,
 		ListenPort:     8443,
@@ -135,13 +144,13 @@ func defaultWSSConfig() wssConfig {
 	}
 }
 
-func loadWSSConfig() wssConfig {
+func Load() Config {
 	def := defaultWSSConfig()
 	data, err := os.ReadFile(wssConfigPath())
 	if err != nil {
 		return def
 	}
-	var c wssConfig
+	var c Config
 	if err := json.Unmarshal(data, &c); err != nil {
 		return def
 	}
@@ -163,12 +172,12 @@ func loadWSSConfig() wssConfig {
 	return c
 }
 
-func saveWSSConfig(cfg wssConfig) error {
+func Save(cfg Config) error {
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(configDir, 0700); err != nil {
+	if err := os.MkdirAll(deps.ConfigDir(), 0700); err != nil {
 		return err
 	}
 	tmp := wssConfigPath() + ".tmp"
@@ -178,8 +187,8 @@ func saveWSSConfig(cfg wssConfig) error {
 	return os.Rename(tmp, wssConfigPath())
 }
 
-// generateSelfSignedCert creates an in-memory ECDSA TLS cert for zero-config WSS
-func generateSelfSignedCert(domain string) (tls.Certificate, error) {
+// GenerateSelfSignedCert creates an in-memory ECDSA TLS cert for zero-config WSS
+func GenerateSelfSignedCert(domain string) (tls.Certificate, error) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return tls.Certificate{}, err
@@ -227,14 +236,14 @@ func generateSelfSignedCert(domain string) (tls.Certificate, error) {
 	}, nil
 }
 
-func getWSSStatus() wssCarrierStatus {
+func GetStatus() Status {
 	wssMu.RLock()
 	mgr := wssActiveState
 	wssMu.RUnlock()
 
 	if mgr == nil || !mgr.running {
-		cfg := loadWSSConfig()
-		return wssCarrierStatus{
+		cfg := Load()
+		return Status{
 			Running:    false,
 			Connected:  false,
 			Role:       cfg.Role,
@@ -249,7 +258,7 @@ func getWSSStatus() wssCarrierStatus {
 
 	latency := float64(atomic.LoadInt64(&mgr.latencyMs)) / 1000.0
 
-	return wssCarrierStatus{
+	return Status{
 		Running:        true,
 		Connected:      atomic.LoadInt32(&mgr.connected) == 1,
 		Role:           mgr.cfg.Role,
@@ -266,7 +275,7 @@ func getWSSStatus() wssCarrierStatus {
 	}
 }
 
-func startWSSCarrier(cfg wssConfig) error {
+func Start(cfg Config) error {
 	wssMu.Lock()
 	defer wssMu.Unlock()
 
@@ -280,8 +289,8 @@ func startWSSCarrier(cfg wssConfig) error {
 		ctx:         ctx,
 		cancel:      cancel,
 		running:     true,
-		tlsCertPath: tlsCertFile(),
-		tlsKeyPath:  tlsKeyFile(),
+		tlsCertPath: deps.TLSCertFile(),
+		tlsKeyPath:  deps.TLSKeyFile(),
 	}
 	wssActiveState = mgr
 
@@ -294,7 +303,7 @@ func startWSSCarrier(cfg wssConfig) error {
 	// Determine effective role
 	role := strings.ToLower(cfg.Role)
 	if role == "auto" {
-		if strings.HasPrefix(localStatus().Role, "iran") {
+		if strings.HasPrefix(deps.LocalRole(), "iran") {
 			role = "server"
 		} else {
 			role = "client"
@@ -310,7 +319,7 @@ func startWSSCarrier(cfg wssConfig) error {
 	return nil
 }
 
-func stopWSSCarrier() error {
+func Stop() error {
 	wssMu.Lock()
 	defer wssMu.Unlock()
 
@@ -371,7 +380,7 @@ func (m *wssCarrierManager) runServer() {
 	var upgrader = websocket.Upgrader{
 		// Carrier peers are not browsers and never send Origin. Rejecting any
 		// browser-originated upgrade blocks cross-site WebSocket hijacking (M-02).
-		CheckOrigin: wssOriginAllowed,
+		CheckOrigin: OriginAllowed,
 	}
 
 	// Prepare local UDP socket to send/recv to/from FOU
@@ -413,7 +422,7 @@ func (m *wssCarrierManager) runServer() {
 		if token == "" {
 			token = r.URL.Query().Get("token")
 		}
-		if !wssTokenEqual(token, m.cfg.AuthToken) {
+		if !TokenEqual(token, m.cfg.AuthToken) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -463,7 +472,7 @@ func (m *wssCarrierManager) runServer() {
 		if _, err := os.Stat(panelCert); err == nil {
 			cert, certErr = tls.LoadX509KeyPair(panelCert, panelKey)
 		} else {
-			cert, certErr = generateSelfSignedCert(m.cfg.SNI)
+			cert, certErr = GenerateSelfSignedCert(m.cfg.SNI)
 		}
 
 		if certErr == nil {
@@ -667,10 +676,10 @@ func (m *wssCarrierManager) bridgePump(ws *websocket.Conn, udpConn *net.UDPConn,
 	<-done
 }
 
-// wssOriginAllowed accepts only non-browser clients (no Origin header).
-func wssOriginAllowed(r *http.Request) bool { return r.Header.Get("Origin") == "" }
+// OriginAllowed accepts only non-browser clients (no Origin header).
+func OriginAllowed(r *http.Request) bool { return r.Header.Get("Origin") == "" }
 
-// wssTokenEqual compares the carrier token in constant time.
-func wssTokenEqual(got, want string) bool {
+// TokenEqual compares the carrier token in constant time.
+func TokenEqual(got, want string) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }
