@@ -68,16 +68,38 @@ func TestFetchSendsOnlyKeyMachineVersionAndAppliesTheAnswer(t *testing.T) {
 	}
 }
 
-func TestFetchSendsNothingWithoutALicense(t *testing.T) {
-	_, hits, _ := fetchEnv(t, "ok")
+func TestFetchSendsOnlyAnAnonymousPingWithoutALicense(t *testing.T) {
+	_, hits, srv := fetchEnv(t, "ok")
 	_ = os.Remove(filepath.Join(configDir, "license.key"))
 	_ = os.Remove("/etc/hashem/license.key") // the one fetchEnv's own load wrote
 	cfg.LicenseKey = ""
 	if currentLicenseToken() != "" {
 		t.Skip("a real license is installed on this machine")
 	}
-	if err := licenseStatusRefresh(); err != nil || len(*hits) != 0 {
-		t.Fatalf("a free server must stay silent: err=%v requests=%d", err, len(*hits))
+	oldPing := licensePingURLs
+	licensePingURLs = []string{srv.URL + "/v1/ping"}
+	t.Cleanup(func() { licensePingURLs = oldPing })
+	if err := licenseStatusRefresh(); err != nil {
+		t.Fatal(err)
+	}
+	if len(*hits) != 1 {
+		t.Fatalf("a free server must send exactly one ping, got %d", len(*hits))
+	}
+	m := (*hits)[0]
+	if len(m) != 2 || m["machine_hash"] != getMachineHash() || m["version"] != panelVersion {
+		t.Errorf("a free server's ping must carry only machine_hash and version, no token, no name: %v", m)
+	}
+}
+
+func TestFetchPingNeverRetriesOrUsesTunnels(t *testing.T) {
+	oldPing, oldTun := licensePingURLs, licenseRelayTunnels
+	t.Cleanup(func() { licensePingURLs, licenseRelayTunnels = oldPing, oldTun })
+	licensePingURLs = []string{"http://127.0.0.1:1/v1/ping"} // nothing listens here
+	relayed := false
+	licenseRelayTunnels = func() []swapTunnel { relayed = true; return nil }
+	licensePingRefresh() // must not panic, retry or touch the tunnels
+	if relayed {
+		t.Error("a free server's ping must never go through the tunnels")
 	}
 }
 

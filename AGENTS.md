@@ -53,4 +53,9 @@ the chat of the session. It does not change items 1 to 5 above:
 - the AI does not mint licenses and does not "test" with real ones; the
   service's own code may contain the issuing logic for the author to deploy;
 - a status reply that cannot be verified, or no reply, never grants anything the
-  local license would not.
+  local license would not;
+- a panel with no license may tell the service it exists (machine hash and
+  version only, see `docs/LICENSE_SERVICE.md`), so the author can count free
+  installs next to licensed ones in the bot. This must stay exactly that open
+  and that documented: no name, no per-device list, no field beyond what the
+  docs list, and nothing hidden from this notice or from the panel's own code.

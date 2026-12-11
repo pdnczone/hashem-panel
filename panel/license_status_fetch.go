@@ -5,7 +5,10 @@ package main
 // It runs in the background and has no setting and no screen. What is sent, once at
 // start and then about every six hours, is listed in docs/LICENSE_SERVICE.md: the
 // license key, this server's machine hash and the panel version, to
-// pdnczone.com (or pdnczone.ir). A server without a license sends nothing.
+// pdnczone.com (or pdnczone.ir). A server without a license sends only its
+// machine hash and version, to a different route (/v1/ping, not /v1/status),
+// so the author can count free installs next to licensed ones; see
+// licensePingRefresh in license_status_fetch.go.
 //
 // When this server cannot reach the service itself (an Iran server often cannot), it
 // asks through its own tunnels: the foreign panel only carries the encrypted bytes,
@@ -33,6 +36,11 @@ import (
 // A var so tests can point it at a local server.
 var licenseStatusURLs = []string{"https://pdnczone.com/v1/status", "https://pdnczone.ir/v1/status"}
 
+// licensePingURLs: where a server with no license says it exists, so the
+// author can count free installs the same open way licensed ones are
+// counted. A var so tests can point it at a local server.
+var licensePingURLs = []string{"https://pdnczone.com/v1/ping", "https://pdnczone.ir/v1/ping"}
+
 const (
 	licenseStatusEvery     = 6 * time.Hour
 	licenseStatusRetry     = 30 * time.Minute
@@ -52,6 +60,28 @@ func currentLicenseToken() string {
 func licenseStatusBody(token string) []byte {
 	b, _ := json.Marshal(map[string]string{"token": token, "machine_hash": getMachineHash(), "version": panelVersion})
 	return b
+}
+
+// licensePingBody carries nothing but this machine's hash and the panel
+// version: no name, no license, no settings. docs/LICENSE_SERVICE.md lists it.
+func licensePingBody() []byte {
+	b, _ := json.Marshal(map[string]string{"machine_hash": getMachineHash(), "version": panelVersion})
+	return b
+}
+
+// licensePingRefresh tells the service this machine runs Hashem with no
+// license, so the author can see how many free installs there are next to
+// how many are licensed (and by which license). Best effort, direct only: a
+// missed ping just waits for the next one, so it never retries and never
+// goes through the tunnels the way a license status check does.
+func licensePingRefresh() {
+	c := &http.Client{Timeout: 15 * time.Second}
+	body := licensePingBody()
+	for _, u := range licensePingURLs {
+		if _, _, err := licenseStatusPost(c, u, body); err == nil {
+			return
+		}
+	}
 }
 
 // licenseStatusPost returns reached=true when the service itself answered, whatever it said: its
@@ -127,7 +157,8 @@ var licenseViaTunnel = func(t swapTunnel, endpoint string, body []byte) ([]byte,
 func licenseStatusRefresh() error {
 	token := currentLicenseToken()
 	if token == "" {
-		return nil // no license, nothing is sent
+		licensePingRefresh()
+		return nil // no license: only the open, anonymous ping above is sent
 	}
 	body := licenseStatusBody(token)
 	direct := &http.Client{Timeout: 15 * time.Second}

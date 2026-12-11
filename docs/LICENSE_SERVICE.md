@@ -2,12 +2,15 @@
 
 A panel that runs on a license checks in with the author's license service, so the
 author can see how many servers a license is active on and can revoke, renew or limit it.
-This is the whole list of what happens.
+A panel with no license checks in too, anonymously, so the author can see how many free
+installs exist next to how many are licensed. This is the whole list of what happens.
 
 ## What is sent
 
-Once shortly after start and then about every six hours, **only if a license is installed**
-(a free server sends nothing):
+Once shortly after start and then about every six hours:
+
+**A panel with a license**, to `https://pdnczone.com/v1/status` (or `https://pdnczone.ir/v1/status`,
+whichever answers):
 
 | Field | What it is |
 |---|---|
@@ -15,9 +18,20 @@ Once shortly after start and then about every six hours, **only if a license is 
 | `machine_hash` | this server's license machine hash (the same one the panel shows in Settings) |
 | `version` | the panel version |
 
-To `https://pdnczone.com/v1/status` (or `https://pdnczone.ir/v1/status`, whichever answers).
 The service keeps, per license: the customer name from the key, and per server its machine
 hash, version, first and last time seen. Nothing else (no IP list, no traffic, no settings).
+
+**A panel with no license**, to `https://pdnczone.com/v1/ping` (or the `.ir` host):
+
+| Field | What it is |
+|---|---|
+| `machine_hash` | this server's license machine hash |
+| `version` | the panel version |
+
+No name, no license, nothing else. The service only keeps a count of recently-seen machine
+hashes (each expires after about a week of silence), so free installs show as a number in the
+license bot, never a list. This ping is best effort: it is never retried and never goes
+through the tunnels, unlike the licensed check above.
 
 ## What comes back
 
