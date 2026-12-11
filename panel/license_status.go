@@ -146,5 +146,9 @@ func acceptLicenseStatus(data []byte, token string) (changed bool, err error) {
 	if err := os.WriteFile(licenseStatusPath(), data, 0600); err != nil {
 		return false, err
 	}
-	return before != (licenseStatusDenies(token) != nil), nil
+	changed = before != (licenseStatusDenies(token) != nil)
+	if changed {
+		loadLicenseFromDisk() // HasFeature keeps the loaded license until told otherwise
+	}
+	return changed, nil
 }

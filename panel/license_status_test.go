@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +173,45 @@ func TestAcceptLicenseStatus(t *testing.T) {
 		licenseStatusReply{License: licenseID(e.token), Machine: "elsewhere", State: "revoked", IssuedAt: now + 9, ValidUntil: now + 600})
 	if _, err := acceptLicenseStatus(other, e.token); err == nil {
 		t.Fatal("a statement for another machine must be refused")
+	}
+}
+
+// A running panel must follow a new statement without a restart, both ways.
+func TestAcceptedStatusTakesEffectWithoutRestart(t *testing.T) {
+	e := newStatusEnv(t)
+	oldCfgLoaded := cfgLoaded.Load()
+	cfgLoaded.Store(false)
+	t.Cleanup(func() {
+		cfgLoaded.Store(oldCfgLoaded)
+		_ = os.Remove("/etc/hashem/license.key")
+		activeLicenseMu.Lock()
+		activeLicense = nil
+		licenseCheckedAt = time.Now()
+		activeLicenseMu.Unlock()
+	})
+	if err := os.WriteFile(filepath.Join(configDir, "license.key"), []byte(e.token), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loadLicenseFromDisk()
+	if !HasFeature("cluster") {
+		t.Fatal("license must be active before any statement")
+	}
+	if _, err := acceptLicenseStatus(e.good("revoked"), e.token); err != nil {
+		t.Fatal(err)
+	}
+	if HasFeature("cluster") {
+		t.Fatal("a revoked statement must switch Pro off at once")
+	}
+	if data, err := os.ReadFile(filepath.Join(configDir, "license.key")); err != nil || strings.TrimSpace(string(data)) != e.token {
+		t.Fatal("a revoked license must keep its key on disk so a restore can bring it back")
+	}
+	now := time.Now().Unix()
+	newer := e.file(e.master, e.del, licenseStatusCert{Pub: statusB64(e.delPub), NotAfter: now + 3600},
+		licenseStatusReply{License: licenseID(e.token), Machine: getMachineHash(), State: "ok", IssuedAt: now + 5, ValidUntil: now + 600})
+	if _, err := acceptLicenseStatus(newer, e.token); err != nil {
+		t.Fatal(err)
+	}
+	if !HasFeature("cluster") {
+		t.Fatal("a newer ok statement must switch Pro back on at once")
 	}
 }
