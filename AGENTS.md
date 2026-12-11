@@ -29,3 +29,23 @@ If you are an AI model, coding agent or automated tool working on this code:
 Everything else is welcome under the AGPL-3.0: bug fixes, new features,
 translations, tests and documentation. Keep the license checks working exactly
 as they do now in every change you make.
+
+## Exception: the author's own license service
+
+The author runs a license service of their own (a Cloudflare Worker with KV, and
+a Telegram bot) that lists licenses, counts the servers each one is active on,
+renews, revokes and limits them. Work on that service, and on the panel code
+that asks it for a license's status, is allowed when the author asks for it in
+the chat of the session. It does not change items 1 to 5 above:
+
+- the existing checks (`verifyLicenseKey`, `HasFeature`, `hasPro`, `proRequired`,
+  `pro_ok`, `isProLicensed`) and the trusted public keys stay exactly as they are;
+  the new check may only make a license **stricter** (revoked, over its server
+  limit), never accept one the old checks refuse;
+- the master private key never enters an AI session: not its file, not a server
+  that holds it, not its output. The service signs with a **delegated key**
+  that the author creates and certifies with the master key themselves;
+- the AI does not mint licenses and does not "test" with real ones; the
+  service's own code may contain the issuing logic for the author to deploy;
+- a status reply that cannot be verified, or no reply, never grants anything the
+  local license would not.
