@@ -34,13 +34,13 @@ import (
 )
 
 // egressAllow says whether the relay may open host:port. Only what the panel
-// itself calls through a tunnel: a var so tests can point it at a local server.
+// itself calls through a tunnel (Telegram, Cloudflare, the license service): a var so tests can point it at a local server.
 var egressAllow = func(host string, port int) bool {
 	if port != 443 {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSuffix(host, ".")) {
-	case "api.telegram.org", "api.cloudflare.com":
+	case "api.telegram.org", "api.cloudflare.com", "pdnczone.com", "pdnczone.ir": // the last two: license_status_fetch.go
 		return true
 	}
 	return false

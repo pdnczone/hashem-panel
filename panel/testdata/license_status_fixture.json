@@ -1,0 +1,12 @@
+{
+  "master_pub": "pCZGpaMflWmLjwWDmy883CFhfEu63QRSrPHd8b6xL68=",
+  "token": "eyJjdXN0b21lciI6IkZpeCIsIm1hY2hpbmVfaGFzaCI6IiIsImZlYXR1cmVzIjpbIioiXSwiZXhwaXJlc19hdCI6MCwiaXNzdWVkX2F0IjoxNzk2OTk3MjgyfQ.wLjQqOum-asQCZLP1gqCa20S2LH7XNHCHtkOgzBreaSTnlmIuvziNLw90OeI76tYtsoeOK-f8thQsiB56zQRCw",
+  "machine": "00000000000000000000000000000007",
+  "now": 1796997283,
+  "status": {
+    "cert": "eyJwdWIiOiIzRkxzeng5ejc2aVpmTStFZGQyZk5WYXVzaW0weG1xRjlBeVFHRXhBL1EwPSIsIm5vdF9hZnRlciI6NDEwMjQ0NDgwMH0=",
+    "cert_sig": "piJZ7sd0a1yke+/II6Jmv0DBObCzrHsIPh7s0mV8HD/8G6hgCZ74NpGNxks9HMDq119lMG4d17xHxRvq1IG6Dg==",
+    "reply": "eyJsaWNlbnNlIjoiOThjMTg2ZGUwYTlkODU0ZjY3ZDUzYWQ5YWMwYjNkNDIiLCJtYWNoaW5lIjoiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDciLCJzdGF0ZSI6Im9rIiwiaXNzdWVkX2F0IjoxNzk2OTk3MjgyLCJ2YWxpZF91bnRpbCI6MTc5NzYwMjA4Mn0=",
+    "reply_sig": "N2B63miiHeHTUz17F5HzuYE8oDnH5E0IPZJGkbu2Uzza47ctgHAwlCr9UnyhGPHWr35WNGD+rfJo0NBBY+1mDA=="
+  }
+}

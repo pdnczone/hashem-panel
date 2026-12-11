@@ -828,6 +828,7 @@ func main() {
 	}
 	histStop := make(chan struct{})
 	loadLicenseFromDisk()
+	startLicenseStatusLoop() // license_status_fetch.go: background, no setting
 	startHistoryPersistence(histStop)
 	startUsagePersistence(histStop)
 	startSnapshotCollector(context.Background())
