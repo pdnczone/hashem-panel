@@ -2,3 +2,9 @@ panel/panel
 panel/panel.exe
 build/
 *.exe
+
+# local tooling / generated output
+.DS_Store
+graphify-out/
+.claude/worktrees/
+.claude/settings.local.json

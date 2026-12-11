@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 func withBackhaulVersion(t *testing.T, v string) {
@@ -118,9 +120,9 @@ func TestWSSConfigForCarrierAppliesPort(t *testing.T) {
 	old := configDir
 	configDir = t.TempDir()
 	t.Cleanup(func() { configDir = old })
-	c := loadWSSConfig()
+	c := wss.Load()
 	c.RemoteAddr = "203.0.113.5:8443"
-	_ = saveWSSConfig(c)
+	_ = wss.Save(c)
 	got := wssConfigForCarrier("wss:2096")
 	if got.ListenPort != 2096 || got.RemoteAddr != "203.0.113.5:2096" || !got.Enabled {
 		t.Fatalf("got %+v", got)

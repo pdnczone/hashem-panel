@@ -17,6 +17,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/pdnczone/hashem-panel/panel/internal/wss"
 )
 
 func tlsProxyCmd(args []string) int {
@@ -31,7 +33,7 @@ func tlsProxyCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: gre-panel tls-proxy -listen ADDR -target ADDR [-sni NAME]")
 		return 2
 	}
-	cert, err := generateSelfSignedCert(*sni)
+	cert, err := wss.GenerateSelfSignedCert(*sni)
 	if err != nil {
 		log.Printf("tls-proxy: cert: %v", err)
 		return 1
