@@ -243,7 +243,7 @@ v4_unblock
     echo "RED='' GREEN='' YELLOW='' CYAN='' NC=''"
     for f in is_valid_port is_valid_ip6 init_carrier_json carrier_get_active carrier_get_fou_ports carrier_init_kernel \
              gre_path_mtu gre_mtu_for gre_mss mss_clamp_set gre6_env_file gre6_get gre6_set gre6_sit_name \
-             gre_dev_kind gre_dev_ends gre6_ula gre6_firewall gre6_rebuild carrier_apply; do
+             gre_dev_kind gre_dev_ends gre6_ula gre6_firewall pick_local6 gre6_rebuild carrier_apply; do
         b="$(ext $f)"; [[ -n "$b" ]] || { echo "echo 'FAIL: $f missing from hashem.sh'; exit 1"; continue; }
         echo "$b"
     done
