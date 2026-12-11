@@ -31,7 +31,8 @@ hash, version, first and last time seen. Nothing else (no IP list, no traffic, n
 No name, no license, nothing else. The service only keeps a count of recently-seen machine
 hashes (each expires after about a week of silence), so free installs show as a number in the
 license bot, never a list. This ping is best effort: it is never retried and never goes
-through the tunnels, unlike the licensed check above.
+through the tunnels, unlike the licensed check above. Only the Iran side of an install pings: a foreign server and the node core
+send nothing, so each install is counted once.
 
 ## What comes back
 

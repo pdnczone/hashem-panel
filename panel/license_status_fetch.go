@@ -75,6 +75,9 @@ func licensePingBody() []byte {
 // missed ping just waits for the next one, so it never retries and never
 // goes through the tunnels the way a license status check does.
 func licensePingRefresh() {
+	if s := snapPtr.Load(); nodeCore || s != nil && strings.HasPrefix(s.Local.Role, "foreign") {
+		return // a foreign server belongs to an Iran-side install: count each install once, from its Iran side
+	}
 	c := &http.Client{Timeout: 15 * time.Second}
 	body := licensePingBody()
 	for _, u := range licensePingURLs {

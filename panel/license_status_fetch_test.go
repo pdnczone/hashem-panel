@@ -76,9 +76,10 @@ func TestFetchSendsOnlyAnAnonymousPingWithoutALicense(t *testing.T) {
 	if currentLicenseToken() != "" {
 		t.Skip("a real license is installed on this machine")
 	}
-	oldPing := licensePingURLs
+	oldPing, oldSnap := licensePingURLs, snapPtr.Load()
 	licensePingURLs = []string{srv.URL + "/v1/ping"}
-	t.Cleanup(func() { licensePingURLs = oldPing })
+	snapPtr.Store(&HubSnapshot{}) // a server not set up yet still counts as an install
+	t.Cleanup(func() { licensePingURLs = oldPing; snapPtr.Store(oldSnap) })
 	if err := licenseStatusRefresh(); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +101,20 @@ func TestFetchPingNeverRetriesOrUsesTunnels(t *testing.T) {
 	licensePingRefresh() // must not panic, retry or touch the tunnels
 	if relayed {
 		t.Error("a free server's ping must never go through the tunnels")
+	}
+}
+
+func TestFetchForeignServerSendsNoPing(t *testing.T) {
+	_, hits, srv := fetchEnv(t, "ok")
+	oldPing, oldSnap := licensePingURLs, snapPtr.Load()
+	t.Cleanup(func() { licensePingURLs = oldPing; snapPtr.Store(oldSnap) })
+	licensePingURLs = []string{srv.URL + "/v1/ping"}
+	for _, r := range []string{"foreign (client)", "foreign (backhaul)"} {
+		snapPtr.Store(&HubSnapshot{Local: tunnelStatus{Role: r}})
+		licensePingRefresh()
+	}
+	if len(*hits) != 0 {
+		t.Fatalf("a foreign server must not be counted as a free install, got %d pings", len(*hits))
 	}
 }
 
