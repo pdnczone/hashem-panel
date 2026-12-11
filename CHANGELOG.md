@@ -3,6 +3,10 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+- **Sentinel 1.4.1: a config that fails the default probe URL is checked against two more before it is called down, and the error says who answered.** `http://cp.cloudflare.com/generate_204` can be refused with an HTTP status (403, 404...) by something past a working tunnel — the exit's own routing, a filter, or that one host — not by the config. Sentinel now tries `gstatic.com` and `cloudflare.com` over HTTPS before giving up, only on an HTTP status (never on a timeout, and never when the probe URL was changed in Settings), and the error names the status and the `Server` header it got. Diagnosis gets its own cause for this ("The tunnel works, but the probe URL answered HTTP ...") instead of folding it into "TLS handshake failed" or "the proxy protocol fails". Mixed Persian/English node names no longer scramble in the table, the cards or the detail drawer; the detail drawer's feed name no longer disagrees with the table's. Run `hashem update`, or reinstall Sentinel from Settings, to pick it up.
+
 ## v3.2.13 — 2026-12-08
 
 **Cluster: a third Iran hub links from any hub, a reset really resets (Leave Cluster), and DNS failover keeps going when the hub that controls it dies.** Run `hashem update` on every Iran hub and on the foreign servers: an older panel still leaves a ghost of a reinstalled hub.
