@@ -20,7 +20,9 @@ curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.
 less install.sh && bash install.sh
 ```
 
-`install.sh` accepts `hashem.sh` only from GitHub itself, from two agreeing mirrors, or when it matches a hash you pin. Every release publishes a `checksums.txt`; pin the script like this:
+`install.sh` accepts `hashem.sh` only from GitHub itself or the author's mirror of it (`pdnczone.com/dl/`), from two agreeing third-party mirrors, or when it matches a hash you pin. When GitHub is blocked, install with `bash <(curl -fsSL https://pdnczone.com/dl/hashem/install.sh)`.
+
+**Download mirror.** `https://pdnczone.com/dl/<GitHub URL without https://>` passes each request on to GitHub and caches the answer, so a new release is there as soon as it is on GitHub. Every download (install, `hashem update`, the panel's updater, FRP, Backhaul, Xray, Spoof) tries GitHub first, then this mirror, then the public proxies; `checksums.txt` only ever comes from GitHub or this mirror. `HASHEM_DL_MIRROR` points the shell at another copy. Every release publishes a `checksums.txt`; pin the script like this:
 
 ```bash
 HASHEM_SHA256=<sha256 of hashem.sh from the release checksums.txt>   bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/install.sh)

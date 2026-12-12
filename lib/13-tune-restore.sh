@@ -249,7 +249,7 @@ update_tag_ok() { [[ "${1:-}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|dev-r[0-9]+|panel-r[0
 # 0 = verified, 1 = MISMATCH (never fall back after this), 2 = no manifest/entry (legacy release).
 update_verify_asset() {
     local F="$1" TAG="$2" ASSET="$3" SUMS WANT GOT
-    SUMS=$(curl -fsSL --connect-timeout 5 --max-time 15 "https://github.com/pdnczone/hashem-panel/releases/download/${TAG}/checksums.txt" 2>/dev/null) || return 2
+    SUMS=$(gh_fetch "https://github.com/pdnczone/hashem-panel/releases/download/${TAG}/checksums.txt" 15) || return 2
     WANT=$(printf '%s\n' "$SUMS" | awk -v a="$ASSET" '$2==a {print $1; exit}')
     [[ -n "$WANT" ]] || return 2
     GOT=$(sha256sum "$F" 2>/dev/null | awk '{print $1}')
@@ -260,7 +260,7 @@ update_verify_asset() {
 update_pick_tag() {
     local CH JSON="" U ROWS TAG=""
     CH=$(update_get_channel)
-    for U in "${UPDATE_API}/releases?per_page=30" "https://mirror.ghproxy.com/${UPDATE_API}/releases?per_page=30"; do
+    for U in "${UPDATE_API}/releases?per_page=30" "$(gh_mirror_url "${UPDATE_API}/releases?per_page=30")" "https://mirror.ghproxy.com/${UPDATE_API}/releases?per_page=30"; do
         JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "$U" 2>/dev/null) || JSON=""
         [[ -n "$JSON" ]] && break
     done
@@ -273,7 +273,7 @@ update_pick_tag() {
     else
         TAG=$(printf '%s\n' "$ROWS" | awk '$2==":false" && $3==":false" && $1 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print $1}' | sort -V | tail -1)
         if [[ -z "$TAG" ]]; then
-            TAG=$(curl -fsSL --connect-timeout 4 --max-time 10 "${UPDATE_API}/releases/latest" 2>/dev/null | grep -m1 '"tag_name":' | cut -d'"' -f4)
+            TAG=$(gh_fetch "${UPDATE_API}/releases/latest" 10 | grep -m1 '"tag_name":' | cut -d'"' -f4)
         fi
     fi
     update_tag_ok "$TAG" || TAG=""
@@ -517,14 +517,15 @@ cli_panel_limits() { # [--apply] [--mem MB]: print (default) or apply panel limi
     echo -e "${GREEN}[OK] Panel limits applied (RAM ${mem}MB -> ${high}/${max}).${NC}"
 }
 
-# Release integrity (H12): checksums.txt is fetched from GitHub only, never via
-# a mirror (a mirror could serve a forged binary and a matching manifest).
+# Release integrity (H12): checksums.txt is fetched from GitHub, or the
+# author's own mirror of it (pdnczone.com), never via a third-party mirror (a
+# mirror could serve a forged binary and a matching manifest).
 # Prints the manifest; $1 = release tag, empty for the latest release.
 release_manifest_fetch() {
     local base="https://github.com/pdnczone/hashem-panel/releases/latest/download" n
     [[ -n "$1" ]] && base="https://github.com/pdnczone/hashem-panel/releases/download/$1"
     for n in checksums.txt SHA256SUMS; do
-        curl -fsSL --connect-timeout 8 --max-time 30 "${base}/${n}" 2>/dev/null && return 0
+        gh_fetch "${base}/${n}" 30 && return 0
     done
     return 1
 }

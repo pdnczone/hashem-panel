@@ -32,13 +32,18 @@ echo -e "\033[0;33m[*] Downloading core manager script...\033[0m"
 # canonical GitHub copy was reachable, or when two different mirror hosts
 # served byte-identical content. HASHEM_SHA256=<hex> pins the exact script;
 # HASHEM_ALLOW_UNVERIFIED=1 is the explicit (unsafe) opt-out.
+# The author's own mirror (pdnczone.com/dl/, a pass-through to GitHub) is
+# first-party and trusted like GitHub itself.
 PRIMARY="https://raw.githubusercontent.com/pdnczone/hashem-panel/main/hashem.sh"
+FIRST_PARTY="https://pdnczone.com/dl/raw.githubusercontent.com/pdnczone/hashem-panel/main/hashem.sh"
 if [[ -n "${HASHEM_INSTALL_URLS:-}" ]]; then
     read -r -a URLS <<< "$HASHEM_INSTALL_URLS"   # test/override hook
     PRIMARY="${URLS[0]}"
+    FIRST_PARTY="${HASHEM_INSTALL_FIRST_PARTY:-}"
 else
     URLS=(
         "$PRIMARY"
+        "$FIRST_PARTY"
         "https://mirror.ghproxy.com/$PRIMARY"
         "https://ghproxy.net/$PRIMARY"
         "https://fastly.jsdelivr.net/gh/pdnczone/hashem-panel@main/hashem.sh"
@@ -61,7 +66,7 @@ fetch_verified() {
             echo "[!] $host served a script that does not match HASHEM_SHA256 (got $sum)" >&2
             continue
         fi
-        if [[ "$U" == "$PRIMARY" ]]; then cp "$f" "$out"; echo "$sum"; return 0; fi
+        if [[ "$U" == "$PRIMARY" || ( -n "${FIRST_PARTY:-}" && "$U" == "${FIRST_PARTY:-}" ) ]]; then cp "$f" "$out"; echo "$sum"; return 0; fi
         # mirror: need a second, different host with the same hash
         if [[ -n "${seen_sum[$sum]:-}" && "${seen_sum[$sum]}" != "$host" ]]; then
             cp "$f" "$out"; echo "$sum"; return 0
@@ -76,7 +81,7 @@ fetch_verified() {
 
 if ! SCRIPT_SHA=$(fetch_verified "$TMP/hashem.sh"); then
     echo "Error: could not obtain a verified hashem.sh." >&2
-    echo "       GitHub was unreachable and no two mirrors agreed. Retry later," >&2
+    echo "       GitHub and pdnczone.com were unreachable and no two mirrors agreed. Retry later," >&2
     echo "       pin a known hash with HASHEM_SHA256=<sha256>, or (unsafe) set HASHEM_ALLOW_UNVERIFIED=1." >&2
     exit 1
 fi

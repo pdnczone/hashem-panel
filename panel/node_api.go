@@ -711,7 +711,9 @@ func nodeJoinCommandArg(code, name string, install, core bool) string {
 		args += " --core"
 	}
 	if install {
-		return "bash <(curl -fsSL " + nodeInstallURL + ") " + args
+		// GitHub, else the author's mirror of it (a node in Iran often
+		// cannot reach GitHub)
+		return "bash <(curl -fsSL " + nodeInstallURL + " || curl -fsSL " + mirrorURL(nodeInstallURL) + ") " + args
 	}
 	return "hashem " + args
 }

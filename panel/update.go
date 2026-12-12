@@ -269,6 +269,9 @@ func isOfficialGitHubURL(u string) bool {
 		return false
 	}
 	host := strings.ToLower(parsed.Host)
+	if host == "pdnczone.com" {
+		return parsed.Scheme == "https" && strings.HasPrefix(parsed.Path, "/dl/")
+	}
 	return host == "github.com" || host == "raw.githubusercontent.com" ||
 		host == "api.github.com" || host == "objects.githubusercontent.com" ||
 		host == "mirror.ghproxy.com" || host == "ghproxy.net" ||
@@ -306,8 +309,9 @@ func verifyAssetChecksum(tmpPath, tag, asset string) error {
 }
 
 // fetchChecksumManifest downloads checksums.txt or SHA256SUMS from the release.
-// Only from GitHub itself: the binary may come through a third-party mirror,
-// and a manifest from the same mirror could simply match a forged binary.
+// Only from GitHub itself or the author's own mirror of it (dlMirror): the
+// binary may come through a third-party mirror, and a manifest from the same
+// mirror could simply match a forged binary.
 // If GitHub is unreachable the update fails closed (see verifyAssetChecksum).
 func fetchChecksumManifest(tag string) (map[string]string, error) {
 	base := "https://github.com/pdnczone/hashem-panel/releases/download/" + tag + "/"
@@ -317,6 +321,9 @@ func fetchChecksumManifest(tag string) (map[string]string, error) {
 	var candidates []string
 	for _, name := range []string{"checksums.txt", "SHA256SUMS"} {
 		candidates = append(candidates, base+name)
+	}
+	for _, name := range []string{"checksums.txt", "SHA256SUMS"} {
+		candidates = append(candidates, mirrorURL(base+name))
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	for _, u := range candidates {
@@ -344,11 +351,13 @@ func downloadFile(rawURL string, tmp *os.File) error {
 		return fmt.Errorf("untrusted download URL domain: %s", rawURL)
 	}
 
-	// Mirrors only for release assets, which are then checked against the
-	// checksum manifest fetched from GitHub directly. raw.githubusercontent.com
-	// files (hashem.sh from main) have no checksum, so for them GitHub's own
-	// TLS is the only integrity check and a mirror could serve anything.
-	urlsToTry := []string{rawURL}
+	// The author's own mirror (dlMirror) for every GitHub URL; third-party
+	// mirrors only for release assets, which are then checked against the
+	// checksum manifest from GitHub or the author's mirror.
+	// raw.githubusercontent.com files (hashem.sh from main) have no checksum,
+	// so for them TLS to GitHub or pdnczone.com is the only integrity check
+	// and a third-party mirror could serve anything.
+	urlsToTry := withMirror(rawURL)
 	if strings.HasPrefix(rawURL, "https://github.com/") {
 		urlsToTry = append(urlsToTry,
 			"https://mirror.ghproxy.com/"+rawURL,

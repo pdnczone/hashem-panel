@@ -27,7 +27,7 @@ cd panel && /usr/local/go/bin/go test -race ./...   # CI also runs this
 Run all of these before opening a pull request.
 
 ## Rules
-- `hashem.sh` is the single source of truth for tuning and setup logic. The Go panel shells out to it. Do not reimplement that logic in Go.
+- `hashem.sh` is the single source of truth for tuning and setup logic. The Go panel shells out to it. Do not reimplement that logic in Go. It is **generated** from `lib/*.sh` (`python3 tools/build_sh.py`), and `panel/app.js` from `panel/web/src/*.js` (`python3 tools/build_web.py`): edit the parts, rebuild, commit both. CI fails when a generated file is stale (ADR 0001).
 - Every Go exec of a script must use `context.WithTimeout` and set env `TERM=dumb GRE_SKIP_PANEL=1`.
 - Never hardcode `/etc/gre-panel` in Go. Use `configDir`.
 - Never touch production servers or use SSH unless the user explicitly asks.

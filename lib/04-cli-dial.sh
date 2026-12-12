@@ -73,9 +73,9 @@ get_latest_frp_version() {
         return 0
     fi
     local MIRROR_REPO="${HASHEM_MIRROR_REPO:-pdnczone/hashem-frp}"
-    LATEST_VER=$(curl -sSL --connect-timeout 3 --max-time 6 "https://api.github.com/repos/${MIRROR_REPO}/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+    LATEST_VER=$(gh_fetch "https://api.github.com/repos/${MIRROR_REPO}/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
     if [[ -z "$LATEST_VER" ]]; then
-        LATEST_VER=$(curl -sSL --connect-timeout 3 --max-time 6 "https://api.github.com/repos/fatedier/frp/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+        LATEST_VER=$(gh_fetch "https://api.github.com/repos/fatedier/frp/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
     fi
     if [[ -z "$LATEST_VER" ]]; then
         FRP_VERSION="$DEFAULT_FRP_VERSION"
@@ -124,9 +124,15 @@ download_with_fallback() {
     fi
     rm -f "$DEST" 2>/dev/null
 
-    # Iran-friendly GitHub proxy mirrors if it is a GitHub URL
+    # GitHub blocked: the author's mirror (pdnczone.com), then public proxies
     if [[ "$URL" == https://github.com/* || "$URL" == https://raw.githubusercontent.com/* ]]; then
-        echo -e "${YELLOW}[*] Direct download timed out / blocked — trying Iran proxy mirror...${NC}"
+        echo -e "${YELLOW}[*] GitHub did not answer — trying the pdnczone.com mirror...${NC}"
+        if curl -fsSL --connect-timeout 6 --max-time "$TIMEOUT" "${STALL[@]}" -o "$DEST" "$(gh_mirror_url "$URL")" 2>/dev/null && is_valid_download "$DEST"; then
+            echo -e "${GREEN}[OK] Download succeeded via pdnczone.com${NC}"
+            return 0
+        fi
+        rm -f "$DEST" 2>/dev/null
+        echo -e "${YELLOW}[*] Trying public GitHub proxies...${NC}"
         local MIRRORS=(
             "https://mirror.ghproxy.com/${URL}"
             "https://ghproxy.net/${URL}"

@@ -116,7 +116,7 @@ Lost the address? `hashem show-panel-url`. New password: `hashem reset-password`
 ## Requirements
 
 - Linux with systemd on `amd64` or `arm64` (developed on Ubuntu), and root on both servers. The installer adds missing packages.
-- Both servers can reach GitHub releases, for install and updates.
+- Both servers can reach GitHub or `pdnczone.com`, for install and updates. A server that cannot reach GitHub (often the Iran one) installs with `bash <(curl -fsSL https://pdnczone.com/dl/hashem/install.sh)`; updates and the tunnel cores then come through the same mirror by themselves.
 - Between the servers, open whatever your tunnel uses:
 
 | Tunnel or wrap | Open |

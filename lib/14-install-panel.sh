@@ -26,7 +26,7 @@ install_panel() {
     fi
     LATEST_JSON=""
     if [[ -z "$UPD_TAG" ]]; then
-        LATEST_JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 2>/dev/null) || true
+        LATEST_JSON=$(gh_fetch "https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 10) || true
         if [[ -z "$LATEST_JSON" ]]; then
             LATEST_JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "https://mirror.ghproxy.com/https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 2>/dev/null) || true
         fi
@@ -54,14 +54,15 @@ install_panel() {
     [[ -z "$HASHEM_URL" ]] && HASHEM_URL="https://github.com/pdnczone/hashem-panel/releases/latest/download/hashem"
 
     # Everything downloaded below may come through a third-party mirror, so
-    # it is checked against the release's checksums.txt from GitHub itself.
+    # it is checked against the release's checksums.txt from GitHub itself
+    # (or the author's own mirror of it, pdnczone.com).
     # Without a manifest nothing is installed, unless the admin opts out with
     # GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 (same switch as the panel's updater).
     local MANIFEST="" ALLOW_UNVERIFIED="${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" VRC
     MANIFEST=$(release_manifest_fetch "$UPD_TAG") || MANIFEST=""
     if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" ]]; then
-        echo -e "${RED}[!] Cannot fetch the release checksums from github.com — refusing to install unverified files.${NC}"
-        echo -e "${YELLOW}    Retry when GitHub is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
+        echo -e "${RED}[!] Cannot fetch the release checksums from github.com or pdnczone.com — refusing to install unverified files.${NC}"
+        echo -e "${YELLOW}    Retry when GitHub or pdnczone.com is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
         rm -rf "$TMP_PANEL"
         return 1
     fi
@@ -124,8 +125,11 @@ install_panel() {
             apt-get update -qq || true
             apt-get install -y -qq golang-go || true
         fi
-        # The source archive has no checksum: fetch it from GitHub only.
-        if ! curl -fsSL --connect-timeout 8 --max-time 120 -o "$TMP_PANEL/panel.tgz" "https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"; then
+        # The source archive has no checksum: fetch it from GitHub or the
+        # author's own mirror only, never a third-party one.
+        local SRC_URL="https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"
+        if ! curl -fsSL --connect-timeout 8 --max-time 120 -o "$TMP_PANEL/panel.tgz" "$SRC_URL" &&
+            ! curl -fsSL --connect-timeout 8 --max-time 180 -o "$TMP_PANEL/panel.tgz" "$(gh_mirror_url "$SRC_URL")"; then
             echo -e "${RED}[!] Failed to download panel sources.${NC}"
             [[ -n "$TMP_SWAP" && -f "$TMP_SWAP" ]] && { swapoff "$TMP_SWAP" 2>/dev/null || true; rm -f "$TMP_SWAP" 2>/dev/null || true; }
             rm -rf "$TMP_PANEL"

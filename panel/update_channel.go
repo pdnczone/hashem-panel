@@ -128,7 +128,7 @@ var (
 
 func apiURLs(path string) []string {
 	u := releaseAPI + path
-	return []string{u, "https://mirror.ghproxy.com/" + u, "https://ghproxy.net/" + u}
+	return []string{u, mirrorURL(u), "https://mirror.ghproxy.com/" + u, "https://ghproxy.net/" + u}
 }
 
 // getJSON tries the API URL and its mirrors until one decodes into out.

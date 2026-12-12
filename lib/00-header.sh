@@ -11,6 +11,22 @@
 HASHEM_BIN="/usr/local/bin/hashem"       # this script, after install
 HASHEM_SCRIPT="/usr/local/bin/hashem.sh" # versioned copy (gre.sh = legacy alias)
 HASHEM_URL_BASE="https://raw.githubusercontent.com/pdnczone/hashem-panel/main"
+# The author's own mirror of GitHub, for servers that cannot reach it:
+# pdnczone.com/dl/<GitHub URL without https://> passes the request on to
+# GitHub and caches the answer, so a new release is there without anyone
+# uploading it. First-party like GitHub itself, so it may also serve
+# checksums.txt; third-party mirrors (ghproxy...) never do.
+HASHEM_DL_MIRROR="${HASHEM_DL_MIRROR:-https://pdnczone.com/dl}"
+# gh_mirror_url URL: the same GitHub URL through the author's mirror.
+gh_mirror_url() { printf '%s/%s\n' "${HASHEM_DL_MIRROR%/}" "${1#https://}"; }
+# gh_fetch URL [MAX_TIME]: print the body of a GitHub URL, from GitHub, else
+# from the author's mirror. Nothing is printed by an attempt that fails.
+gh_fetch() {
+    local out
+    out=$(curl -fsSL --connect-timeout 4 --max-time "${2:-15}" "$1" 2>/dev/null) && [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    out=$(curl -fsSL --connect-timeout 6 --max-time "${2:-15}" "$(gh_mirror_url "$1")" 2>/dev/null) && [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    return 1
+}
 
 # Times show in Tehran's zone; the server's own zone is left as it is (a
 # server set to Asia/Tehran is easier to tell apart). Only this script reads it:

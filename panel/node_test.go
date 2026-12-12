@@ -438,7 +438,7 @@ func TestNodeCodeAndURL(t *testing.T) {
 		}
 	}
 	cmd := nodeJoinCommand(c, "it's", true, false)
-	if !strings.HasPrefix(cmd, "bash <(curl -fsSL "+nodeInstallURL+") node-join '") || !strings.Contains(cmd, `--name 'it'\''s'`) {
+	if !strings.HasPrefix(cmd, "bash <(curl -fsSL "+nodeInstallURL+" || curl -fsSL "+mirrorURL(nodeInstallURL)+") node-join '") || !strings.Contains(cmd, `--name 'it'\''s'`) {
 		t.Fatalf("install command: %s", cmd)
 	}
 	ssh := nodeSSHCommand("n", true, false)

@@ -11,6 +11,22 @@
 HASHEM_BIN="/usr/local/bin/hashem"       # this script, after install
 HASHEM_SCRIPT="/usr/local/bin/hashem.sh" # versioned copy (gre.sh = legacy alias)
 HASHEM_URL_BASE="https://raw.githubusercontent.com/pdnczone/hashem-panel/main"
+# The author's own mirror of GitHub, for servers that cannot reach it:
+# pdnczone.com/dl/<GitHub URL without https://> passes the request on to
+# GitHub and caches the answer, so a new release is there without anyone
+# uploading it. First-party like GitHub itself, so it may also serve
+# checksums.txt; third-party mirrors (ghproxy...) never do.
+HASHEM_DL_MIRROR="${HASHEM_DL_MIRROR:-https://pdnczone.com/dl}"
+# gh_mirror_url URL: the same GitHub URL through the author's mirror.
+gh_mirror_url() { printf '%s/%s\n' "${HASHEM_DL_MIRROR%/}" "${1#https://}"; }
+# gh_fetch URL [MAX_TIME]: print the body of a GitHub URL, from GitHub, else
+# from the author's mirror. Nothing is printed by an attempt that fails.
+gh_fetch() {
+    local out
+    out=$(curl -fsSL --connect-timeout 4 --max-time "${2:-15}" "$1" 2>/dev/null) && [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    out=$(curl -fsSL --connect-timeout 6 --max-time "${2:-15}" "$(gh_mirror_url "$1")" 2>/dev/null) && [[ -n "$out" ]] && { printf '%s\n' "$out"; return 0; }
+    return 1
+}
 
 # Times show in Tehran's zone; the server's own zone is left as it is (a
 # server set to Asia/Tehran is easier to tell apart). Only this script reads it:
@@ -2335,9 +2351,9 @@ get_latest_frp_version() {
         return 0
     fi
     local MIRROR_REPO="${HASHEM_MIRROR_REPO:-pdnczone/hashem-frp}"
-    LATEST_VER=$(curl -sSL --connect-timeout 3 --max-time 6 "https://api.github.com/repos/${MIRROR_REPO}/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+    LATEST_VER=$(gh_fetch "https://api.github.com/repos/${MIRROR_REPO}/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
     if [[ -z "$LATEST_VER" ]]; then
-        LATEST_VER=$(curl -sSL --connect-timeout 3 --max-time 6 "https://api.github.com/repos/fatedier/frp/releases/latest" 2>/dev/null | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+        LATEST_VER=$(gh_fetch "https://api.github.com/repos/fatedier/frp/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
     fi
     if [[ -z "$LATEST_VER" ]]; then
         FRP_VERSION="$DEFAULT_FRP_VERSION"
@@ -2386,9 +2402,15 @@ download_with_fallback() {
     fi
     rm -f "$DEST" 2>/dev/null
 
-    # Iran-friendly GitHub proxy mirrors if it is a GitHub URL
+    # GitHub blocked: the author's mirror (pdnczone.com), then public proxies
     if [[ "$URL" == https://github.com/* || "$URL" == https://raw.githubusercontent.com/* ]]; then
-        echo -e "${YELLOW}[*] Direct download timed out / blocked — trying Iran proxy mirror...${NC}"
+        echo -e "${YELLOW}[*] GitHub did not answer — trying the pdnczone.com mirror...${NC}"
+        if curl -fsSL --connect-timeout 6 --max-time "$TIMEOUT" "${STALL[@]}" -o "$DEST" "$(gh_mirror_url "$URL")" 2>/dev/null && is_valid_download "$DEST"; then
+            echo -e "${GREEN}[OK] Download succeeded via pdnczone.com${NC}"
+            return 0
+        fi
+        rm -f "$DEST" 2>/dev/null
+        echo -e "${YELLOW}[*] Trying public GitHub proxies...${NC}"
         local MIRRORS=(
             "https://mirror.ghproxy.com/${URL}"
             "https://ghproxy.net/${URL}"
@@ -7640,7 +7662,7 @@ update_tag_ok() { [[ "${1:-}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|dev-r[0-9]+|panel-r[0
 # 0 = verified, 1 = MISMATCH (never fall back after this), 2 = no manifest/entry (legacy release).
 update_verify_asset() {
     local F="$1" TAG="$2" ASSET="$3" SUMS WANT GOT
-    SUMS=$(curl -fsSL --connect-timeout 5 --max-time 15 "https://github.com/pdnczone/hashem-panel/releases/download/${TAG}/checksums.txt" 2>/dev/null) || return 2
+    SUMS=$(gh_fetch "https://github.com/pdnczone/hashem-panel/releases/download/${TAG}/checksums.txt" 15) || return 2
     WANT=$(printf '%s\n' "$SUMS" | awk -v a="$ASSET" '$2==a {print $1; exit}')
     [[ -n "$WANT" ]] || return 2
     GOT=$(sha256sum "$F" 2>/dev/null | awk '{print $1}')
@@ -7651,7 +7673,7 @@ update_verify_asset() {
 update_pick_tag() {
     local CH JSON="" U ROWS TAG=""
     CH=$(update_get_channel)
-    for U in "${UPDATE_API}/releases?per_page=30" "https://mirror.ghproxy.com/${UPDATE_API}/releases?per_page=30"; do
+    for U in "${UPDATE_API}/releases?per_page=30" "$(gh_mirror_url "${UPDATE_API}/releases?per_page=30")" "https://mirror.ghproxy.com/${UPDATE_API}/releases?per_page=30"; do
         JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "$U" 2>/dev/null) || JSON=""
         [[ -n "$JSON" ]] && break
     done
@@ -7664,7 +7686,7 @@ update_pick_tag() {
     else
         TAG=$(printf '%s\n' "$ROWS" | awk '$2==":false" && $3==":false" && $1 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print $1}' | sort -V | tail -1)
         if [[ -z "$TAG" ]]; then
-            TAG=$(curl -fsSL --connect-timeout 4 --max-time 10 "${UPDATE_API}/releases/latest" 2>/dev/null | grep -m1 '"tag_name":' | cut -d'"' -f4)
+            TAG=$(gh_fetch "${UPDATE_API}/releases/latest" 10 | grep -m1 '"tag_name":' | cut -d'"' -f4)
         fi
     fi
     update_tag_ok "$TAG" || TAG=""
@@ -7908,14 +7930,15 @@ cli_panel_limits() { # [--apply] [--mem MB]: print (default) or apply panel limi
     echo -e "${GREEN}[OK] Panel limits applied (RAM ${mem}MB -> ${high}/${max}).${NC}"
 }
 
-# Release integrity (H12): checksums.txt is fetched from GitHub only, never via
-# a mirror (a mirror could serve a forged binary and a matching manifest).
+# Release integrity (H12): checksums.txt is fetched from GitHub, or the
+# author's own mirror of it (pdnczone.com), never via a third-party mirror (a
+# mirror could serve a forged binary and a matching manifest).
 # Prints the manifest; $1 = release tag, empty for the latest release.
 release_manifest_fetch() {
     local base="https://github.com/pdnczone/hashem-panel/releases/latest/download" n
     [[ -n "$1" ]] && base="https://github.com/pdnczone/hashem-panel/releases/download/$1"
     for n in checksums.txt SHA256SUMS; do
-        curl -fsSL --connect-timeout 8 --max-time 30 "${base}/${n}" 2>/dev/null && return 0
+        gh_fetch "${base}/${n}" 30 && return 0
     done
     return 1
 }
@@ -7970,7 +7993,7 @@ install_panel() {
     fi
     LATEST_JSON=""
     if [[ -z "$UPD_TAG" ]]; then
-        LATEST_JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 2>/dev/null) || true
+        LATEST_JSON=$(gh_fetch "https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 10) || true
         if [[ -z "$LATEST_JSON" ]]; then
             LATEST_JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "https://mirror.ghproxy.com/https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 2>/dev/null) || true
         fi
@@ -7998,14 +8021,15 @@ install_panel() {
     [[ -z "$HASHEM_URL" ]] && HASHEM_URL="https://github.com/pdnczone/hashem-panel/releases/latest/download/hashem"
 
     # Everything downloaded below may come through a third-party mirror, so
-    # it is checked against the release's checksums.txt from GitHub itself.
+    # it is checked against the release's checksums.txt from GitHub itself
+    # (or the author's own mirror of it, pdnczone.com).
     # Without a manifest nothing is installed, unless the admin opts out with
     # GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 (same switch as the panel's updater).
     local MANIFEST="" ALLOW_UNVERIFIED="${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" VRC
     MANIFEST=$(release_manifest_fetch "$UPD_TAG") || MANIFEST=""
     if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" ]]; then
-        echo -e "${RED}[!] Cannot fetch the release checksums from github.com — refusing to install unverified files.${NC}"
-        echo -e "${YELLOW}    Retry when GitHub is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
+        echo -e "${RED}[!] Cannot fetch the release checksums from github.com or pdnczone.com — refusing to install unverified files.${NC}"
+        echo -e "${YELLOW}    Retry when GitHub or pdnczone.com is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
         rm -rf "$TMP_PANEL"
         return 1
     fi
@@ -8068,8 +8092,11 @@ install_panel() {
             apt-get update -qq || true
             apt-get install -y -qq golang-go || true
         fi
-        # The source archive has no checksum: fetch it from GitHub only.
-        if ! curl -fsSL --connect-timeout 8 --max-time 120 -o "$TMP_PANEL/panel.tgz" "https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"; then
+        # The source archive has no checksum: fetch it from GitHub or the
+        # author's own mirror only, never a third-party one.
+        local SRC_URL="https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"
+        if ! curl -fsSL --connect-timeout 8 --max-time 120 -o "$TMP_PANEL/panel.tgz" "$SRC_URL" &&
+            ! curl -fsSL --connect-timeout 8 --max-time 180 -o "$TMP_PANEL/panel.tgz" "$(gh_mirror_url "$SRC_URL")"; then
             echo -e "${RED}[!] Failed to download panel sources.${NC}"
             [[ -n "$TMP_SWAP" && -f "$TMP_SWAP" ]] && { swapoff "$TMP_SWAP" 2>/dev/null || true; rm -f "$TMP_SWAP" 2>/dev/null || true; }
             rm -rf "$TMP_PANEL"
