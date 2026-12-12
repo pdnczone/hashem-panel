@@ -28,9 +28,10 @@ mv -f "$3" "$4"
 systemctl restart gre-panel`
 
 type updateMarker struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	At   int64  `json:"at"`
+	From    string `json:"from"`
+	FromBin string `json:"from_bin,omitempty"`
+	To      string `json:"to"`
+	At      int64  `json:"at"`
 }
 
 func updatePendingPath() string  { return filepath.Join(configDir, "update_pending.json") }
@@ -40,7 +41,7 @@ func updateRollbackPath() string { return filepath.Join(configDir, "update_rollb
 // false when no guard could be started (no systemd-run): the update still
 // goes ahead, as before.
 func guardUpdate(exe, from, to string) bool {
-	m := updateMarker{From: from, To: to, At: time.Now().Unix()}
+	m := updateMarker{From: from, FromBin: binName(), To: to, At: time.Now().Unix()}
 	if err := os.WriteFile(updatePendingPath(), mustJSON(m), 0600); err != nil {
 		return false
 	}
@@ -64,9 +65,9 @@ func clearUpdatePending() {
 		return
 	}
 	var m updateMarker
-	// Compared with the version updated from, not to: a build whose version
-	// string differs from its tag must not be rolled back once it runs.
-	if json.Unmarshal(data, &m) == nil && m.From == panelVersion {
+	// Compared with the version and binary kind updated from: a panel <-> node-core
+	// switch keeps the same release version, so FromBin tells them apart.
+	if json.Unmarshal(data, &m) == nil && m.From == panelVersion && (m.FromBin == "" || m.FromBin == binName()) {
 		return // still the old binary: the swap did not take effect
 	}
 	_ = os.Remove(updatePendingPath())

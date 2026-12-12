@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -106,7 +107,10 @@ func handleUpdateChannelPost(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-UPDATE-04", err.Error())
 		return
 	}
-	LogSecurityAudit("update_channel", cfg.Username, ClientIP(r), "channel="+req.Channel)
+	mu.Lock()
+	user := cfg.Username
+	mu.Unlock()
+	LogSecurityAudit("update_channel", user, ClientIP(r), "channel="+req.Channel)
 	writeJSON(w, map[string]string{"status": "ok", "channel": req.Channel})
 }
 
@@ -150,7 +154,8 @@ func getJSON(path string, out any) error {
 			lastErr = fmt.Errorf("github api: %s", resp.Status)
 			continue
 		}
-		err = json.NewDecoder(resp.Body).Decode(out)
+		const maxJSONBytes = 10 << 20
+		err = json.NewDecoder(io.LimitReader(resp.Body, maxJSONBytes)).Decode(out)
 		resp.Body.Close()
 		if err != nil {
 			lastErr = err
@@ -412,8 +417,8 @@ func releaseChanges(ch, current, latest string) []map[string]string {
 			}
 		}
 		body := rel.Body
-		if len(body) > 6000 {
-			body = body[:6000] + "\n…"
+		if r := []rune(body); len(r) > 6000 {
+			body = string(r[:6000]) + "\n…"
 		}
 		out = append(out, map[string]string{"tag": rel.Tag, "date": rel.PublishedAt, "notes": body})
 	}

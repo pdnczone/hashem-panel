@@ -36,6 +36,13 @@ func TestClearUpdatePending(t *testing.T) {
 	if fileExists(updatePendingPath()) {
 		t.Fatal("new binary must clear its marker")
 	}
+
+	// Same release version, different binary kind (gre-panel <-> hashem-node): must clear.
+	_ = os.WriteFile(updatePendingPath(), mustJSON(updateMarker{From: "v1.1.0", FromBin: "other-bin", To: "v1.1.0", At: time.Now().Unix()}), 0600)
+	clearUpdatePending()
+	if fileExists(updatePendingPath()) {
+		t.Fatal("kind switch to a different binary on the same version must clear its marker")
+	}
 }
 
 // A rollback by the guard shows in /api/version for a day.

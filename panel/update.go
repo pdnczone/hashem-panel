@@ -39,7 +39,10 @@ func handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req)
 	}
-	res, code, err := panelUpdate(req.Tag, cfg.Username, ClientIP(r))
+	mu.Lock()
+	user := cfg.Username
+	mu.Unlock()
+	res, code, err := panelUpdate(req.Tag, user, ClientIP(r))
 	if err != nil {
 		writeAPIError(w, r, code, err.Error())
 		return
@@ -233,7 +236,14 @@ func handleUpdateKind(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-UPDATE-05", err.Error())
 		return
 	}
+	if !panelUpdateMu.TryLock() {
+		writeAPIError(w, r, "E-UPDATE-04", "an update is running already on this server")
+		return
+	}
+	defer panelUpdateMu.Unlock()
+	mu.Lock()
 	who := cfg.Username
+	mu.Unlock()
 	if nodeRelayed(r) {
 		who = "central"
 	}
@@ -249,10 +259,7 @@ func handleUpdateKind(w http.ResponseWriter, r *http.Request) {
 		detail = "the web panel is installed on this server; `hashem` on it shows the address and sets the password"
 	}
 	writeJSON(w, map[string]any{"status": "ok", "detail": detail, "kind": req.Kind, "guarded": guarded})
-	go func() {
-		time.Sleep(1000 * time.Millisecond)
-		restartSelf()
-	}()
+	restartSoon()
 }
 
 // panelAsset maps runtime arch to the release asset name.
@@ -396,12 +403,17 @@ func downloadFile(rawURL string, tmp *os.File) error {
 			if _, err := tmp.Seek(0, 0); err == nil {
 				_ = tmp.Truncate(0)
 			}
-			if _, err := io.Copy(tmp, resp.Body); err != nil {
-				resp.Body.Close()
+			const maxDownloadBytes = 100 << 20
+			n, err := io.Copy(tmp, io.LimitReader(resp.Body, maxDownloadBytes+1))
+			resp.Body.Close()
+			if err != nil {
 				lastErr = err
 				continue
 			}
-			resp.Body.Close()
+			if n > maxDownloadBytes {
+				lastErr = fmt.Errorf("download from %s exceeded %d MB limit", tryURL, maxDownloadBytes>>20)
+				continue
+			}
 			return tmp.Close()
 		}
 	}
@@ -530,15 +542,6 @@ func syncPanelScriptFrom(tag string) {
 
 const scriptURL = "https://raw.githubusercontent.com/pdnczone/hashem-panel/main/hashem.sh"
 
-// greScriptURL stays as an alias: releases before the rename shipped gre.sh,
-// and external tools may import the name.
-const greScriptURL = scriptURL
-
-var (
-	_ = greScriptURL
-	_ = sessionCount
-)
-
 func mustOpen(path string) *os.File {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err == nil {
@@ -642,18 +645,4 @@ func dropAllSessions() {
 	sessionStore{Tokens: map[string]int64{}}.save()
 	mu.Unlock()
 	dropAllIdle()
-}
-
-func sessionCount() int {
-	mu.Lock()
-	defer mu.Unlock()
-	s := loadSessions()
-	if s.pruneExpired() {
-		s.save()
-	}
-	n := 0
-	for range s.Tokens {
-		n++
-	}
-	return n
 }
