@@ -535,7 +535,12 @@ func GetSentinelStatus() SentinelConfig {
 
 // handleSentinelGet handles GET /api/sentinel.
 func handleSentinelGet(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, GetSentinelStatus())
+	st := GetSentinelStatus()
+	if botRelayed(r) {
+		// Never expose Sentinel's plaintext login password into Telegram chat history.
+		st.Password = ""
+	}
+	writeJSON(w, st)
 }
 
 // handleSentinelPost handles POST /api/sentinel actions.

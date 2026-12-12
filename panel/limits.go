@@ -231,7 +231,7 @@ func limitsRulesFam(rules []limitRule, fam int) string {
 // jumps exist.
 func parseLimitsSave(out string) (map[string]uint64, bool) {
 	m := map[string]uint64{}
-	chain, hooks := false, 0
+	chain, hasIn, hasOut, hasFwd := false, false, false, false
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, ":"+limitsChain+" ") {
@@ -247,8 +247,14 @@ func parseLimitsSave(out string) (map[string]uint64, bool) {
 		}
 		rule := strings.TrimSpace(line[end+1:])
 		switch rule {
-		case "-A INPUT -j " + limitsChain, "-A OUTPUT -j " + limitsChain, "-A FORWARD -j " + limitsChain:
-			hooks++
+		case "-A INPUT -j " + limitsChain:
+			hasIn = true
+			continue
+		case "-A OUTPUT -j " + limitsChain:
+			hasOut = true
+			continue
+		case "-A FORWARD -j " + limitsChain:
+			hasFwd = true
 			continue
 		}
 		if !strings.HasPrefix(rule, "-A "+limitsChain+" ") {
@@ -268,7 +274,7 @@ func parseLimitsSave(out string) (map[string]uint64, bool) {
 			}
 		}
 	}
-	return m, chain && hooks == 3
+	return m, chain && hasIn && hasOut && hasFwd
 }
 
 // Commands, swappable for tests.
@@ -556,13 +562,13 @@ func limitsTick(now time.Time) {
 		errs = append(errs, "iptables-save: "+saveErr.Error())
 	}
 	text, text6 := limitsRules(rules), limitsRules6(rules)
-	reloaded := false
+	reloaded4, reloaded6 := false, false
 	if saveErr == nil && (!ready || text != limitsApplied.ipt) {
 		if err := limitsLoadChain(text); err != nil {
 			errs = append(errs, err.Error())
 			limitsApplied.ipt = ""
 		} else {
-			limitsApplied.ipt, reloaded = text, true
+			limitsApplied.ipt, reloaded4 = text, true
 		}
 	}
 	if saveErr == nil && text6 == "" && limitsApplied.ipt6 != "" {
@@ -573,13 +579,17 @@ func limitsTick(now time.Time) {
 			errs = append(errs, err.Error())
 			limitsApplied.ipt6 = ""
 		} else {
-			limitsApplied.ipt6, reloaded = text6, true
+			limitsApplied.ipt6, reloaded6 = text6, true
 		}
 	}
-	if reloaded {
+	if reloaded4 || reloaded6 {
 		limits.Lock()
 		for k := range limits.last {
-			limits.last[k] = 0 // the rebuilt chain counts from zero
+			addr := strings.TrimRight(k, "<>")
+			fam := ipFamily(addr)
+			if (fam == 4 && reloaded4) || (fam == 6 && reloaded6) {
+				limits.last[k] = 0 // only zero counters of the family whose chain was rebuilt
+			}
 		}
 		limits.Unlock()
 	}

@@ -1584,6 +1584,22 @@ remotePort = %d
 		}
 	}
 
+	// Disable replaced main engine units so they do not collide on reboot.
+	activeUnit := "backhaul-client"
+	switch {
+	case targetEngine == "frp" && isIran:
+		activeUnit = "frps"
+	case targetEngine == "frp":
+		activeUnit = "frpc"
+	case isIran:
+		activeUnit = "backhaul-server"
+	}
+	for _, u := range []string{"frps", "frpc", "backhaul-server", "backhaul-client"} {
+		if u != activeUnit {
+			_ = runSystemctl("disable", u)
+		}
+	}
+
 	// Fire-and-forget health test of the new engine; never delays the response.
 	go runTunnelHealthOnce()
 
@@ -1636,18 +1652,18 @@ func (tx *engineSwitchTx) backup(path string) {
 	tx.files[path] = b
 }
 
-// start restarts and enables svc, then checks it is still running.
+// start restarts svc, checks it stays running, and only then enables it.
 func (tx *engineSwitchTx) start(svc string) error {
 	if err := runSystemctl("restart", svc); err != nil {
 		return fmt.Errorf("systemctl restart %s failed: %w", svc, err)
 	}
-	_ = runSystemctl("enable", svc)
 	if engineVerifyDelay > 0 {
 		time.Sleep(engineVerifyDelay)
 	}
 	if !engineServiceActive(svc) {
 		return fmt.Errorf("%s exited right after restart (check its config with journalctl -u %s)", svc, svc)
 	}
+	_ = runSystemctl("enable", svc)
 	return nil
 }
 
@@ -1655,17 +1671,28 @@ func (tx *engineSwitchTx) start(svc string) error {
 func (tx *engineSwitchTx) rollback(cause error) error {
 	for _, s := range tx.svcs[1:] {
 		_ = runSystemctl("stop", s)
+		if !tx.wasActive[s] {
+			_ = runSystemctl("disable", s)
+		}
 	}
+	unitTouched := false
 	for p, b := range tx.files {
+		if strings.HasSuffix(p, ".service") {
+			unitTouched = true
+		}
 		if b == nil {
 			_ = os.Remove(p)
 		} else {
 			_ = writeTokenFile(p, b)
 		}
 	}
+	if unitTouched {
+		_ = runSystemctl("daemon-reload")
+	}
 	restored := []string{}
 	for _, s := range tx.svcs {
 		if tx.wasActive[s] {
+			_ = runSystemctl("enable", s)
 			_ = runSystemctl("restart", s)
 			restored = append(restored, s)
 		}

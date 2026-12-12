@@ -459,12 +459,20 @@ func handleG6PeerEcho(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"port": port, "seconds": req.Seconds})
 }
 
-var g6EchoMu sync.Mutex
+var (
+	g6EchoMu     sync.Mutex
+	g6EchoActive int
+)
+
+const g6EchoMaxActive = 4
 
 // g6StartEcho listens on one port for TCP and UDP (both families) and echoes.
 var g6StartEcho = func(d time.Duration) (int, error) {
 	g6EchoMu.Lock()
 	defer g6EchoMu.Unlock()
+	if g6EchoActive >= g6EchoMaxActive {
+		return 0, errors.New("too many echo tests running already: wait a moment")
+	}
 	for try := 0; try < 20; try++ {
 		tl, err := net.Listen("tcp", ":0")
 		if err != nil {
@@ -477,7 +485,15 @@ var g6StartEcho = func(d time.Duration) (int, error) {
 			continue
 		}
 		undo := g6UFWTemp(port)
-		go g6EchoServe(tl, ul, d, undo)
+		g6EchoActive++
+		go g6EchoServe(tl, ul, d, func() {
+			undo()
+			g6EchoMu.Lock()
+			if g6EchoActive > 0 {
+				g6EchoActive--
+			}
+			g6EchoMu.Unlock()
+		})
 		return port, nil
 	}
 	return 0, errors.New("no free port for the echo test")
@@ -502,27 +518,34 @@ func g6EchoServe(tl net.Listener, ul net.PacketConn, d time.Duration, undo func(
 			_, _ = ul.WriteTo(buf[:n], addr)
 		}
 	}()
+	sem := make(chan struct{}, 32)
 	for {
 		c, err := tl.Accept()
 		if err != nil {
 			return
 		}
-		go func(c net.Conn) {
-			defer c.Close()
-			_ = c.SetDeadline(deadline)
-			buf := make([]byte, 4096)
-			for {
-				n, err := c.Read(buf)
-				if n > 0 {
-					if _, werr := c.Write(buf[:n]); werr != nil {
+		select {
+		case sem <- struct{}{}:
+			go func(c net.Conn) {
+				defer func() { <-sem }()
+				defer c.Close()
+				_ = c.SetDeadline(deadline)
+				buf := make([]byte, 4096)
+				for {
+					n, err := c.Read(buf)
+					if n > 0 {
+						if _, werr := c.Write(buf[:n]); werr != nil {
+							return
+						}
+					}
+					if err != nil {
 						return
 					}
 				}
-				if err != nil {
-					return
-				}
-			}
-		}(c)
+			}(c)
+		default:
+			_ = c.Close()
+		}
 	}
 }
 

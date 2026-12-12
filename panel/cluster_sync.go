@@ -370,6 +370,9 @@ func syncBundleCheck(b setupBundle, have syncTunnel) error {
 		return fmt.Errorf("the bundle is %s, this hub's tunnel is %s", engine, want)
 	}
 	got := append([]int{}, b.Ports...)
+	if len(b.RawPorts) > 0 {
+		got = append(got, extractNumericPorts(b.RawPorts)...)
+	}
 	exp := append([]int{}, have.Ports...)
 	slices.Sort(got)
 	slices.Sort(exp)

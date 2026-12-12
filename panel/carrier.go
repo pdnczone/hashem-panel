@@ -241,6 +241,17 @@ func handleCarrierGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
+func validCarrierModeSpec(m string) bool {
+	if m == "direct" || m == "wss" {
+		return true
+	}
+	if pStr, ok := strings.CutPrefix(m, "wss:"); ok {
+		p, err := strconv.Atoi(pStr)
+		return err == nil && p >= 1 && p <= 65535
+	}
+	return false
+}
+
 func handleCarrierPost(w http.ResponseWriter, r *http.Request) {
 	var req carrierPostRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -254,8 +265,8 @@ func handleCarrierPost(w http.ResponseWriter, r *http.Request) {
 	switch act {
 	case "set_mode", "set-mode":
 		m := strings.TrimSpace(req.Mode)
-		if m != "direct" && !strings.HasPrefix(m, "wss") {
-			writeAPIError(w, r, "E-ACTION-01", "invalid mode: want direct or wss:PORT")
+		if !validCarrierModeSpec(m) {
+			writeAPIError(w, r, "E-ACTION-01", "invalid mode: want direct or wss:PORT (1-65535)")
 			return
 		}
 		cfg.Mode = m
@@ -289,6 +300,10 @@ func handleCarrierPost(w http.ResponseWriter, r *http.Request) {
 		t := strings.TrimSpace(req.Target)
 		if t == "" && req.Mode != "" {
 			t = strings.TrimSpace(req.Mode)
+		}
+		if err := carrierApplicable(t); err != nil {
+			writeAPIError(w, r, "E-CARRIER-01", err.Error())
+			return
 		}
 		if out, err := applyCarrierMode(t); err != nil && !strings.Contains(err.Error(), "script not found") {
 			writeAPIError(w, r, "E-CARRIER-01", fmt.Sprintf("%v %s", err, strings.TrimSpace(out)))
@@ -557,8 +572,18 @@ func ensureFrpsUDPListeners() error {
 func carrierApplicable(t string) error {
 	t = strings.TrimSpace(t)
 	switch {
-	case t == "direct", strings.HasPrefix(t, "fou:"), t == "wss", strings.HasPrefix(t, "wss:"), isCarrier6(t):
+	case t == "direct", t == "wss", isCarrier6(t):
 		return nil
+	case strings.HasPrefix(t, "fou:"):
+		if p, err := strconv.Atoi(strings.TrimPrefix(t, "fou:")); err == nil && p >= 1 && p <= 65535 {
+			return nil
+		}
+		return fmt.Errorf("invalid FOU port in %q", t)
+	case strings.HasPrefix(t, "wss:"):
+		if p, err := strconv.Atoi(strings.TrimPrefix(t, "wss:")); err == nil && p >= 1 && p <= 65535 {
+			return nil
+		}
+		return fmt.Errorf("invalid WSS port in %q", t)
 	case strings.HasPrefix(t, "frp:"):
 		switch strings.TrimPrefix(t, "frp:") {
 		case "tcp", "kcp", "quic", "ws", "websocket", "wss":

@@ -3,9 +3,22 @@ package main
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+var tunnelTokenRe = regexp.MustCompile(`^[A-Za-z0-9._:@/+=-]{1,128}$`)
+
+func validTunnelToken(s string) bool { return tunnelTokenRe.MatchString(s) }
+
+func validBundleFRPTransport(tr string) bool {
+	switch strings.ToLower(strings.TrimSpace(tr)) {
+	case "tcp", "kcp", "quic", "websocket", "wss":
+		return true
+	}
+	return false
+}
 
 // setupBundle is a parsed
 // hsh1_<IRAN_PUB>_<FRP_PORT>_<IRAN_GRE>_<FOREIGN_GRE>_<TOKEN>[_<PORTS>][_fou<P1>-<P2>]
@@ -137,8 +150,8 @@ func ParseBackhaulBundle(s string) (setupBundle, error) {
 	if transport == "" {
 		transport = "tcpmux"
 	}
-	if len(token) == 0 || len(token) > 128 {
-		return b, fmt.Errorf("bad token in bundle (length 1-128)")
+	if !validTunnelToken(token) {
+		return b, fmt.Errorf("bad token in bundle (must be 1-128 safe characters)")
 	}
 	b = setupBundle{
 		Engine:    "backhaul",
@@ -187,8 +200,8 @@ func ParseGreBackhaulBundle(s string) (setupBundle, error) {
 	if transport == "" {
 		transport = "tcpmux"
 	}
-	if len(token) == 0 || len(token) > 128 {
-		return b, fmt.Errorf("bad token in bundle (length 1-128)")
+	if !validTunnelToken(token) {
+		return b, fmt.Errorf("bad token in bundle (must be 1-128 safe characters)")
 	}
 	b = setupBundle{
 		Engine:     "gre-backhaul",
@@ -241,17 +254,22 @@ func ParseBundle(s string) (setupBundle, error) {
 	if net.ParseIP(foreignGre) == nil || !isV4(foreignGre) {
 		return b, fmt.Errorf("bad foreign GRE IP in bundle: %q", foreignGre)
 	}
-	if len(token) == 0 || len(token) > 128 {
-		return b, fmt.Errorf("bad token in bundle (length 1-128)")
+	if !validTunnelToken(token) {
+		return b, fmt.Errorf("bad token in bundle (must be 1-128 safe characters)")
 	}
 	b = setupBundle{Engine: "frp", Transport: "tcp", IranPub: iranPub, FrpPort: port, IranGre: iranGre, ForeignGre: foreignGre, Token: token}
+	seenPorts := false
 	for i := 5; i < len(parts); i++ {
 		p := parts[i]
 		if p == "" {
 			continue
 		}
 		if strings.HasPrefix(p, "tr-") {
-			b.Transport = strings.TrimPrefix(p, "tr-")
+			tr := strings.TrimPrefix(p, "tr-")
+			if !validBundleFRPTransport(tr) {
+				return b, fmt.Errorf("bad transport in bundle: %q", tr)
+			}
+			b.Transport = strings.ToLower(tr)
 		} else if strings.HasPrefix(p, "fou") {
 			fouRaw := strings.TrimPrefix(p, "fou")
 			for _, portStr := range strings.Split(fouRaw, "-") {
@@ -260,12 +278,17 @@ func ParseBundle(s string) (setupBundle, error) {
 				}
 			}
 		} else {
+			if seenPorts {
+				return b, fmt.Errorf("bundle has duplicate ports segment: %q", p)
+			}
 			ports := parsePorts(strings.ReplaceAll(p, "-", ","))
-			if len(ports) > 0 {
-				b.Ports = ports
-				for _, num := range ports {
-					b.RawPorts = append(b.RawPorts, strconv.Itoa(num))
-				}
+			if len(ports) == 0 {
+				return b, fmt.Errorf("bad segment in bundle: %q", p)
+			}
+			seenPorts = true
+			b.Ports = ports
+			for _, num := range ports {
+				b.RawPorts = append(b.RawPorts, strconv.Itoa(num))
 			}
 		}
 	}

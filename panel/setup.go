@@ -697,7 +697,7 @@ func handleSetupPost(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, "E-SETUP-08", "")
 			return
 		}
-		if !isBundle(body.Token) && len(body.Token) > 128 {
+		if !isBundle(body.Token) && !validTunnelToken(body.Token) {
 			writeAPIError(w, r, "E-SETUP-09", "")
 			return
 		}

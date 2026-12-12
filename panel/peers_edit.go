@@ -454,8 +454,8 @@ func handlePeersPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 1. Try installer if it supports edit-peer or edit-peer-ports (for standard FRP peers without transport/raw-port changes)
-	if peer.Engine != "backhaul" && body.Transport == "" && body.RawPorts == nil {
+	// 1. Try installer if it supports edit-peer or edit-peer-ports (for standard FRP peers without transport/raw-port/local-ip/engine changes)
+	if peer.Engine != "backhaul" && body.Transport == "" && body.RawPorts == nil && body.LocalPub == "" && body.Engine == "" {
 		if out, err := editPeerViaInstaller(body); err == nil {
 			bundle := generatePeerBundle(peer, body)
 			resp := map[string]any{"status": "ok", "output": out}

@@ -555,6 +555,9 @@ func nodeTunBundleCheck(bundle string, q nodeTunReq, d nodeTunDraft) error {
 	}
 	want := numericPortsFor(q.Engine, parseRawPorts(q.Ports))
 	got := append([]int{}, b.Ports...)
+	if len(b.RawPorts) > 0 {
+		got = append(got, extractNumericPorts(b.RawPorts)...)
+	}
 	slices.Sort(want)
 	slices.Sort(got)
 	switch {

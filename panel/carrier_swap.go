@@ -1395,6 +1395,19 @@ func runSwap(j *swapJob, t swapTunnel, to carrierChoice, manual bool) {
 	j.step("revert", "run", "")
 	_, ferr := tellForeign(t, from)
 	back := t
+	if t.ID > 0 {
+		if fresh, err := resolveSwapTunnel(t.ID); err == nil && fresh.rec != nil {
+			back.rec = fresh.rec
+		} else if t.rec != nil {
+			cp := *t.rec
+			newSvc := fmt.Sprintf("backhaul-server-%d", t.ID)
+			if to.Engine == "frp" {
+				newSvc = fmt.Sprintf("frps-%d", t.ID)
+			}
+			recordCarrier(&cp, to, newSvc)
+			back.rec = &cp
+		}
+	}
 	back.Current = to
 	if _, err := swapLocalFn(back, from); err != nil {
 		j.step("revert", "fail", err.Error())

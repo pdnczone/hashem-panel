@@ -811,6 +811,9 @@ func tgBotAllowed(method, path string) bool {
 	if !nodeRelayMethod(method) || !nodeRelayAllowed(path) {
 		return false
 	}
+	if path == "/api/peer/config" {
+		return false
+	}
 	if method != http.MethodGet && (path == "/api/license" || strings.HasPrefix(path, "/api/update/kind")) {
 		return false
 	}
