@@ -96,8 +96,11 @@ var (
 
 // routeLabel hides the secret base path and bounds label cardinality.
 func routeLabel(path string) string {
-	base := "/" + cfg.BasePath
-	if cfg.BasePath == "" || (path != base && !strings.HasPrefix(path, base+"/")) {
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
+	base := "/" + bp
+	if bp == "" || (path != base && !strings.HasPrefix(path, base+"/")) {
 		return "other"
 	}
 	return "/{base}" + nodeViewRedact(strings.TrimPrefix(path, base))

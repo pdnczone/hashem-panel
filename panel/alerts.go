@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,7 +42,11 @@ type alertEvent struct {
 
 func alertConfigPath() string { return filepath.Join(configDir, "alerts.json") }
 
+var alertCfgMu sync.Mutex
+
 func loadAlertConfig() alertConfig {
+	alertCfgMu.Lock()
+	defer alertCfgMu.Unlock()
 	c := alertConfig{MinGapSec: 120}
 	if b, err := os.ReadFile(alertConfigPath()); err == nil {
 		_ = json.Unmarshal(b, &c)
@@ -53,12 +58,25 @@ func loadAlertConfig() alertConfig {
 }
 
 func saveAlertConfig(c alertConfig) error {
+	alertCfgMu.Lock()
+	defer alertCfgMu.Unlock()
 	_ = os.MkdirAll(configDir, 0700)
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(alertConfigPath(), b, 0600)
+	return writeFileAtomic(alertConfigPath(), b, 0600)
+}
+
+func isDisallowedWebhookHost(host string) bool {
+	h := strings.ToLower(strings.Trim(host, "[]"))
+	if h == "" || h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+	}
+	return false
 }
 
 func validWebhookURL(u string) bool {
@@ -66,7 +84,10 @@ func validWebhookURL(u string) bool {
 		return true
 	}
 	p, err := url.Parse(u)
-	return err == nil && (p.Scheme == "http" || p.Scheme == "https") && p.Host != "" && len(u) <= 512
+	if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || len(u) > 512 {
+		return false
+	}
+	return !isDisallowedWebhookHost(p.Hostname())
 }
 
 // ---- state-change tracker (pure, tested) ----
@@ -143,8 +164,13 @@ func (t *alertTracker) observe(now time.Time, links []linkSnap, cfg alertConfig)
 
 var (
 	alertTrk    = newAlertTracker()
-	alertClient = &http.Client{Timeout: 10 * time.Second}
-	alertSend   = deliverAlerts
+	alertClient = &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	alertSend = deliverAlerts
 	// alertHostReaders reads disk/RAM/cert; tests replace it for determinism.
 	alertHostReaders = liveHostReaders()
 )
@@ -195,7 +221,7 @@ func redactErr(err error, secrets ...string) error {
 			m = strings.ReplaceAll(m, s, "***")
 		}
 	}
-	if u, perr := url.Parse(strings.TrimSpace(secretsFirst(secrets))); perr == nil && u.Host != "" {
+	if u, perr := url.Parse(strings.TrimSpace(secretsFirst(secrets))); perr == nil && u.Host != "" && len(u.Path) > 1 {
 		m = strings.ReplaceAll(m, u.Path, "/***")
 	}
 	return fmt.Errorf("%s", m)

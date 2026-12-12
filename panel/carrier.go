@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pdnczone/hashem-panel/panel/internal/wss"
@@ -88,7 +89,15 @@ func defaultCarrierConfig() carrierConfig {
 	}
 }
 
+var carrierCfgMu sync.Mutex
+
 func loadCarrierConfig() carrierConfig {
+	carrierCfgMu.Lock()
+	defer carrierCfgMu.Unlock()
+	return loadCarrierConfigLocked()
+}
+
+func loadCarrierConfigLocked() carrierConfig {
 	def := defaultCarrierConfig()
 	data, err := os.ReadFile(carrierConfigPath())
 	if err != nil {
@@ -138,12 +147,18 @@ func loadCarrierConfig() carrierConfig {
 	c.Candidates = clean
 	// Persist migration exactly once (only when we actually changed something).
 	if needsSave {
-		_ = saveCarrierConfig(c)
+		_ = saveCarrierConfigLocked(c)
 	}
 	return c
 }
 
 func saveCarrierConfig(cfg carrierConfig) error {
+	carrierCfgMu.Lock()
+	defer carrierCfgMu.Unlock()
+	return saveCarrierConfigLocked(cfg)
+}
+
+func saveCarrierConfigLocked(cfg carrierConfig) error {
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
@@ -151,11 +166,7 @@ func saveCarrierConfig(cfg carrierConfig) error {
 	if err := os.MkdirAll(configDir, 0700); err != nil {
 		return err
 	}
-	tmp := carrierConfigPath() + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, carrierConfigPath())
+	return writeFileAtomic(carrierConfigPath(), data, 0600)
 }
 
 func getPeerGRE() string {

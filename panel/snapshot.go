@@ -274,7 +274,6 @@ func collectHost(recs []peerRecord, prev map[string]devCounters) *hostView {
 			v.sessions = parseSS(string(out))
 		}
 	})
-	v.owners = portOwners(controlPortsOf(recs))
 	return v
 }
 
@@ -819,17 +818,22 @@ func (p *workPool) submit(key string, d time.Duration, fn func()) {
 	go func() {
 		defer p.wg.Done()
 		p.sem <- struct{}{}
-		defer func() {
-			<-p.sem
-			p.mu.Lock()
-			delete(p.busy, key)
-			p.mu.Unlock()
-		}()
+		defer func() { <-p.sem }()
 		done := make(chan struct{})
-		go func() { defer close(done); fn() }()
+		go func() {
+			defer func() {
+				p.mu.Lock()
+				delete(p.busy, key)
+				p.mu.Unlock()
+				close(done)
+			}()
+			fn()
+		}()
+		t := time.NewTimer(d)
+		defer t.Stop()
 		select {
 		case <-done:
-		case <-time.After(d):
+		case <-t.C:
 		}
 	}()
 }

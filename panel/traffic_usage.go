@@ -195,6 +195,27 @@ func (s *usageStore) addLocked(l *usageLink, now time.Time, dRx, dTx uint64) {
 	if n := len(l.Points); n > 0 && l.Points[n-1].T == m {
 		l.Points[n-1].Rx += dRx
 		l.Points[n-1].Tx += dTx
+	} else if n > 0 && m < l.Points[n-1].T {
+		// Backward wall-clock jump (NTP step): merge or insert in sorted order.
+		merged := false
+		for i := n - 1; i >= 0; i-- {
+			if l.Points[i].T == m {
+				l.Points[i].Rx += dRx
+				l.Points[i].Tx += dTx
+				merged = true
+				break
+			}
+			if l.Points[i].T < m {
+				l.Points = append(l.Points, usagePoint{})
+				copy(l.Points[i+2:], l.Points[i+1:])
+				l.Points[i+1] = usagePoint{T: m, Rx: dRx, Tx: dTx}
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			l.Points = append([]usagePoint{{T: m, Rx: dRx, Tx: dTx}}, l.Points...)
+		}
 	} else {
 		l.Points = append(l.Points, usagePoint{T: m, Rx: dRx, Tx: dTx})
 	}
@@ -241,7 +262,6 @@ func (s *usageStore) save(path string, now time.Time) error {
 	s.mu.Lock()
 	d := usageDisk{Version: usageFileVer, SavedAt: now.Unix(), Links: s.links}
 	b, err := json.Marshal(d)
-	s.dirty = false
 	s.mu.Unlock()
 	if err != nil {
 		return err
@@ -249,23 +269,13 @@ func (s *usageStore) save(path string, now time.Time) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
+	if err := writeFileAtomic(path, b, 0600); err != nil {
 		return err
 	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil { // data is on disk before the rename publishes it
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	s.mu.Lock()
+	s.dirty = false
+	s.mu.Unlock()
+	return nil
 }
 
 // load restores the ledger. A missing, corrupt or unknown-version file is

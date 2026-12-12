@@ -111,7 +111,20 @@ func TestWebhookDeliveryAndSecretMasking(t *testing.T) {
 }
 
 func TestWebhookURLValidation(t *testing.T) {
-	for u, want := range map[string]bool{"": true, "https://x.io/a": true, "http://1.2.3.4:80/h": true, "ftp://x/y": false, "javascript:alert(1)": false, "https://": false, "/relative": false} {
+	for u, want := range map[string]bool{
+		"":                                   true,
+		"https://x.io/a":                     true,
+		"http://1.2.3.4:80/h":                true,
+		"ftp://x/y":                          false,
+		"javascript:alert(1)":                false,
+		"https://":                           false,
+		"/relative":                          false,
+		"http://127.0.0.1:7777/hook":         false,
+		"http://localhost/hook":              false,
+		"http://[::1]/hook":                  false,
+		"http://169.254.169.254/latest/meta": false,
+		"http://10.0.0.1/hook":               false,
+	} {
 		if validWebhookURL(u) != want {
 			t.Errorf("validWebhookURL(%q) != %v", u, want)
 		}

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -99,7 +100,11 @@ func watchdogConfigPath() string {
 	return filepath.Join(configDir, "watchdog.json")
 }
 
+var watchdogCfgMu sync.Mutex
+
 func loadWatchdogConfig() watchdogConfig {
+	watchdogCfgMu.Lock()
+	defer watchdogCfgMu.Unlock()
 	def := watchdogConfig{
 		Enabled:       false,
 		IntervalSec:   60,
@@ -127,13 +132,15 @@ func loadWatchdogConfig() watchdogConfig {
 }
 
 func saveWatchdogConfig(c watchdogConfig) error {
+	watchdogCfgMu.Lock()
+	defer watchdogCfgMu.Unlock()
 	c.TGOneBot = true
 	_ = os.MkdirAll(configDir, 0700)
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(watchdogConfigPath(), append(data, '\n'), 0600)
+	return writeFileAtomic(watchdogConfigPath(), append(data, '\n'), 0600)
 }
 
 func maskBotToken(token string) string {

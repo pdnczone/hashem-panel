@@ -76,14 +76,22 @@ type panelConfig struct {
 	RecoveryHashes []string `json:"recovery_hashes,omitempty"`
 }
 
-func termEnabled() bool { return cfg.TerminalEnabled }
+func termEnabled() bool {
+	mu.Lock()
+	v := cfg.TerminalEnabled
+	mu.Unlock()
+	return v
+}
 
 // effectiveTLSPort returns the HTTPS port (7443 default when unset).
 func effectiveTLSPort() int {
-	if cfg.TLSPort < 1 || cfg.TLSPort > 65535 {
+	mu.Lock()
+	p := cfg.TLSPort
+	mu.Unlock()
+	if p < 1 || p > 65535 {
 		return 7443
 	}
-	return cfg.TLSPort
+	return p
 }
 
 var (
@@ -150,17 +158,22 @@ func reloadConfigIfChanged() {
 		if parsed.LicenseKey != "" {
 			cfg.LicenseKey = parsed.LicenseKey
 		}
+		user := cfg.Username
 		mu.Unlock()
 		cfgFileModTime = fi.ModTime()
-		log.Printf("panel credentials reloaded from disk: user=%s", cfg.Username)
+		log.Printf("panel credentials reloaded from disk: user=%s", user)
 	}
 }
+
+var cfgSaveMu sync.Mutex
 
 func saveCfg() {
 	_ = saveConfigAtomic(cfg)
 }
 
 func saveConfigAtomic(c panelConfig) error {
+	cfgSaveMu.Lock()
+	defer cfgSaveMu.Unlock()
 	p := cfgPath()
 	// Prevent accidental credential or config wipe if empty fields passed
 	if existingData, err := os.ReadFile(p); err == nil && len(existingData) > 0 {
@@ -184,16 +197,10 @@ func saveConfigAtomic(c panelConfig) error {
 		}
 	}
 	data := mustJSON(c)
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
+	if err := writeFileAtomic(p, data, 0600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	bak := p + ".bak"
-	_ = os.WriteFile(bak, data, 0600)
+	_ = writeFileAtomic(p+".bak", data, 0600)
 	recordLoadedModTime()
 	return nil
 }
@@ -990,7 +997,10 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	page := strings.ReplaceAll(string(data), "__BASE_PATH__", "/"+cfg.BasePath)
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
+	page := strings.ReplaceAll(string(data), "__BASE_PATH__", "/"+bp)
 	// Cache-bust first-party assets per build: they are served with a 24h cache.
 	for _, f := range []string{"tokens.css", "base.css", "enterprise.css"} {
 		page = strings.ReplaceAll(page, `href="`+f+`"`, `href="`+f+`?v=`+assetTag()+`"`)

@@ -77,28 +77,39 @@ func auditMutation(r *http.Request, status int) {
 	if status == 0 {
 		status = http.StatusOK
 	}
-	LogSecurityAudit("api_mutation", cfg.Username, ClientIP(r),
+	mu.Lock()
+	user := cfg.Username
+	mu.Unlock()
+	LogSecurityAudit("api_mutation", user, ClientIP(r),
 		"method="+r.Method+" path="+r.URL.Path+" status="+strconv.Itoa(status))
 }
 
-// tailLines returns the last n lines of path (oldest first).
+// tailLines returns the last n lines of path (oldest first) in O(N) time.
 func tailLines(path string, n int) []string {
+	if n <= 0 {
+		return nil
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	ring := make([]string, 0, n)
+	ring := make([]string, n)
+	count := 0
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
-		if len(ring) == n {
-			copy(ring, ring[1:])
-			ring = ring[:n-1]
-		}
-		ring = append(ring, sc.Text())
+		ring[count%n] = sc.Text()
+		count++
 	}
-	return ring
+	if count <= n {
+		return ring[:count]
+	}
+	start := count % n
+	out := make([]string, n)
+	copy(out, ring[start:])
+	copy(out[n-start:], ring[:start])
+	return out
 }
 
 // GET /api/audit?n=200&q=text — newest entries of the security audit log.
@@ -108,9 +119,9 @@ func handleAuditGet(w http.ResponseWriter, r *http.Request) {
 		n = v
 	}
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	auditMu.Lock()
+	// Read without holding auditMu across the full file scan (O_APPEND + rename
+	// rotation means open-and-read on POSIX sees a consistent inode).
 	lines := tailLines(auditLogPath(), 5000)
-	auditMu.Unlock()
 	out := make([]string, 0, n)
 	for i := len(lines) - 1; i >= 0 && len(out) < n; i-- { // newest first
 		if q == "" || strings.Contains(strings.ToLower(lines[i]), q) {

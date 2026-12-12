@@ -94,8 +94,11 @@ func (h *histStore) recordSample(name string, now time.Time, state string, ms fl
 		h.links[name] = r
 	}
 	t := now.Unix()
-	if r.lastT != 0 && now.Sub(time.Unix(r.lastT, 0)) < histEvery {
-		return
+	if r.lastT != 0 {
+		dt := now.Sub(time.Unix(r.lastT, 0))
+		if dt >= 0 && dt < histEvery {
+			return
+		}
 	}
 	p := histPoint{T: t, State: stateNum(state), Ms: ms}
 	if rx != nil && tx != nil {
@@ -282,16 +285,18 @@ func handleMetricsTokenPost(w http.ResponseWriter, r *http.Request) {
 		t := randomToken(40)
 		mu.Lock()
 		cfg.MetricsToken = t
+		user := cfg.Username
 		saveCfg()
 		mu.Unlock()
-		LogSecurityAudit("metrics_token_rotated", cfg.Username, clientIP(r), "prometheus scrape token rotated")
+		LogSecurityAudit("metrics_token_rotated", user, clientIP(r), "prometheus scrape token rotated")
 		writeJSON(w, map[string]any{"enabled": true, "token": t})
 	case "disable":
 		mu.Lock()
 		cfg.MetricsToken = ""
+		user := cfg.Username
 		saveCfg()
 		mu.Unlock()
-		LogSecurityAudit("metrics_disabled", cfg.Username, clientIP(r), "prometheus endpoint disabled")
+		LogSecurityAudit("metrics_disabled", user, clientIP(r), "prometheus endpoint disabled")
 		writeJSON(w, map[string]any{"enabled": false})
 	default:
 		writeAPIError(w, r, "E-WD-01", "action must be rotate or disable")

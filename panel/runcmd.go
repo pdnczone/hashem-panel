@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -21,9 +22,19 @@ type stdoutOnlyKey struct{}
 var runner cmdRunner = execRunner
 
 // execRunner is the real implementation: combined output, or stdout only when
-// the context was built by runCmdTimeoutOut.
+// the context was built by runCmdTimeoutOut. Uses its own process group and a
+// bounded WaitDelay so timed-out grandchildren cannot hang stdout/stderr pipes.
 func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			return cmd.Process.Kill()
+		}
+		return nil
+	}
+	cmd.WaitDelay = 3 * time.Second
 	if ctx.Value(stdoutOnlyKey{}) != nil {
 		return cmd.Output()
 	}

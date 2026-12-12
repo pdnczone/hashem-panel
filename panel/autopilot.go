@@ -66,7 +66,11 @@ func defaultAutopilotConfig() autopilotConfig {
 		Carriers: []string{}, Skip: []int{}}
 }
 
+var autopilotCfgMu sync.Mutex
+
 func loadAutopilotConfig() autopilotConfig {
+	autopilotCfgMu.Lock()
+	defer autopilotCfgMu.Unlock()
 	c := defaultAutopilotConfig()
 	if b, err := os.ReadFile(autopilotConfigPath()); err == nil {
 		_ = json.Unmarshal(b, &c)
@@ -126,12 +130,14 @@ func cleanAutopilotConfig(c autopilotConfig) (autopilotConfig, error) {
 }
 
 func saveAutopilotConfig(c autopilotConfig) error {
+	autopilotCfgMu.Lock()
+	defer autopilotCfgMu.Unlock()
 	_ = os.MkdirAll(configDir, 0700)
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(autopilotConfigPath(), b, 0600)
+	return writeFileAtomic(autopilotConfigPath(), b, 0600)
 }
 
 // ---- state ----
@@ -235,7 +241,7 @@ func (a *autopilot) saveLocked() {
 	}
 	_ = os.MkdirAll(configDir, 0700)
 	if b, err := json.MarshalIndent(a.st, "", "  "); err == nil {
-		_ = os.WriteFile(autopilotStatePath(), b, 0600)
+		_ = writeFileAtomic(autopilotStatePath(), b, 0600)
 	}
 }
 

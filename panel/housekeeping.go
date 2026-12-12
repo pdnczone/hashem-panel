@@ -168,12 +168,20 @@ func unitStartLimitFix(unit string) string {
 // unitEnvDefault adds Environment=name=value under [Service] unless the unit
 // already sets name (a value the operator wrote stays).
 func unitEnvDefault(unit, name, value string) string {
-	for _, l := range strings.Split(unit, "\n") {
-		if strings.HasPrefix(l, "Environment=") && regexp.MustCompile(`(^|[\s"=])`+regexp.QuoteMeta(name)+`=`).MatchString(strings.TrimPrefix(l, "Environment")) {
+	re := regexp.MustCompile(`(^|[\s"=])` + regexp.QuoteMeta(name) + `=`)
+	lines := strings.Split(unit, "\n")
+	for _, l := range lines {
+		if strings.HasPrefix(l, "Environment=") && re.MatchString(strings.TrimPrefix(l, "Environment")) {
 			return unit
 		}
 	}
-	return strings.Replace(unit, "[Service]", "[Service]\nEnvironment="+name+"="+value, 1)
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "[Service]" {
+			lines[i] = l + "\nEnvironment=" + name + "=" + value
+			return strings.Join(lines, "\n")
+		}
+	}
+	return unit
 }
 
 // frpUnitFixed is an frps/frpc unit with the start limit in [Unit] and the Go
@@ -198,7 +206,7 @@ func ensureFRPUnitFiles() []string {
 				continue
 			}
 			if out := frpUnitFixed(string(data), mem); out != string(data) {
-				if os.WriteFile(f, []byte(out), 0644) == nil {
+				if writeFileAtomic(f, []byte(out), 0644) == nil {
 					done = append(done, filepath.Base(f))
 				}
 			}
@@ -219,7 +227,7 @@ func ensureJournaldCap() bool {
 	if err := os.MkdirAll(journaldDropDir, 0755); err != nil {
 		return false
 	}
-	return os.WriteFile(path, []byte(journaldCapConf), 0644) == nil
+	return writeFileAtomic(path, []byte(journaldCapConf), 0644) == nil
 }
 
 var housekeepingOnce sync.Once
