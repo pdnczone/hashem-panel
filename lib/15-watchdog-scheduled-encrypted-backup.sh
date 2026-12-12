@@ -75,11 +75,11 @@ watchdog_check() {
     if [[ -n "$PEER_GRE" ]]; then
         if ping -c 1 -W 2 "$PEER_GRE" >/dev/null 2>&1; then
             GRE_OK=1; GRE_ICMP=1
-        elif ss -tn state established 2>/dev/null | grep -q "$PEER_GRE"; then
+        elif ss -tn state established 2>/dev/null | grep -qF "$PEER_GRE"; then
             GRE_OK=1
         elif nc -z -w 2 "$PEER_GRE" 22 >/dev/null 2>&1 || nc -z -w 2 "$PEER_GRE" 7777 >/dev/null 2>&1 || nc -z -w 2 "$PEER_GRE" 5201 >/dev/null 2>&1; then
             GRE_OK=1
-        elif timeout 2 bash -c "</dev/tcp/$PEER_GRE/22" >/dev/null 2>&1 || timeout 2 bash -c "</dev/tcp/$PEER_GRE/7777" >/dev/null 2>&1; then
+        elif [[ "$PEER_GRE" =~ ^[0-9a-fA-F.:]+$ ]] && { timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$PEER_GRE" 22 >/dev/null 2>&1 || timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$PEER_GRE" 7777 >/dev/null 2>&1; }; then
             GRE_OK=1
         fi
     fi
@@ -314,9 +314,10 @@ print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
     for CHAT in "${CHATS[@]}"; do
         for WAY in "${WAYS[@]}"; do
             # no -f: for a 4xx Telegram's reason ("Unauthorized", "chat not found") is in the body
+            # pass URL via stdin (-K -) so the bot token never appears in ps argv
             CURL_ARGS=(-sS --connect-timeout 7 --max-time 15)
             [[ "$WAY" != "direct" ]] && CURL_ARGS=(-sS --max-time 20 --socks5-hostname "$(tg_tunnel_host "$WAY"):${WAY}")
-            CURL_OUT=$(curl "${CURL_ARGS[@]}" -d "chat_id=${CHAT}" --data-urlencode "text=${FULL_MSG}" "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" 2>&1)
+            CURL_OUT=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_TOKEN" | curl "${CURL_ARGS[@]}" -K - -d "chat_id=${CHAT}" --data-urlencode "text=${FULL_MSG}" 2>&1)
             RET=$?
             if [[ $RET -eq 0 ]] && grep -Eq '"ok" *: *(true|false)' <<<"$CURL_OUT"; then
                 WAYS=("$WAY")   # Telegram answered: the other chats go the same way
@@ -333,8 +334,7 @@ print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
     [[ $SENT -gt 0 ]] && return 0
 
     if [[ $LAST_RET -ne 0 ]]; then
-        local REDACTED_ERR
-        REDACTED_ERR=$(echo "$LAST_OUT" | sed "s/${TG_TOKEN}/[REDACTED]/g")
+        local REDACTED_ERR="${LAST_OUT//"$TG_TOKEN"/[REDACTED]}"
         echo -e "${RED}[!] Telegram send failed: ${REDACTED_ERR}${NC}" >&2
         return 1
     fi
@@ -622,10 +622,10 @@ print(action)
     fi
 
     if [[ "$DO_BACKUP" == "True" || "$DO_BACKUP" == "true" ]]; then
-        backup_now >/dev/null 2>&1 || true
-        python3 -c '
-import json, time
-path = "'"$WATCHDOG_FILE"'"
+        if backup_now >/dev/null 2>&1; then
+            python3 - "$WATCHDOG_FILE" <<'PY' 2>/dev/null || true
+import json, os, sys, time
+path = sys.argv[1]
 try:
     with open(path) as f:
         d = json.load(f)
@@ -633,19 +633,19 @@ try:
     d["last_backup_date"] = time.strftime("%Y-%m-%d")
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception:
     pass
-' 2>/dev/null || true
+PY
+        fi
     fi
 
     if [[ "$DO_RESTART_SCHED" == "True" || "$DO_RESTART_SCHED" == "true" ]]; then
         restart_all_lite --broken-only >/dev/null 2>&1 || true
-        python3 -c '
-import json, time
-path = "'"$WATCHDOG_FILE"'"
+        python3 - "$WATCHDOG_FILE" <<'PY' 2>/dev/null || true
+import json, os, sys, time
+path = sys.argv[1]
 try:
     with open(path) as f:
         d = json.load(f)
@@ -653,12 +653,11 @@ try:
     d["last_restart_date"] = time.strftime("%Y-%m-%d %H:%M:%S")
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception:
     pass
-' 2>/dev/null || true
+PY
     fi
 
     return 0
@@ -669,8 +668,8 @@ except Exception:
 backup_file_list() {
     local r="${BK_ROOT:-}" f
     local -a pats=(
-        "$r"/etc/frp/*.toml
-        "$r"/etc/backhaul/*.toml
+        "$r"/etc/frp/*.toml "$r"/etc/frp/dial.env
+        "$r"/etc/backhaul/*.toml "$r"/etc/backhaul/udp/*.toml
         "$r"/etc/gre-panel/panel.json "$r"/etc/gre-panel/peers.json "$r"/etc/gre-panel/watchdog.json
         "$r"/etc/gre-panel/perf.json "$r"/etc/gre-panel/backup.key
         "$r"/etc/gre-panel/alerts.json "$r"/etc/gre-panel/carrier.json "$r"/etc/gre-panel/wss_carrier.json
@@ -678,7 +677,20 @@ backup_file_list() {
         "$r"/etc/gre-panel/rescue.json "$r"/etc/gre-panel/tls/*
         "$r"/etc/gre-panel/cluster.json "$r"/etc/gre-panel/sshfwd.json "$r"/etc/gre-panel/license.key
         "$r"/etc/gre-panel/sentinel.json "$r"/etc/gre-panel/update.json "$r"/etc/gre-panel/bagher/*.toml
+        "$r"/etc/gre-panel/nodes.json "$r"/etc/gre-panel/node.json "$r"/etc/gre-panel/node.key
+        "$r"/etc/gre-panel/customers.json "$r"/etc/gre-panel/customers/*
+        "$r"/etc/gre-panel/xray.json "$r"/etc/gre-panel/xray/*
+        "$r"/etc/gre-panel/g6fwd.json "$r"/etc/gre-panel/g6fwd/*
+        "$r"/etc/gre-panel/spoof.json "$r"/etc/gre-panel/telegram_bot.json
+        "$r"/etc/gre-panel/autopilot.json "$r"/etc/gre-panel/limits.json
+        "$r"/etc/gre-panel/hubs.json "$r"/etc/gre-panel/first_tunnel.json "$r"/etc/gre-panel/tunnel_links.json
+        "$r"/etc/gre-panel/gre6/*.env "$r"/etc/gre-panel/gre_mtu
+        "$r"/etc/gre-panel/lb-binds "$r"/etc/gre-panel/lb-ports "$r"/etc/gre-panel/ufw.opened
+        "$r"/etc/spoof/* "$r"/etc/wireguard/wg-spoof.conf
+        "$r"/root/.ssh/hashem-fwd "$r"/root/.ssh/hashem-fwd.pub
         "$r"/etc/systemd/system/hashem-bagher*.service
+        "$r"/etc/systemd/system/hashem-xray-*.service "$r"/etc/systemd/system/hashem-g6*.service
+        "$r"/etc/systemd/system/spoof-core.service "$r"/etc/systemd/system/hashem-lb-net.service
         "$r"/etc/systemd/system/gre-*.service "$r"/etc/systemd/system/frps*.service
         "$r"/etc/systemd/system/frpc*.service "$r"/etc/systemd/system/backhaul-*.service
     )
@@ -695,10 +707,24 @@ backup_listing_safe() {
         [[ -z "$line" ]] && continue
         case "$line" in
             /*|*..*) return 1 ;;
-            etc/frp/*|etc/backhaul/*|etc/gre-panel/*|etc/systemd/system/*) ;;
+            etc/frp/*|etc/backhaul/*|etc/gre-panel/*|etc/systemd/system/*|etc/spoof/*|etc/wireguard/wg-spoof.conf|root/.ssh/hashem-fwd|root/.ssh/hashem-fwd.pub) ;;
             *) return 1 ;;
         esac
     done < "$1"
+    return 0
+}
+
+# backup_archive_safe <tar.gz>: 0 only if every tar member is a plain regular
+# file or directory (reject symlinks, hardlinks, FIFOs, device nodes).
+backup_archive_safe() {
+    local line
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        case "$line" in
+            -*|d*) ;;
+            *) return 1 ;;
+        esac
+    done < <(tar -ztvf "$1" 2>/dev/null)
     return 0
 }
 

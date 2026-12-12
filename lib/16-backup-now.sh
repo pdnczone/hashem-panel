@@ -34,11 +34,21 @@ backup_now() {
         return 1
     fi
 
-    if ! tar -czf - "${FILES[@]}" 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -pass file:/etc/gre-panel/backup.key -out "$OUT_FILE"; then
-        echo -e "${RED}[!] Failed to create encrypted backup.${NC}" >&2
-        rm -f "$OUT_FILE"
+    local TMP_B
+    TMP_B=$(umask 077; mktemp -d)
+
+    if ! tar -czf "$TMP_B/backup.tar.gz" "${FILES[@]}" 2>/dev/null; then
+        echo -e "${RED}[!] Failed to pack backup archive.${NC}" >&2
+        rm -rf "$TMP_B"
         return 1
     fi
+    if ! (umask 077; openssl enc -aes-256-cbc -pbkdf2 -pass file:/etc/gre-panel/backup.key -in "$TMP_B/backup.tar.gz" -out "${OUT_FILE}.tmp") || ! mv -f "${OUT_FILE}.tmp" "$OUT_FILE"; then
+        echo -e "${RED}[!] Failed to create encrypted backup.${NC}" >&2
+        rm -rf "$TMP_B"
+        rm -f "${OUT_FILE}.tmp" "$OUT_FILE"
+        return 1
+    fi
+    rm -rf "$TMP_B"
 
     chmod 600 "$OUT_FILE" 2>/dev/null || true
     local SIZE
@@ -100,8 +110,8 @@ backup_restore() {
         return 1
     fi
 
-    if ! backup_listing_safe "$TMP_D/list.txt"; then
-        echo -e "${RED}[!] Archive contains paths outside the allowed config directories — refusing to restore.${NC}" >&2
+    if ! backup_listing_safe "$TMP_D/list.txt" || ! backup_archive_safe "$TMP_D/backup.tar.gz"; then
+        echo -e "${RED}[!] Archive contains unsafe entries or paths outside the allowed config directories — refusing to restore.${NC}" >&2
         return 1
     fi
 
@@ -117,9 +127,12 @@ backup_restore() {
         || echo -e "${YELLOW}[!] Could not save a safety backup; continuing.${NC}"
 
     echo -e "${CYAN}[*] Restoring configuration files and systemd units...${NC}"
-    tar -xzf "$TMP_D/backup.tar.gz" -C /
+    if ! tar -xzf "$TMP_D/backup.tar.gz" -C /; then
+        echo -e "${RED}[!] Failed to extract backup archive.${NC}" >&2
+        return 1
+    fi
     chmod 600 /etc/gre-panel/*.json 2>/dev/null || true
-    chmod 600 /etc/gre-panel/*.pass 2>/dev/null || true
+    chmod 600 /etc/gre-panel/*.pass /etc/gre-panel/*.key /root/.ssh/hashem-fwd 2>/dev/null || true
     echo -e "${GREEN}[OK] Files restored:${NC}"
     cat "$TMP_D/list.txt"
 
@@ -369,11 +382,9 @@ except Exception:
                 read -p "Enter Telegram Bot Token: " INPUT_TOKEN
                 read -p "Enter Telegram Chat ID: " INPUT_CID
                 if [[ -n "$INPUT_TOKEN" || -n "$INPUT_CID" ]]; then
-                    python3 -c '
-import json
-path = "'"$WATCHDOG_FILE"'"
-tok = "'"$INPUT_TOKEN"'".strip()
-cid = "'"$INPUT_CID"'".strip()
+                    python3 - "$WATCHDOG_FILE" "$INPUT_TOKEN" "$INPUT_CID" <<'PY' 2>/dev/null
+import json, os, sys
+path, tok, cid = sys.argv[1], sys.argv[2].strip(), sys.argv[3].strip()
 try:
     with open(path) as f:
         d = json.load(f)
@@ -383,12 +394,11 @@ try:
         d["tg_chat_id"] = cid
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception as e:
     print(e)
-' 2>/dev/null
+PY
                     echo -e "${GREEN}[OK] Telegram settings saved.${NC}"
                 else
                     echo -e "${YELLOW}[*] No changes made.${NC}"

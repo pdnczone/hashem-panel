@@ -9,20 +9,27 @@ git rev-parse --verify -q "$base^{commit}" >/dev/null || { echo "unknown ref $ba
 fail=0
 ok()  { echo "  ok    $*"; }
 bad() { echo "  DIFF  $*"; fail=1; }
+sha256_hash() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$@" | awk '{print $1}'
+  else
+    shasum -a 256 "$@" | awk '{print $1}'
+  fi
+}
 same_file() { # path
-  if [ "$(git show "$base:$1" | shasum -a 256 | cut -d' ' -f1)" = "$(shasum -a 256 "$1" | cut -d' ' -f1)" ]; then ok "$1 byte-identical"; else bad "$1 differs"; fi
+  if [ "$(git show "$base:$1" | sha256_hash)" = "$(git show "HEAD:$1" | sha256_hash)" ]; then ok "$1 byte-identical"; else bad "$1 differs"; fi
 }
 # the text of a bash function / js function, from its first line to the closing brace at column 0
 fn_text() { awk -v pat="$1" '$0 ~ pat {p=1} p {print} p && /^}/ {exit}'; }
 same_fn() { # file pattern label
-  a=$(git show "$base:$1" | fn_text "$2" | shasum -a 256); b=$(fn_text "$2" < "$1" | shasum -a 256)
+  a=$(git show "$base:$1" | fn_text "$2" | sha256_hash); b=$(git show "HEAD:$1" | fn_text "$2" | sha256_hash)
   [ "$a" = "$b" ] && ok "$3 identical" || bad "$3 differs"
 }
 multiset() { # ref pattern -> sorted matches over non-test Go files
   git grep -h -o -E "$2" "$1" -- 'panel/*.go' 'panel/**/*.go' ':!*_test.go' | sort
 }
 cmp_set() { # label pattern
-  if [ "$(multiset "$base" "$2" | shasum)" = "$(multiset HEAD "$2" | shasum)" ]; then ok "$1 unchanged ($(multiset HEAD "$2" | wc -l | tr -d ' '))"; else bad "$1 changed"; fi
+  if [ "$(multiset "$base" "$2" | sha256_hash)" = "$(multiset HEAD "$2" | sha256_hash)" ]; then ok "$1 unchanged ($(multiset HEAD "$2" | wc -l | tr -d ' '))"; else bad "$1 changed"; fi
 }
 
 echo "base: $base ($(git rev-parse --short "$base"))   head: $(git rev-parse --short HEAD)  (committed state; uncommitted edits are not checked)"

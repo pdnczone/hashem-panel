@@ -89,6 +89,20 @@ cli_bagher() {
                 echo -e "${RED}[!] --remote-host <IP> is required.${NC}"
                 return 1
             fi
+            if ! is_valid_ip_any "$REMOTE_HOST" && [[ ! "$REMOTE_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+                echo -e "${RED}[!] Invalid --remote-host: ${REMOTE_HOST}${NC}"
+                return 1
+            fi
+            is_valid_port "$SSH_PORT" || { echo -e "${RED}[!] Invalid --ssh-port: ${SSH_PORT}${NC}"; return 1; }
+            is_valid_port "$FRP_PORT" || { echo -e "${RED}[!] Invalid --frp-port: ${FRP_PORT}${NC}"; return 1; }
+            if [[ ! "$USER" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                echo -e "${RED}[!] Invalid --user: ${USER}${NC}"
+                return 1
+            fi
+            if [[ ! "$POOL_COUNT" =~ ^[0-9]+$ ]] || (( POOL_COUNT < 1 || POOL_COUNT > 500 )); then
+                echo -e "${RED}[!] Invalid --pool-count: ${POOL_COUNT}${NC}"
+                return 1
+            fi
             echo -e "${CYAN}[*] Clearing conflicting DNAT...${NC}"
             systemctl disable --now hashem-rescue-dnat.service >/dev/null 2>&1 || true
             nft delete table inet hashem_dnat >/dev/null 2>&1 || true
@@ -141,7 +155,7 @@ After=network-online.target hashem-bagher-frps.service
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -o TCPKeepAlive=yes -o Ciphers=aes128-gcm@openssh.com,chacha20-poly1305@openssh.com -R 127.0.0.1:${FRP_PORT}:127.0.0.1:${FRP_PORT} ${PORT_OPT} ${USER}@${REMOTE_HOST}
+ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -o TCPKeepAlive=yes -o Ciphers=aes128-gcm@openssh.com,chacha20-poly1305@openssh.com -R 127.0.0.1:${FRP_PORT}:127.0.0.1:${FRP_PORT} ${PORT_OPT} -- ${USER}@${REMOTE_HOST}
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -207,7 +221,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new ${PORT_OPT} ${FWD_ARGS} ${USER}@${REMOTE_HOST}
+ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new ${PORT_OPT} ${FWD_ARGS} -- ${USER}@${REMOTE_HOST}
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -304,11 +318,19 @@ EOF
                 echo -e "${RED}[!] Failed decoding Base64 bundle payload.${NC}"
                 return 1
             fi
-            local PUBKEY=$(echo "$DECODED" | grep -o '"ssh_pub_key":"[^"]*"' | cut -d'"' -f4)
-            local FRP_PORT=$(echo "$DECODED" | grep -o '"frp_port":[0-9]*' | cut -d':' -f2)
-            local POOL_COUNT=$(echo "$DECODED" | grep -o '"pool_count":[0-9]*' | cut -d':' -f2)
+            local PUBKEY=$(echo "$DECODED" | grep -o '"ssh_pub_key":"[^"]*"' | head -n1 | cut -d'"' -f4)
+            local FRP_PORT=$(echo "$DECODED" | grep -o '"frp_port":[0-9]*' | head -n1 | cut -d':' -f2)
+            local POOL_COUNT=$(echo "$DECODED" | grep -o '"pool_count":[0-9]*' | head -n1 | cut -d':' -f2)
             FRP_PORT="${FRP_PORT:-55400}"
             POOL_COUNT="${POOL_COUNT:-25}"
+            if ! is_valid_port "$FRP_PORT" || (( FRP_PORT > 65533 )); then
+                echo -e "${RED}[!] Bundle has invalid frp_port: ${FRP_PORT}${NC}"
+                return 1
+            fi
+            if [[ ! "$POOL_COUNT" =~ ^[0-9]+$ ]] || (( POOL_COUNT < 1 || POOL_COUNT > 500 )); then
+                echo -e "${RED}[!] Bundle has invalid pool_count: ${POOL_COUNT}${NC}"
+                return 1
+            fi
             if [[ -z "$PUBKEY" ]]; then
                 echo -e "${RED}[!] Bundle missing ssh_pub_key.${NC}"
                 return 1

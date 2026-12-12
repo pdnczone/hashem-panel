@@ -44,12 +44,10 @@ perf_set_val() {
     local key="$1" val="$2" is_raw="${3:-0}"
     init_perf_json
     if command -v python3 >/dev/null 2>&1; then
-        python3 -c '
-import json
-path = "'"$PERF_FILE"'"
-key = "'"$key"'"
-raw = '"$is_raw"'
-val_str = """'"$val"'"""
+        python3 - "$PERF_FILE" "$key" "$val" "$is_raw" <<'PY'
+import json, os, sys
+path, key, val_str = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = sys.argv[4] not in ("", "0", "false", "False")
 try:
     with open(path, "r") as f:
         d = json.load(f)
@@ -69,9 +67,12 @@ else:
     d[key] = val_str
 for k in ("force_tls", "chaff_profile", "dpi_enabled", "dpi_rate", "dpi_burst", "auto_tune", "tuning_profile"):
     d.pop(k, None)
-with open(path, "w") as f:
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
     json.dump(d, f, indent=2)
-'
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+PY
         chmod 600 "$PERF_FILE" 2>/dev/null || true
     fi
 }

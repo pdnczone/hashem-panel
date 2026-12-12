@@ -114,7 +114,7 @@ install_panel() {
         local TMP_SWAP=""
         if [[ -n "$FREE_RAM" && "$FREE_RAM" -lt 800 ]]; then
             echo -e "${YELLOW}[*] Low RAM (${FREE_RAM}MB) detected — enabling temporary build swapfile...${NC}"
-            TMP_SWAP="/tmp/.hashem_build_swap"
+            TMP_SWAP="${TMP_PANEL}/build.swap"
             fallocate -l 1G "$TMP_SWAP" 2>/dev/null || dd if=/dev/zero of="$TMP_SWAP" bs=1M count=1024 2>/dev/null || true
             chmod 600 "$TMP_SWAP" 2>/dev/null || true
             mkswap "$TMP_SWAP" 2>/dev/null && swapon "$TMP_SWAP" 2>/dev/null || true
@@ -164,14 +164,13 @@ install_panel() {
     if systemctl is-active --quiet gre-panel 2>/dev/null; then
         systemctl stop gre-panel 2>/dev/null || true
     fi
-    if ! cp "$TMP_PANEL/gre-panel" "$PANEL_BIN"; then
+    if ! install -m 0755 "$TMP_PANEL/gre-panel" "${PANEL_BIN}.new" || ! mv -f "${PANEL_BIN}.new" "$PANEL_BIN"; then
+        rm -f "${PANEL_BIN}.new"
         echo -e "${RED}[!] Failed to install panel binary — restarting the previous version.${NC}"
         systemctl start gre-panel 2>/dev/null || true
         rm -rf "$TMP_PANEL"
         return 1
     fi
-    chmod +x "$PANEL_BIN"
-    rm -rf "$TMP_PANEL"
     # /usr/local/bin/hashem IS this script now (no shortcut file anymore):
     # install a copy plus a legacy gre.sh symlink so old muscle memory works.
     # Only when no verified release script was installed above: copying "$0"
@@ -179,11 +178,12 @@ install_panel() {
     # copied ./hashem.sh from whatever the current directory was (M4).
     if [[ "$NEW_SCRIPT" -ne 1 ]]; then
         if [[ -n "${SRC:-}" && -f "$SRC/../hashem.sh" ]]; then
-            cp "$SRC/../hashem.sh" "$HASHEM_BIN" 2>/dev/null || true
+            install -m 0755 "$SRC/../hashem.sh" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
         elif [[ -f "$0" && "$(readlink -f "$0")" != "$(readlink -f "$HASHEM_BIN")" ]]; then
-            cp "$0" "$HASHEM_BIN" 2>/dev/null || true
+            install -m 0755 "$0" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
         fi
     fi
+    rm -rf "$TMP_PANEL"
     chmod +x "$HASHEM_BIN" 2>/dev/null || true
     ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
 

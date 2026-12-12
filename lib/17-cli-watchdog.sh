@@ -179,6 +179,10 @@ update_all() {
             if [[ $_VR -eq 1 ]]; then
                 echo -e "${RED}[!] hashem.sh does not match ${UPD_TAG}/checksums.txt — refusing, nothing changed.${NC}"
                 return 1
+            elif [[ $_VR -ne 0 && "${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" != "1" ]]; then
+                echo -e "${RED}[!] Cannot verify hashem.sh against ${UPD_TAG}/checksums.txt — refusing, nothing changed.${NC}"
+                echo -e "${YELLOW}    Retry when GitHub or pdnczone.com is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
+                return 1
             fi
         fi
     fi
@@ -186,9 +190,13 @@ update_all() {
         echo -e "${RED}[!] No dev release script available — nothing changed.${NC}"
         return 1
     fi
-    if ! download_with_fallback "$TMP_U/hashem.sh" "${HASHEM_URL_BASE}/hashem.sh" 30; then
-        echo -e "${RED}[!] Failed to download latest hashem.sh — nothing changed.${NC}"
-        return 1
+    if [[ ! -s "$TMP_U/hashem.sh" ]]; then
+        # Fallback to main branch only from first-party GitHub or pdnczone.com (never third-party proxies)
+        if ! gh_fetch "${HASHEM_URL_BASE}/hashem.sh" 30 > "$TMP_U/hashem.sh" || [[ ! -s "$TMP_U/hashem.sh" ]]; then
+            rm -f "$TMP_U/hashem.sh"
+            echo -e "${RED}[!] Failed to download latest hashem.sh — nothing changed.${NC}"
+            return 1
+        fi
     fi
     bash -n "$TMP_U/hashem.sh" || { echo -e "${RED}[!] Downloaded script failed syntax check — nothing changed.${NC}"; return 1; }
     if cmp -s "$TMP_U/hashem.sh" "$0" 2>/dev/null || cmp -s "$TMP_U/hashem.sh" ./hashem.sh 2>/dev/null; then
@@ -213,14 +221,16 @@ update_all() {
         return 1
     fi
     [[ -n "$PANEL_BAK" ]] && rm -rf "$PANEL_BAK"
-    # 3. replace running script only after everything succeeded
-    cp "$TMP_U/hashem.sh" "$0" 2>/dev/null || cp "$TMP_U/hashem.sh" ./hashem.sh
-    chmod +x "$0" 2>/dev/null || true
+    # 3. replace running script atomically only after everything succeeded
+    if [[ -f "$0" && "$0" != "$HASHEM_BIN" && "$0" != "$HASHEM_SCRIPT" ]]; then
+        install -m 0755 "$TMP_U/hashem.sh" "${0}.new" 2>/dev/null && mv -f "${0}.new" "$0" 2>/dev/null || \
+            { install -m 0755 "$TMP_U/hashem.sh" "./hashem.sh.new" 2>/dev/null && mv -f "./hashem.sh.new" ./hashem.sh; } || true
+    fi
     # 4. sync copies next to the panel binary + the hashem command + legacy
     # gre.sh symlink, so the web panel + grepanel always shell out to the
     # latest tune/setup logic (single source of truth)
-    cp "$TMP_U/hashem.sh" "$HASHEM_SCRIPT" 2>/dev/null && chmod +x "$HASHEM_SCRIPT" || true
-    cp "$TMP_U/hashem.sh" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" || true
+    install -m 0755 "$TMP_U/hashem.sh" "${HASHEM_SCRIPT}.new" 2>/dev/null && mv -f "${HASHEM_SCRIPT}.new" "$HASHEM_SCRIPT" 2>/dev/null || true
+    install -m 0755 "$TMP_U/hashem.sh" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
     ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
     # 5. Retire removed features (chaff service, DPI shield, force_tls/auto_tune keys) left by older releases
     purge_legacy_obfuscation

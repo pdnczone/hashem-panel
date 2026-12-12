@@ -67,6 +67,8 @@ uninstall_all_force() {
             acct_chains_drop
             limits_drop
         fi
+        systemctl disable --now hashem-lb-net.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/hashem-lb-net.service
         ip link del hashem-lb >/dev/null 2>&1 || true
         rm -f "$PANEL_CONFIG_DIR/gre_mtu"
 
@@ -99,12 +101,20 @@ uninstall_all_force() {
         # 8. Remove configs, data, registries, logs, cron
         rm -rf "$CONFIG_DIR" "$BACKHAUL_CONFIG_DIR" "$BACKHAUL_LEGACY_DIR"
         rm -f /usr/local/bin/hashem-backhaul.sh
-        rm -rf /etc/gre-panel /usr/local/gre-panel
+        rm -rf "$PANEL_CONFIG_DIR" /usr/local/gre-panel
         rm -f /etc/sysctl.d/99-hashem-reserved-ports.conf
         sysctl -w net.ipv4.ip_local_reserved_ports="" >/dev/null 2>&1 || true
-        rm -rf /var/log/hashem* /var/log/gre-panel* /var/lock/hashem* /tmp/hashem*
+        rm -rf /var/log/hashem /var/log/gre-panel /var/lock/hashem* /tmp/hashem_install.log /tmp/hashem-frp-upgrade.lock
         rm -f /etc/cron.d/hashem* /etc/cron.daily/hashem*
-        crontab -l 2>/dev/null | grep -v 'hashem' | crontab - 2>/dev/null || true
+        if crontab -l >/dev/null 2>&1; then
+            local _ct
+            _ct=$(crontab -l 2>/dev/null | grep -v 'hashem' || true)
+            if [[ -n "$_ct" ]]; then
+                printf '%s\n' "$_ct" | crontab - 2>/dev/null || true
+            else
+                crontab -r 2>/dev/null || true
+            fi
+        fi
 
         # 9. Remove entrypoints last
         rm -f /usr/local/bin/hashem /usr/local/bin/hashem.sh /usr/local/bin/gre.sh
@@ -175,6 +185,8 @@ remove_tunnel_force() {
             acct_chains_drop
             limits_drop
         fi
+        systemctl disable --now hashem-lb-net.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/hashem-lb-net.service
         ip link del hashem-lb >/dev/null 2>&1 || true
         rm -f "$PANEL_CONFIG_DIR/gre_mtu"
 

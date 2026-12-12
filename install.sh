@@ -55,7 +55,7 @@ url_host() { local h="${1#*://}"; echo "${h%%/*}"; }
 # fetch_verified <outfile>: 0 when a trustworthy copy is in <outfile>.
 fetch_verified() {
     local out="$1" i=0 U f sum host
-    local -A seen_hosts=() seen_sum=()
+    local -A seen_sum=()
     for U in "${URLS[@]}"; do
         i=$((i + 1)); f="$TMP/cand.$i"
         curl -fsSL --connect-timeout 8 --max-time 40 "$U" -o "$f" 2>/dev/null && [[ -s "$f" ]] && bash -n "$f" 2>/dev/null || continue
@@ -71,7 +71,7 @@ fetch_verified() {
         if [[ -n "${seen_sum[$sum]:-}" && "${seen_sum[$sum]}" != "$host" ]]; then
             cp "$f" "$out"; echo "$sum"; return 0
         fi
-        seen_sum[$sum]="$host"; seen_hosts[$host]=1
+        seen_sum[$sum]="$host"
         if [[ "${HASHEM_ALLOW_UNVERIFIED:-0}" == "1" ]]; then
             cp "$f" "$out"; echo "$sum"; return 0
         fi
@@ -89,9 +89,8 @@ echo -e "\033[0;33m[*] hashem.sh sha256: ${SCRIPT_SHA}\033[0m"
 
 chmod +x "$TMP/hashem.sh"
 mkdir -p /usr/local/bin
-cp "$TMP/hashem.sh" /usr/local/bin/hashem.sh
-cp "$TMP/hashem.sh" /usr/local/bin/hashem
-chmod +x /usr/local/bin/hashem.sh /usr/local/bin/hashem
+install -m 0755 "$TMP/hashem.sh" /usr/local/bin/hashem.sh.new && mv -f /usr/local/bin/hashem.sh.new /usr/local/bin/hashem.sh
+install -m 0755 "$TMP/hashem.sh" /usr/local/bin/hashem.new && mv -f /usr/local/bin/hashem.new /usr/local/bin/hashem
 ln -sf /usr/local/bin/hashem.sh /usr/local/bin/gre.sh 2>/dev/null || true
 
 bash /usr/local/bin/hashem "$@"

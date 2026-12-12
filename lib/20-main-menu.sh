@@ -383,7 +383,8 @@ render_install_progress() {
 
 # ---- Auto-install: smart automated first-run installation with single progress bar ----
 auto_install_and_show() {
-    INSTALL_LOG="/tmp/hashem_install.log"
+    INSTALL_LOG="/var/log/hashem/install.log"
+    (umask 077; mkdir -p /var/log/hashem; : > "$INSTALL_LOG")
     echo "=== Hashem Smart Installer started: $(date) ===" > "$INSTALL_LOG"
 
     echo ""
@@ -420,7 +421,7 @@ auto_install_and_show() {
     render_install_progress 88 "Configuring systemd service & port..."
     if is_port_in_use 7777; then
         local OCCUPIER
-        OCCUPIER=$(lsof -i :7777 -sTCP:LISTEN -t 2>/dev/null || ss -tulpn "sport = :7777" 2>/dev/null || true)
+        OCCUPIER=$(lsof -i :7777 -sTCP:LISTEN 2>/dev/null || ss -tulpn "sport = :7777" 2>/dev/null || true)
         if ! echo "$OCCUPIER" | grep -qi "gre-panel"; then
             local CANDIDATE_PORT=7778
             while is_port_in_use "$CANDIDATE_PORT" && [[ "$CANDIDATE_PORT" -lt 7800 ]]; do
@@ -431,7 +432,7 @@ auto_install_and_show() {
             fi
         fi
     fi
-    ensure_panel_pass >> "$INSTALL_LOG" 2>&1 || true
+    ensure_panel_pass >/dev/null 2>&1 || true
 
     render_install_progress 95 "Starting Web Panel & validating health..."
     systemctl daemon-reload >> "$INSTALL_LOG" 2>&1 || true

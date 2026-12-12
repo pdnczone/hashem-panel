@@ -414,7 +414,8 @@ dial_current_port() { # $1=kind
 # GRE is "usable" when its inner address answers ping or accepts the control port.
 dial_gre_usable() { # $1=gre_ip $2=port
     ping -c 2 -W 2 "$1" >/dev/null 2>&1 && return 0
-    timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" >/dev/null 2>&1 && return 0
+    [[ "$1" =~ ^[0-9a-fA-F.:]+$ && "$2" =~ ^[0-9]+$ ]] || return 1
+    timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" >/dev/null 2>&1 && return 0
     return 1
 }
 
@@ -501,7 +502,8 @@ dial_gre_back_ok() { # $1=kind $2=gre_ip $3=port
     if dial_transport_udp "$1"; then
         ping -c 3 -W 2 "$2" >/dev/null 2>&1
     else
-        timeout 3 bash -c "exec 3<>/dev/tcp/$2/$3" >/dev/null 2>&1
+        [[ "$2" =~ ^[0-9a-fA-F.:]+$ && "$3" =~ ^[0-9]+$ ]] || return 1
+        timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$2" "$3" >/dev/null 2>&1
     fi
 }
 

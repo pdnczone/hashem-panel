@@ -80,14 +80,14 @@ ensure_hashem_bin() {
     [[ ${EUID:-$(id -u 2>/dev/null || echo 1)} -eq 0 ]] || return 0
     mkdir -p /usr/local/bin
     if [[ -f "$0" && "$0" != "$HASHEM_BIN" ]]; then
-        cp "$0" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" 2>/dev/null || true
-        cp "$0" "$HASHEM_SCRIPT" 2>/dev/null && chmod +x "$HASHEM_SCRIPT" 2>/dev/null || true
+        install -m 0755 "$0" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
+        install -m 0755 "$0" "${HASHEM_SCRIPT}.new" 2>/dev/null && mv -f "${HASHEM_SCRIPT}.new" "$HASHEM_SCRIPT" 2>/dev/null || true
         ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
     elif [[ ! -x "$HASHEM_BIN" ]]; then
         local cand
-        for cand in "$0" ./hashem.sh /tmp/hashem.sh "$HASHEM_SCRIPT"; do
+        for cand in "$0" ./hashem.sh "$HASHEM_SCRIPT"; do
             if [[ -f "$cand" ]]; then
-                cp "$cand" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" 2>/dev/null || true
+                install -m 0755 "$cand" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
                 break
             fi
         done
@@ -577,12 +577,10 @@ perf_set_val() {
     local key="$1" val="$2" is_raw="${3:-0}"
     init_perf_json
     if command -v python3 >/dev/null 2>&1; then
-        python3 -c '
-import json
-path = "'"$PERF_FILE"'"
-key = "'"$key"'"
-raw = '"$is_raw"'
-val_str = """'"$val"'"""
+        python3 - "$PERF_FILE" "$key" "$val" "$is_raw" <<'PY'
+import json, os, sys
+path, key, val_str = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = sys.argv[4] not in ("", "0", "false", "False")
 try:
     with open(path, "r") as f:
         d = json.load(f)
@@ -602,9 +600,12 @@ else:
     d[key] = val_str
 for k in ("force_tls", "chaff_profile", "dpi_enabled", "dpi_rate", "dpi_burst", "auto_tune", "tuning_profile"):
     d.pop(k, None)
-with open(path, "w") as f:
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
     json.dump(d, f, indent=2)
-'
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)
+PY
         chmod 600 "$PERF_FILE" 2>/dev/null || true
     fi
 }
@@ -1622,6 +1623,7 @@ carrier_apply() {
             elif [[ "$TARGET" == wss* ]]; then
                 local WPORT="8443"
                 [[ "$TARGET" == wss:* ]] && WPORT="${TARGET#wss:}"
+                is_valid_port "$WPORT" || WPORT="8443"
                 iptables -C INPUT -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || \
                     iptables -I INPUT 1 -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || true
                 ip6tables -C INPUT -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || \
@@ -1672,7 +1674,7 @@ carrier_apply() {
             # Always bring interface up with proper MTU and restore inner IPv4 address
             ip link set dev "$dev" up mtu "$TARGET_MTU" >/dev/null 2>&1 || true
             if [[ -n "$DEV_IP" ]]; then
-                if ! ip -o -4 addr show dev "$dev" 2>/dev/null | grep -q "${DEV_IP%/*}"; then
+                if ! ip -o -4 addr show dev "$dev" 2>/dev/null | grep -qF "${DEV_IP%/*}"; then
                     ip addr add "$DEV_IP" dev "$dev" >/dev/null 2>&1 || true
                 fi
             fi
@@ -2124,7 +2126,8 @@ dial_current_port() { # $1=kind
 # GRE is "usable" when its inner address answers ping or accepts the control port.
 dial_gre_usable() { # $1=gre_ip $2=port
     ping -c 2 -W 2 "$1" >/dev/null 2>&1 && return 0
-    timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" >/dev/null 2>&1 && return 0
+    [[ "$1" =~ ^[0-9a-fA-F.:]+$ && "$2" =~ ^[0-9]+$ ]] || return 1
+    timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" >/dev/null 2>&1 && return 0
     return 1
 }
 
@@ -2211,7 +2214,8 @@ dial_gre_back_ok() { # $1=kind $2=gre_ip $3=port
     if dial_transport_udp "$1"; then
         ping -c 3 -W 2 "$2" >/dev/null 2>&1
     else
-        timeout 3 bash -c "exec 3<>/dev/tcp/$2/$3" >/dev/null 2>&1
+        [[ "$2" =~ ^[0-9a-fA-F.:]+$ && "$3" =~ ^[0-9]+$ ]] || return 1
+        timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$2" "$3" >/dev/null 2>&1
     fi
 }
 
@@ -2430,6 +2434,33 @@ download_with_fallback() {
     return 1
 }
 
+# verify_pinned_sha256 FILE KIND VERSION ARCH:
+# Checks the SHA-256 of downloaded FRP / Backhaul release tarballs against pinned
+# digests for the default versions (same hashes as tools/hashem-customer.sh).
+# Returns 0 on match (or if GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 / unpinned version),
+# 1 on mismatch.
+verify_pinned_sha256() {
+    local file="$1" kind="$2" ver="$3" arch="$4" want="" got=""
+    [[ "${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" == "1" ]] && return 0
+    case "${kind}:${ver}:${arch}" in
+        frp:0.71.0:amd64)      want="84f27e39f11169f7adcef8e8b70c9329de17747b1f14dad9fb95eef5682ea716" ;;
+        frp:0.71.0:arm64)      want="f33c293c275d8fc68c654b6fba8f10b2551d6463d09a9fc9cffb7227eae82266" ;;
+        backhaul:v0.7.2:amd64) want="57bf95c2eabeddb1152d2e94ac42f4310883ce0fb909ee2a57bd53503b2dabbc" ;;
+        backhaul:v0.7.2:arm64) want="9a424c97ff16fc3f682e8314c418790d2b5bf3136e008edbb6cd402ea00999f6" ;;
+        *) return 0 ;;
+    esac
+    if command -v sha256sum >/dev/null 2>&1; then
+        got=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+        got=$(shasum -a 256 "$file" 2>/dev/null | awk '{print $1}')
+    fi
+    if [[ -z "$got" || "$got" != "$want" ]]; then
+        echo -e "${RED}[!] Checksum MISMATCH for ${kind} ${ver} (${arch}): got '${got:-unknown}', want '${want}'.${NC}" >&2
+        return 1
+    fi
+    return 0
+}
+
 install_frp_binaries() {
     local ROLE="${1:-all}"
     if [[ "$ROLE" == "server" && -x "${INSTALL_DIR}/frps" ]]; then
@@ -2448,6 +2479,7 @@ install_frp_binaries() {
     mkdir -p "$CONFIG_DIR"
     TMP_DIR=$(mktemp -d)
     TAR_FILE="frp_${FRP_VERSION}_linux_${FRP_ARCH}.tar.gz"
+    local DOWNLOADED_VER="$FRP_VERSION"
 
     local MIRROR_REPO="${HASHEM_MIRROR_REPO:-pdnczone/hashem-frp}"
     local DOWNLOAD_URL="https://github.com/${MIRROR_REPO}/releases/download/v${FRP_VERSION}/${TAR_FILE}"
@@ -2465,6 +2497,12 @@ install_frp_binaries() {
                 return 1
             fi
         fi
+        DOWNLOADED_VER="$FALLBACK_VER"
+    fi
+
+    if ! verify_pinned_sha256 "${TMP_DIR}/${TAR_FILE}" "frp" "$DOWNLOADED_VER" "$FRP_ARCH"; then
+        rm -rf "$TMP_DIR"
+        return 1
     fi
 
     if ! tar -xzf "${TMP_DIR}/${TAR_FILE}" -C "$TMP_DIR" 2>/dev/null; then
@@ -2513,6 +2551,11 @@ install_backhaul_binaries() {
     local DOWNLOAD_URL="https://github.com/Musixal/Backhaul/releases/download/${BH_VER}/${TAR_FILE}"
     if ! download_with_fallback "${TMP_DIR}/${TAR_FILE}" "$DOWNLOAD_URL" 45; then
         echo -e "${RED}[!] Failed to download Backhaul from GitHub or mirrors.${NC}"
+        rm -rf "$TMP_DIR"
+        return 1
+    fi
+
+    if ! verify_pinned_sha256 "${TMP_DIR}/${TAR_FILE}" "backhaul" "$BH_VER" "$BH_ARCH"; then
         rm -rf "$TMP_DIR"
         return 1
     fi
@@ -2609,6 +2652,11 @@ frp_upgrade() {
         ! download_with_fallback "$TMP/$TAR" "https://github.com/fatedier/frp/releases/download/v${WANT}/${TAR}" 90; then
         rm -rf "$TMP"
         echo -e "${RED}[!] Could not download FRP ${WANT}; FRP ${CUR} stays.${NC}"
+        return 1
+    fi
+    if ! verify_pinned_sha256 "$TMP/$TAR" "frp" "$WANT" "$FRP_ARCH"; then
+        rm -rf "$TMP"
+        echo -e "${RED}[!] FRP ${WANT} archive failed checksum verification; FRP ${CUR} stays.${NC}"
         return 1
     fi
     if ! tar -xzf "$TMP/$TAR" -C "$TMP" 2>/dev/null; then
@@ -3582,7 +3630,7 @@ EOF
     systemctl enable "${IFNAME}.service" >/dev/null 2>&1
     local GRE_STARTED=0
     if systemctl restart "${IFNAME}.service" >/dev/null 2>&1; then
-        if "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 && "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -q "${CLEAN_GRE_IP}"; then
+        if "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 && "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -qF "${CLEAN_GRE_IP}"; then
             GRE_STARTED=1
         fi
     fi
@@ -3598,7 +3646,7 @@ EOF
         ( "$IP_BIN" addr replace "${CLEAN_GRE_IP}/30" dev "$IFNAME" 2>/dev/null || "$IP_BIN" addr add "${CLEAN_GRE_IP}/30" dev "$IFNAME" 2>/dev/null || true )
         ( "$IP_BIN" route replace "${PEER_INNER}/32" dev "$IFNAME" 2>/dev/null || true )
 
-        if "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 && "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -q "${CLEAN_GRE_IP}"; then
+        if "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 && "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -qF "${CLEAN_GRE_IP}"; then
             GRE_STARTED=1
         fi
     fi
@@ -3612,7 +3660,7 @@ EOF
     carrier_apply_active "${IFNAME}" >/dev/null 2>&1 || true
 
     # Safeguard: ensure GRE interface remains UP and has IP assigned after carrier apply
-    if ! "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 || ! "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -q "${CLEAN_GRE_IP}"; then
+    if ! "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 || ! "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -qF "${CLEAN_GRE_IP}"; then
         ( "$IP_BIN" link add "$IFNAME" type gre ${LOCAL_ARG} remote "$REMOTE_IP" ttl 255 2>/dev/null || \
           "$IP_BIN" tunnel add "$IFNAME" mode gre ${LOCAL_ARG} remote "$REMOTE_IP" ttl 255 2>/dev/null || \
           "$IP_BIN" link add "$IFNAME" type gre remote "$REMOTE_IP" ttl 255 2>/dev/null || \
@@ -6887,6 +6935,8 @@ uninstall_all_force() {
             acct_chains_drop
             limits_drop
         fi
+        systemctl disable --now hashem-lb-net.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/hashem-lb-net.service
         ip link del hashem-lb >/dev/null 2>&1 || true
         rm -f "$PANEL_CONFIG_DIR/gre_mtu"
 
@@ -6919,12 +6969,20 @@ uninstall_all_force() {
         # 8. Remove configs, data, registries, logs, cron
         rm -rf "$CONFIG_DIR" "$BACKHAUL_CONFIG_DIR" "$BACKHAUL_LEGACY_DIR"
         rm -f /usr/local/bin/hashem-backhaul.sh
-        rm -rf /etc/gre-panel /usr/local/gre-panel
+        rm -rf "$PANEL_CONFIG_DIR" /usr/local/gre-panel
         rm -f /etc/sysctl.d/99-hashem-reserved-ports.conf
         sysctl -w net.ipv4.ip_local_reserved_ports="" >/dev/null 2>&1 || true
-        rm -rf /var/log/hashem* /var/log/gre-panel* /var/lock/hashem* /tmp/hashem*
+        rm -rf /var/log/hashem /var/log/gre-panel /var/lock/hashem* /tmp/hashem_install.log /tmp/hashem-frp-upgrade.lock
         rm -f /etc/cron.d/hashem* /etc/cron.daily/hashem*
-        crontab -l 2>/dev/null | grep -v 'hashem' | crontab - 2>/dev/null || true
+        if crontab -l >/dev/null 2>&1; then
+            local _ct
+            _ct=$(crontab -l 2>/dev/null | grep -v 'hashem' || true)
+            if [[ -n "$_ct" ]]; then
+                printf '%s\n' "$_ct" | crontab - 2>/dev/null || true
+            else
+                crontab -r 2>/dev/null || true
+            fi
+        fi
 
         # 9. Remove entrypoints last
         rm -f /usr/local/bin/hashem /usr/local/bin/hashem.sh /usr/local/bin/gre.sh
@@ -6995,6 +7053,8 @@ remove_tunnel_force() {
             acct_chains_drop
             limits_drop
         fi
+        systemctl disable --now hashem-lb-net.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/hashem-lb-net.service
         ip link del hashem-lb >/dev/null 2>&1 || true
         rm -f "$PANEL_CONFIG_DIR/gre_mtu"
 
@@ -7866,31 +7926,34 @@ cli_revpath() { # [--peer ID] [--apply] [--auto]
         if [[ ! -t 0 ]]; then echo -e "${RED}[!] Set HASHEM_PANEL_PASS or run interactively.${NC}"; return 1; fi
         read -rsp "Panel password for ${user}: " pass; echo
     fi
-    local jar; jar=$(mktemp); trap 'rm -f "$jar"' RETURN
+    if [[ -n "$peer" && ! "$peer" =~ ^[0-9]+$ ]]; then
+        echo -e "${RED}[!] --peer must be a numeric peer ID.${NC}"
+        return 1
+    fi
+    local jar; jar=$(umask 077; mktemp); trap 'rm -f "$jar"' RETURN
     local login
-    login=$(curl -sS --max-time 10 -c "$jar" -X POST "http://127.0.0.1:${port}/${base}/api/login" \
-        -H 'Content-Type: application/json' -d "{\"username\":\"${user}\",\"password\":\"${pass}\"}" 2>/dev/null) || { echo -e "${RED}[!] Panel unreachable.${NC}"; return 1; }
+    login=$(python3 -c 'import json,sys; print(json.dumps({"username":sys.argv[1],"password":sys.argv[2]}))' "$user" "$pass" 2>/dev/null \
+        | curl -sS --max-time 10 -c "$jar" -X POST "http://127.0.0.1:${port}/${base}/api/login" \
+            -H 'Content-Type: application/json' --data-binary @- 2>/dev/null) || { echo -e "${RED}[!] Panel unreachable.${NC}"; return 1; }
     echo "$login" | grep -q '"status"' || { echo -e "${RED}[!] Login failed.${NC}"; return 1; }
     local csrf; csrf=$(grep -o 'gre_csrf[^;]*' "$jar" 2>/dev/null | tail -1 | cut -f2)
-    local api="curl -sS --max-time 30 -b $jar -H Content-Type:application/json"
-    [[ -n "$csrf" ]] && api="$api -H X-CSRF-Token:$csrf"
+    local -a api_args=(-sS --max-time 30 -b "$jar" -H 'Content-Type: application/json')
+    [[ -n "$csrf" ]] && api_args+=(-H "X-CSRF-Token: ${csrf}")
+    local resp
     if [[ "$apply" == "true" ]]; then
         [[ -n "$peer" ]] || { echo -e "${RED}[!] --apply needs --peer ID.${NC}"; return 1; }
-        # shellcheck disable=SC2086
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}" | python3 -m json.tool 2>/dev/null || \
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}"
+        resp=$(curl "${api_args[@]}" -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}")
+        printf '%s\n' "$resp" | python3 -m json.tool 2>/dev/null || printf '%s\n' "$resp"
     elif [[ -n "$peer" ]]; then
-        # shellcheck disable=SC2086
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}" | python3 -m json.tool 2>/dev/null || \
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}"
+        resp=$(curl "${api_args[@]}" -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}")
+        printf '%s\n' "$resp" | python3 -m json.tool 2>/dev/null || printf '%s\n' "$resp"
     else
-        # shellcheck disable=SC2086
-        $api "http://127.0.0.1:${port}/${base}/api/revpath" | python3 -c 'import json,sys
+        resp=$(curl "${api_args[@]}" "http://127.0.0.1:${port}/${base}/api/revpath")
+        printf '%s\n' "$resp" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 for p in d.get("peers",[]):
     g=p.get("diagnosis",{})
-    print(f\"peer {p.get(\"peer_id\")} {p.get(\"name\")}: {g.get(\"verdict\")} ({g.get(\"confidence\")}) - {g.get(\"suggested_fix\",\"\")[:100]}\")' 2>/dev/null || \
-        $api "http://127.0.0.1:${port}/${base}/api/revpath"
+    print("peer %s %s: %s (%s) - %s" % (p.get("peer_id"), p.get("name"), g.get("verdict"), g.get("confidence"), str(g.get("suggested_fix",""))[:100]))' 2>/dev/null || printf '%s\n' "$resp"
     fi
 }
 
@@ -8081,7 +8144,7 @@ install_panel() {
         local TMP_SWAP=""
         if [[ -n "$FREE_RAM" && "$FREE_RAM" -lt 800 ]]; then
             echo -e "${YELLOW}[*] Low RAM (${FREE_RAM}MB) detected — enabling temporary build swapfile...${NC}"
-            TMP_SWAP="/tmp/.hashem_build_swap"
+            TMP_SWAP="${TMP_PANEL}/build.swap"
             fallocate -l 1G "$TMP_SWAP" 2>/dev/null || dd if=/dev/zero of="$TMP_SWAP" bs=1M count=1024 2>/dev/null || true
             chmod 600 "$TMP_SWAP" 2>/dev/null || true
             mkswap "$TMP_SWAP" 2>/dev/null && swapon "$TMP_SWAP" 2>/dev/null || true
@@ -8131,14 +8194,13 @@ install_panel() {
     if systemctl is-active --quiet gre-panel 2>/dev/null; then
         systemctl stop gre-panel 2>/dev/null || true
     fi
-    if ! cp "$TMP_PANEL/gre-panel" "$PANEL_BIN"; then
+    if ! install -m 0755 "$TMP_PANEL/gre-panel" "${PANEL_BIN}.new" || ! mv -f "${PANEL_BIN}.new" "$PANEL_BIN"; then
+        rm -f "${PANEL_BIN}.new"
         echo -e "${RED}[!] Failed to install panel binary — restarting the previous version.${NC}"
         systemctl start gre-panel 2>/dev/null || true
         rm -rf "$TMP_PANEL"
         return 1
     fi
-    chmod +x "$PANEL_BIN"
-    rm -rf "$TMP_PANEL"
     # /usr/local/bin/hashem IS this script now (no shortcut file anymore):
     # install a copy plus a legacy gre.sh symlink so old muscle memory works.
     # Only when no verified release script was installed above: copying "$0"
@@ -8146,11 +8208,12 @@ install_panel() {
     # copied ./hashem.sh from whatever the current directory was (M4).
     if [[ "$NEW_SCRIPT" -ne 1 ]]; then
         if [[ -n "${SRC:-}" && -f "$SRC/../hashem.sh" ]]; then
-            cp "$SRC/../hashem.sh" "$HASHEM_BIN" 2>/dev/null || true
+            install -m 0755 "$SRC/../hashem.sh" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
         elif [[ -f "$0" && "$(readlink -f "$0")" != "$(readlink -f "$HASHEM_BIN")" ]]; then
-            cp "$0" "$HASHEM_BIN" 2>/dev/null || true
+            install -m 0755 "$0" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
         fi
     fi
+    rm -rf "$TMP_PANEL"
     chmod +x "$HASHEM_BIN" 2>/dev/null || true
     ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
 
@@ -8675,11 +8738,11 @@ watchdog_check() {
     if [[ -n "$PEER_GRE" ]]; then
         if ping -c 1 -W 2 "$PEER_GRE" >/dev/null 2>&1; then
             GRE_OK=1; GRE_ICMP=1
-        elif ss -tn state established 2>/dev/null | grep -q "$PEER_GRE"; then
+        elif ss -tn state established 2>/dev/null | grep -qF "$PEER_GRE"; then
             GRE_OK=1
         elif nc -z -w 2 "$PEER_GRE" 22 >/dev/null 2>&1 || nc -z -w 2 "$PEER_GRE" 7777 >/dev/null 2>&1 || nc -z -w 2 "$PEER_GRE" 5201 >/dev/null 2>&1; then
             GRE_OK=1
-        elif timeout 2 bash -c "</dev/tcp/$PEER_GRE/22" >/dev/null 2>&1 || timeout 2 bash -c "</dev/tcp/$PEER_GRE/7777" >/dev/null 2>&1; then
+        elif [[ "$PEER_GRE" =~ ^[0-9a-fA-F.:]+$ ]] && { timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$PEER_GRE" 22 >/dev/null 2>&1 || timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$PEER_GRE" 7777 >/dev/null 2>&1; }; then
             GRE_OK=1
         fi
     fi
@@ -8914,9 +8977,10 @@ print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
     for CHAT in "${CHATS[@]}"; do
         for WAY in "${WAYS[@]}"; do
             # no -f: for a 4xx Telegram's reason ("Unauthorized", "chat not found") is in the body
+            # pass URL via stdin (-K -) so the bot token never appears in ps argv
             CURL_ARGS=(-sS --connect-timeout 7 --max-time 15)
             [[ "$WAY" != "direct" ]] && CURL_ARGS=(-sS --max-time 20 --socks5-hostname "$(tg_tunnel_host "$WAY"):${WAY}")
-            CURL_OUT=$(curl "${CURL_ARGS[@]}" -d "chat_id=${CHAT}" --data-urlencode "text=${FULL_MSG}" "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" 2>&1)
+            CURL_OUT=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_TOKEN" | curl "${CURL_ARGS[@]}" -K - -d "chat_id=${CHAT}" --data-urlencode "text=${FULL_MSG}" 2>&1)
             RET=$?
             if [[ $RET -eq 0 ]] && grep -Eq '"ok" *: *(true|false)' <<<"$CURL_OUT"; then
                 WAYS=("$WAY")   # Telegram answered: the other chats go the same way
@@ -8933,8 +8997,7 @@ print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
     [[ $SENT -gt 0 ]] && return 0
 
     if [[ $LAST_RET -ne 0 ]]; then
-        local REDACTED_ERR
-        REDACTED_ERR=$(echo "$LAST_OUT" | sed "s/${TG_TOKEN}/[REDACTED]/g")
+        local REDACTED_ERR="${LAST_OUT//"$TG_TOKEN"/[REDACTED]}"
         echo -e "${RED}[!] Telegram send failed: ${REDACTED_ERR}${NC}" >&2
         return 1
     fi
@@ -9222,10 +9285,10 @@ print(action)
     fi
 
     if [[ "$DO_BACKUP" == "True" || "$DO_BACKUP" == "true" ]]; then
-        backup_now >/dev/null 2>&1 || true
-        python3 -c '
-import json, time
-path = "'"$WATCHDOG_FILE"'"
+        if backup_now >/dev/null 2>&1; then
+            python3 - "$WATCHDOG_FILE" <<'PY' 2>/dev/null || true
+import json, os, sys, time
+path = sys.argv[1]
 try:
     with open(path) as f:
         d = json.load(f)
@@ -9233,19 +9296,19 @@ try:
     d["last_backup_date"] = time.strftime("%Y-%m-%d")
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception:
     pass
-' 2>/dev/null || true
+PY
+        fi
     fi
 
     if [[ "$DO_RESTART_SCHED" == "True" || "$DO_RESTART_SCHED" == "true" ]]; then
         restart_all_lite --broken-only >/dev/null 2>&1 || true
-        python3 -c '
-import json, time
-path = "'"$WATCHDOG_FILE"'"
+        python3 - "$WATCHDOG_FILE" <<'PY' 2>/dev/null || true
+import json, os, sys, time
+path = sys.argv[1]
 try:
     with open(path) as f:
         d = json.load(f)
@@ -9253,12 +9316,11 @@ try:
     d["last_restart_date"] = time.strftime("%Y-%m-%d %H:%M:%S")
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception:
     pass
-' 2>/dev/null || true
+PY
     fi
 
     return 0
@@ -9269,8 +9331,8 @@ except Exception:
 backup_file_list() {
     local r="${BK_ROOT:-}" f
     local -a pats=(
-        "$r"/etc/frp/*.toml
-        "$r"/etc/backhaul/*.toml
+        "$r"/etc/frp/*.toml "$r"/etc/frp/dial.env
+        "$r"/etc/backhaul/*.toml "$r"/etc/backhaul/udp/*.toml
         "$r"/etc/gre-panel/panel.json "$r"/etc/gre-panel/peers.json "$r"/etc/gre-panel/watchdog.json
         "$r"/etc/gre-panel/perf.json "$r"/etc/gre-panel/backup.key
         "$r"/etc/gre-panel/alerts.json "$r"/etc/gre-panel/carrier.json "$r"/etc/gre-panel/wss_carrier.json
@@ -9278,7 +9340,20 @@ backup_file_list() {
         "$r"/etc/gre-panel/rescue.json "$r"/etc/gre-panel/tls/*
         "$r"/etc/gre-panel/cluster.json "$r"/etc/gre-panel/sshfwd.json "$r"/etc/gre-panel/license.key
         "$r"/etc/gre-panel/sentinel.json "$r"/etc/gre-panel/update.json "$r"/etc/gre-panel/bagher/*.toml
+        "$r"/etc/gre-panel/nodes.json "$r"/etc/gre-panel/node.json "$r"/etc/gre-panel/node.key
+        "$r"/etc/gre-panel/customers.json "$r"/etc/gre-panel/customers/*
+        "$r"/etc/gre-panel/xray.json "$r"/etc/gre-panel/xray/*
+        "$r"/etc/gre-panel/g6fwd.json "$r"/etc/gre-panel/g6fwd/*
+        "$r"/etc/gre-panel/spoof.json "$r"/etc/gre-panel/telegram_bot.json
+        "$r"/etc/gre-panel/autopilot.json "$r"/etc/gre-panel/limits.json
+        "$r"/etc/gre-panel/hubs.json "$r"/etc/gre-panel/first_tunnel.json "$r"/etc/gre-panel/tunnel_links.json
+        "$r"/etc/gre-panel/gre6/*.env "$r"/etc/gre-panel/gre_mtu
+        "$r"/etc/gre-panel/lb-binds "$r"/etc/gre-panel/lb-ports "$r"/etc/gre-panel/ufw.opened
+        "$r"/etc/spoof/* "$r"/etc/wireguard/wg-spoof.conf
+        "$r"/root/.ssh/hashem-fwd "$r"/root/.ssh/hashem-fwd.pub
         "$r"/etc/systemd/system/hashem-bagher*.service
+        "$r"/etc/systemd/system/hashem-xray-*.service "$r"/etc/systemd/system/hashem-g6*.service
+        "$r"/etc/systemd/system/spoof-core.service "$r"/etc/systemd/system/hashem-lb-net.service
         "$r"/etc/systemd/system/gre-*.service "$r"/etc/systemd/system/frps*.service
         "$r"/etc/systemd/system/frpc*.service "$r"/etc/systemd/system/backhaul-*.service
     )
@@ -9295,10 +9370,24 @@ backup_listing_safe() {
         [[ -z "$line" ]] && continue
         case "$line" in
             /*|*..*) return 1 ;;
-            etc/frp/*|etc/backhaul/*|etc/gre-panel/*|etc/systemd/system/*) ;;
+            etc/frp/*|etc/backhaul/*|etc/gre-panel/*|etc/systemd/system/*|etc/spoof/*|etc/wireguard/wg-spoof.conf|root/.ssh/hashem-fwd|root/.ssh/hashem-fwd.pub) ;;
             *) return 1 ;;
         esac
     done < "$1"
+    return 0
+}
+
+# backup_archive_safe <tar.gz>: 0 only if every tar member is a plain regular
+# file or directory (reject symlinks, hardlinks, FIFOs, device nodes).
+backup_archive_safe() {
+    local line
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        case "$line" in
+            -*|d*) ;;
+            *) return 1 ;;
+        esac
+    done < <(tar -ztvf "$1" 2>/dev/null)
     return 0
 }
 
@@ -9338,11 +9427,21 @@ backup_now() {
         return 1
     fi
 
-    if ! tar -czf - "${FILES[@]}" 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -pass file:/etc/gre-panel/backup.key -out "$OUT_FILE"; then
-        echo -e "${RED}[!] Failed to create encrypted backup.${NC}" >&2
-        rm -f "$OUT_FILE"
+    local TMP_B
+    TMP_B=$(umask 077; mktemp -d)
+
+    if ! tar -czf "$TMP_B/backup.tar.gz" "${FILES[@]}" 2>/dev/null; then
+        echo -e "${RED}[!] Failed to pack backup archive.${NC}" >&2
+        rm -rf "$TMP_B"
         return 1
     fi
+    if ! (umask 077; openssl enc -aes-256-cbc -pbkdf2 -pass file:/etc/gre-panel/backup.key -in "$TMP_B/backup.tar.gz" -out "${OUT_FILE}.tmp") || ! mv -f "${OUT_FILE}.tmp" "$OUT_FILE"; then
+        echo -e "${RED}[!] Failed to create encrypted backup.${NC}" >&2
+        rm -rf "$TMP_B"
+        rm -f "${OUT_FILE}.tmp" "$OUT_FILE"
+        return 1
+    fi
+    rm -rf "$TMP_B"
 
     chmod 600 "$OUT_FILE" 2>/dev/null || true
     local SIZE
@@ -9404,8 +9503,8 @@ backup_restore() {
         return 1
     fi
 
-    if ! backup_listing_safe "$TMP_D/list.txt"; then
-        echo -e "${RED}[!] Archive contains paths outside the allowed config directories — refusing to restore.${NC}" >&2
+    if ! backup_listing_safe "$TMP_D/list.txt" || ! backup_archive_safe "$TMP_D/backup.tar.gz"; then
+        echo -e "${RED}[!] Archive contains unsafe entries or paths outside the allowed config directories — refusing to restore.${NC}" >&2
         return 1
     fi
 
@@ -9421,9 +9520,12 @@ backup_restore() {
         || echo -e "${YELLOW}[!] Could not save a safety backup; continuing.${NC}"
 
     echo -e "${CYAN}[*] Restoring configuration files and systemd units...${NC}"
-    tar -xzf "$TMP_D/backup.tar.gz" -C /
+    if ! tar -xzf "$TMP_D/backup.tar.gz" -C /; then
+        echo -e "${RED}[!] Failed to extract backup archive.${NC}" >&2
+        return 1
+    fi
     chmod 600 /etc/gre-panel/*.json 2>/dev/null || true
-    chmod 600 /etc/gre-panel/*.pass 2>/dev/null || true
+    chmod 600 /etc/gre-panel/*.pass /etc/gre-panel/*.key /root/.ssh/hashem-fwd 2>/dev/null || true
     echo -e "${GREEN}[OK] Files restored:${NC}"
     cat "$TMP_D/list.txt"
 
@@ -9673,11 +9775,9 @@ except Exception:
                 read -p "Enter Telegram Bot Token: " INPUT_TOKEN
                 read -p "Enter Telegram Chat ID: " INPUT_CID
                 if [[ -n "$INPUT_TOKEN" || -n "$INPUT_CID" ]]; then
-                    python3 -c '
-import json
-path = "'"$WATCHDOG_FILE"'"
-tok = "'"$INPUT_TOKEN"'".strip()
-cid = "'"$INPUT_CID"'".strip()
+                    python3 - "$WATCHDOG_FILE" "$INPUT_TOKEN" "$INPUT_CID" <<'PY' 2>/dev/null
+import json, os, sys
+path, tok, cid = sys.argv[1], sys.argv[2].strip(), sys.argv[3].strip()
 try:
     with open(path) as f:
         d = json.load(f)
@@ -9687,12 +9787,11 @@ try:
         d["tg_chat_id"] = cid
     with open(path + ".tmp", "w") as f:
         json.dump(d, f, indent=2)
-    import os
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
 except Exception as e:
     print(e)
-' 2>/dev/null
+PY
                     echo -e "${GREEN}[OK] Telegram settings saved.${NC}"
                 else
                     echo -e "${YELLOW}[*] No changes made.${NC}"
@@ -10108,6 +10207,10 @@ update_all() {
             if [[ $_VR -eq 1 ]]; then
                 echo -e "${RED}[!] hashem.sh does not match ${UPD_TAG}/checksums.txt — refusing, nothing changed.${NC}"
                 return 1
+            elif [[ $_VR -ne 0 && "${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" != "1" ]]; then
+                echo -e "${RED}[!] Cannot verify hashem.sh against ${UPD_TAG}/checksums.txt — refusing, nothing changed.${NC}"
+                echo -e "${YELLOW}    Retry when GitHub or pdnczone.com is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
+                return 1
             fi
         fi
     fi
@@ -10115,9 +10218,13 @@ update_all() {
         echo -e "${RED}[!] No dev release script available — nothing changed.${NC}"
         return 1
     fi
-    if ! download_with_fallback "$TMP_U/hashem.sh" "${HASHEM_URL_BASE}/hashem.sh" 30; then
-        echo -e "${RED}[!] Failed to download latest hashem.sh — nothing changed.${NC}"
-        return 1
+    if [[ ! -s "$TMP_U/hashem.sh" ]]; then
+        # Fallback to main branch only from first-party GitHub or pdnczone.com (never third-party proxies)
+        if ! gh_fetch "${HASHEM_URL_BASE}/hashem.sh" 30 > "$TMP_U/hashem.sh" || [[ ! -s "$TMP_U/hashem.sh" ]]; then
+            rm -f "$TMP_U/hashem.sh"
+            echo -e "${RED}[!] Failed to download latest hashem.sh — nothing changed.${NC}"
+            return 1
+        fi
     fi
     bash -n "$TMP_U/hashem.sh" || { echo -e "${RED}[!] Downloaded script failed syntax check — nothing changed.${NC}"; return 1; }
     if cmp -s "$TMP_U/hashem.sh" "$0" 2>/dev/null || cmp -s "$TMP_U/hashem.sh" ./hashem.sh 2>/dev/null; then
@@ -10142,14 +10249,16 @@ update_all() {
         return 1
     fi
     [[ -n "$PANEL_BAK" ]] && rm -rf "$PANEL_BAK"
-    # 3. replace running script only after everything succeeded
-    cp "$TMP_U/hashem.sh" "$0" 2>/dev/null || cp "$TMP_U/hashem.sh" ./hashem.sh
-    chmod +x "$0" 2>/dev/null || true
+    # 3. replace running script atomically only after everything succeeded
+    if [[ -f "$0" && "$0" != "$HASHEM_BIN" && "$0" != "$HASHEM_SCRIPT" ]]; then
+        install -m 0755 "$TMP_U/hashem.sh" "${0}.new" 2>/dev/null && mv -f "${0}.new" "$0" 2>/dev/null || \
+            { install -m 0755 "$TMP_U/hashem.sh" "./hashem.sh.new" 2>/dev/null && mv -f "./hashem.sh.new" ./hashem.sh; } || true
+    fi
     # 4. sync copies next to the panel binary + the hashem command + legacy
     # gre.sh symlink, so the web panel + grepanel always shell out to the
     # latest tune/setup logic (single source of truth)
-    cp "$TMP_U/hashem.sh" "$HASHEM_SCRIPT" 2>/dev/null && chmod +x "$HASHEM_SCRIPT" || true
-    cp "$TMP_U/hashem.sh" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" || true
+    install -m 0755 "$TMP_U/hashem.sh" "${HASHEM_SCRIPT}.new" 2>/dev/null && mv -f "${HASHEM_SCRIPT}.new" "$HASHEM_SCRIPT" 2>/dev/null || true
+    install -m 0755 "$TMP_U/hashem.sh" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
     ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
     # 5. Retire removed features (chaff service, DPI shield, force_tls/auto_tune keys) left by older releases
     purge_legacy_obfuscation
@@ -11983,7 +12092,8 @@ render_install_progress() {
 
 # ---- Auto-install: smart automated first-run installation with single progress bar ----
 auto_install_and_show() {
-    INSTALL_LOG="/tmp/hashem_install.log"
+    INSTALL_LOG="/var/log/hashem/install.log"
+    (umask 077; mkdir -p /var/log/hashem; : > "$INSTALL_LOG")
     echo "=== Hashem Smart Installer started: $(date) ===" > "$INSTALL_LOG"
 
     echo ""
@@ -12020,7 +12130,7 @@ auto_install_and_show() {
     render_install_progress 88 "Configuring systemd service & port..."
     if is_port_in_use 7777; then
         local OCCUPIER
-        OCCUPIER=$(lsof -i :7777 -sTCP:LISTEN -t 2>/dev/null || ss -tulpn "sport = :7777" 2>/dev/null || true)
+        OCCUPIER=$(lsof -i :7777 -sTCP:LISTEN 2>/dev/null || ss -tulpn "sport = :7777" 2>/dev/null || true)
         if ! echo "$OCCUPIER" | grep -qi "gre-panel"; then
             local CANDIDATE_PORT=7778
             while is_port_in_use "$CANDIDATE_PORT" && [[ "$CANDIDATE_PORT" -lt 7800 ]]; do
@@ -12031,7 +12141,7 @@ auto_install_and_show() {
             fi
         fi
     fi
-    ensure_panel_pass >> "$INSTALL_LOG" 2>&1 || true
+    ensure_panel_pass >/dev/null 2>&1 || true
 
     render_install_progress 95 "Starting Web Panel & validating health..."
     systemctl daemon-reload >> "$INSTALL_LOG" 2>&1 || true
@@ -12201,6 +12311,20 @@ cli_bagher() {
                 echo -e "${RED}[!] --remote-host <IP> is required.${NC}"
                 return 1
             fi
+            if ! is_valid_ip_any "$REMOTE_HOST" && [[ ! "$REMOTE_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+                echo -e "${RED}[!] Invalid --remote-host: ${REMOTE_HOST}${NC}"
+                return 1
+            fi
+            is_valid_port "$SSH_PORT" || { echo -e "${RED}[!] Invalid --ssh-port: ${SSH_PORT}${NC}"; return 1; }
+            is_valid_port "$FRP_PORT" || { echo -e "${RED}[!] Invalid --frp-port: ${FRP_PORT}${NC}"; return 1; }
+            if [[ ! "$USER" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                echo -e "${RED}[!] Invalid --user: ${USER}${NC}"
+                return 1
+            fi
+            if [[ ! "$POOL_COUNT" =~ ^[0-9]+$ ]] || (( POOL_COUNT < 1 || POOL_COUNT > 500 )); then
+                echo -e "${RED}[!] Invalid --pool-count: ${POOL_COUNT}${NC}"
+                return 1
+            fi
             echo -e "${CYAN}[*] Clearing conflicting DNAT...${NC}"
             systemctl disable --now hashem-rescue-dnat.service >/dev/null 2>&1 || true
             nft delete table inet hashem_dnat >/dev/null 2>&1 || true
@@ -12253,7 +12377,7 @@ After=network-online.target hashem-bagher-frps.service
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -o TCPKeepAlive=yes -o Ciphers=aes128-gcm@openssh.com,chacha20-poly1305@openssh.com -R 127.0.0.1:${FRP_PORT}:127.0.0.1:${FRP_PORT} ${PORT_OPT} ${USER}@${REMOTE_HOST}
+ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -o TCPKeepAlive=yes -o Ciphers=aes128-gcm@openssh.com,chacha20-poly1305@openssh.com -R 127.0.0.1:${FRP_PORT}:127.0.0.1:${FRP_PORT} ${PORT_OPT} -- ${USER}@${REMOTE_HOST}
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -12319,7 +12443,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new ${PORT_OPT} ${FWD_ARGS} ${USER}@${REMOTE_HOST}
+ExecStart=/usr/bin/ssh -N -i /root/.ssh/hashem-fwd -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new ${PORT_OPT} ${FWD_ARGS} -- ${USER}@${REMOTE_HOST}
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -12416,11 +12540,19 @@ EOF
                 echo -e "${RED}[!] Failed decoding Base64 bundle payload.${NC}"
                 return 1
             fi
-            local PUBKEY=$(echo "$DECODED" | grep -o '"ssh_pub_key":"[^"]*"' | cut -d'"' -f4)
-            local FRP_PORT=$(echo "$DECODED" | grep -o '"frp_port":[0-9]*' | cut -d':' -f2)
-            local POOL_COUNT=$(echo "$DECODED" | grep -o '"pool_count":[0-9]*' | cut -d':' -f2)
+            local PUBKEY=$(echo "$DECODED" | grep -o '"ssh_pub_key":"[^"]*"' | head -n1 | cut -d'"' -f4)
+            local FRP_PORT=$(echo "$DECODED" | grep -o '"frp_port":[0-9]*' | head -n1 | cut -d':' -f2)
+            local POOL_COUNT=$(echo "$DECODED" | grep -o '"pool_count":[0-9]*' | head -n1 | cut -d':' -f2)
             FRP_PORT="${FRP_PORT:-55400}"
             POOL_COUNT="${POOL_COUNT:-25}"
+            if ! is_valid_port "$FRP_PORT" || (( FRP_PORT > 65533 )); then
+                echo -e "${RED}[!] Bundle has invalid frp_port: ${FRP_PORT}${NC}"
+                return 1
+            fi
+            if [[ ! "$POOL_COUNT" =~ ^[0-9]+$ ]] || (( POOL_COUNT < 1 || POOL_COUNT > 500 )); then
+                echo -e "${RED}[!] Bundle has invalid pool_count: ${POOL_COUNT}${NC}"
+                return 1
+            fi
             if [[ -z "$PUBKEY" ]]; then
                 echo -e "${RED}[!] Bundle missing ssh_pub_key.${NC}"
                 return 1

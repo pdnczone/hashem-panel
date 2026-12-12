@@ -575,6 +575,7 @@ carrier_apply() {
             elif [[ "$TARGET" == wss* ]]; then
                 local WPORT="8443"
                 [[ "$TARGET" == wss:* ]] && WPORT="${TARGET#wss:}"
+                is_valid_port "$WPORT" || WPORT="8443"
                 iptables -C INPUT -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || \
                     iptables -I INPUT 1 -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || true
                 ip6tables -C INPUT -p tcp --dport "$WPORT" -j ACCEPT >/dev/null 2>&1 || \
@@ -625,7 +626,7 @@ carrier_apply() {
             # Always bring interface up with proper MTU and restore inner IPv4 address
             ip link set dev "$dev" up mtu "$TARGET_MTU" >/dev/null 2>&1 || true
             if [[ -n "$DEV_IP" ]]; then
-                if ! ip -o -4 addr show dev "$dev" 2>/dev/null | grep -q "${DEV_IP%/*}"; then
+                if ! ip -o -4 addr show dev "$dev" 2>/dev/null | grep -qF "${DEV_IP%/*}"; then
                     ip addr add "$DEV_IP" dev "$dev" >/dev/null 2>&1 || true
                 fi
             fi

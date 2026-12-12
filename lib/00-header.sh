@@ -80,14 +80,14 @@ ensure_hashem_bin() {
     [[ ${EUID:-$(id -u 2>/dev/null || echo 1)} -eq 0 ]] || return 0
     mkdir -p /usr/local/bin
     if [[ -f "$0" && "$0" != "$HASHEM_BIN" ]]; then
-        cp "$0" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" 2>/dev/null || true
-        cp "$0" "$HASHEM_SCRIPT" 2>/dev/null && chmod +x "$HASHEM_SCRIPT" 2>/dev/null || true
+        install -m 0755 "$0" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
+        install -m 0755 "$0" "${HASHEM_SCRIPT}.new" 2>/dev/null && mv -f "${HASHEM_SCRIPT}.new" "$HASHEM_SCRIPT" 2>/dev/null || true
         ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
     elif [[ ! -x "$HASHEM_BIN" ]]; then
         local cand
-        for cand in "$0" ./hashem.sh /tmp/hashem.sh "$HASHEM_SCRIPT"; do
+        for cand in "$0" ./hashem.sh "$HASHEM_SCRIPT"; do
             if [[ -f "$cand" ]]; then
-                cp "$cand" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" 2>/dev/null || true
+                install -m 0755 "$cand" "${HASHEM_BIN}.new" 2>/dev/null && mv -f "${HASHEM_BIN}.new" "$HASHEM_BIN" 2>/dev/null || true
                 break
             fi
         done

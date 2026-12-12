@@ -453,31 +453,34 @@ cli_revpath() { # [--peer ID] [--apply] [--auto]
         if [[ ! -t 0 ]]; then echo -e "${RED}[!] Set HASHEM_PANEL_PASS or run interactively.${NC}"; return 1; fi
         read -rsp "Panel password for ${user}: " pass; echo
     fi
-    local jar; jar=$(mktemp); trap 'rm -f "$jar"' RETURN
+    if [[ -n "$peer" && ! "$peer" =~ ^[0-9]+$ ]]; then
+        echo -e "${RED}[!] --peer must be a numeric peer ID.${NC}"
+        return 1
+    fi
+    local jar; jar=$(umask 077; mktemp); trap 'rm -f "$jar"' RETURN
     local login
-    login=$(curl -sS --max-time 10 -c "$jar" -X POST "http://127.0.0.1:${port}/${base}/api/login" \
-        -H 'Content-Type: application/json' -d "{\"username\":\"${user}\",\"password\":\"${pass}\"}" 2>/dev/null) || { echo -e "${RED}[!] Panel unreachable.${NC}"; return 1; }
+    login=$(python3 -c 'import json,sys; print(json.dumps({"username":sys.argv[1],"password":sys.argv[2]}))' "$user" "$pass" 2>/dev/null \
+        | curl -sS --max-time 10 -c "$jar" -X POST "http://127.0.0.1:${port}/${base}/api/login" \
+            -H 'Content-Type: application/json' --data-binary @- 2>/dev/null) || { echo -e "${RED}[!] Panel unreachable.${NC}"; return 1; }
     echo "$login" | grep -q '"status"' || { echo -e "${RED}[!] Login failed.${NC}"; return 1; }
     local csrf; csrf=$(grep -o 'gre_csrf[^;]*' "$jar" 2>/dev/null | tail -1 | cut -f2)
-    local api="curl -sS --max-time 30 -b $jar -H Content-Type:application/json"
-    [[ -n "$csrf" ]] && api="$api -H X-CSRF-Token:$csrf"
+    local -a api_args=(-sS --max-time 30 -b "$jar" -H 'Content-Type: application/json')
+    [[ -n "$csrf" ]] && api_args+=(-H "X-CSRF-Token: ${csrf}")
+    local resp
     if [[ "$apply" == "true" ]]; then
         [[ -n "$peer" ]] || { echo -e "${RED}[!] --apply needs --peer ID.${NC}"; return 1; }
-        # shellcheck disable=SC2086
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}" | python3 -m json.tool 2>/dev/null || \
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}"
+        resp=$(curl "${api_args[@]}" -X POST "http://127.0.0.1:${port}/${base}/api/revpath/fix" -d "{\"peer_id\":${peer},\"apply\":true,\"auto\":${auto}}")
+        printf '%s\n' "$resp" | python3 -m json.tool 2>/dev/null || printf '%s\n' "$resp"
     elif [[ -n "$peer" ]]; then
-        # shellcheck disable=SC2086
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}" | python3 -m json.tool 2>/dev/null || \
-        $api -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}"
+        resp=$(curl "${api_args[@]}" -X POST "http://127.0.0.1:${port}/${base}/api/revpath/run" -d "{\"peer_id\":${peer}}")
+        printf '%s\n' "$resp" | python3 -m json.tool 2>/dev/null || printf '%s\n' "$resp"
     else
-        # shellcheck disable=SC2086
-        $api "http://127.0.0.1:${port}/${base}/api/revpath" | python3 -c 'import json,sys
+        resp=$(curl "${api_args[@]}" "http://127.0.0.1:${port}/${base}/api/revpath")
+        printf '%s\n' "$resp" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 for p in d.get("peers",[]):
     g=p.get("diagnosis",{})
-    print(f\"peer {p.get(\"peer_id\")} {p.get(\"name\")}: {g.get(\"verdict\")} ({g.get(\"confidence\")}) - {g.get(\"suggested_fix\",\"\")[:100]}\")' 2>/dev/null || \
-        $api "http://127.0.0.1:${port}/${base}/api/revpath"
+    print("peer %s %s: %s (%s) - %s" % (p.get("peer_id"), p.get("name"), g.get("verdict"), g.get("confidence"), str(g.get("suggested_fix",""))[:100]))' 2>/dev/null || printf '%s\n' "$resp"
     fi
 }
 

@@ -9,11 +9,12 @@ fail=0
 ext() { awk -v n="$1" '$0 ~ "^"n"\\(\\) \\{" {p=1} p {print} p && /^}/ {exit}' "$ROOT/hashem.sh"; }
 eval "$(grep -E '^DEFAULT_FRP_VERSION=' "$ROOT/hashem.sh")"
 eval "$(grep -E '^ver_lt\(\)' "$ROOT/hashem.sh")"
-for f in frp_installed_version frp_units frp_upgrade; do
+for f in verify_pinned_sha256 frp_installed_version frp_units frp_upgrade; do
   b="$(ext $f)"; [[ -n "$b" ]] || { echo "FAIL: $f missing"; exit 1; }; eval "$b"
 done
 RED= GREEN= YELLOW= CYAN= NC=
 FRP_ARCH=amd64
+GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1
 detect_arch() { :; }
 flock() { return 0; }
 sleep() { :; }
@@ -94,6 +95,11 @@ frp_upgrade >/dev/null && { echo "FAIL wrong version returned success"; fail=1; 
 setup 0.61.1; echo frps > "$T/dies"
 frp_upgrade >/dev/null && { echo "FAIL dead service returned success"; fail=1; }
 [[ "$(ver)" == 0.61.1 ]] || { echo "FAIL not rolled back ($(ver))"; fail=1; }
+
+# checksum mismatch on pinned version refuses upgrade unless opted out
+setup 0.61.1
+GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=0 frp_upgrade >/dev/null 2>&1 && { echo "FAIL bad checksum returned success"; fail=1; }
+[[ "$(ver)" == 0.61.1 ]] || { echo "FAIL bad checksum installed"; fail=1; }
 
 # no FRP installed: nothing to do
 setup 0.61.1; rm -f "$INSTALL_DIR/frps" "$INSTALL_DIR/frpc"; DL_FAIL=1

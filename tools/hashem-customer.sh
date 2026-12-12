@@ -493,7 +493,7 @@ bagher_sshd() {
     out=$(sshd -T -C "user=$SSH_USER,host=$K_SERVER,addr=$addr" 2>/dev/null || true)
     if ! grep -qix "allowtcpforwarding remote" <<< "$out" || ! grep -qix "allowstreamlocalforwarding no" <<< "$out" \
         || ! grep -qixF "authorizedkeysfile $KEYS_FILE" <<< "$out"; then
-        rm -f "$SSHD_DROPIN"
+        if [[ -n "$cur" ]]; then printf '%s\n' "$cur" > "$SSHD_DROPIN"; else rm -f "$SSHD_DROPIN"; fi
         sshd_reload
         die "sshd does not apply ${SSHD_DROPIN} (its /etc/ssh/sshd_config needs 'Include ${d}/*.conf' near the top, before any Match): nothing was changed for sshd"
     fi

@@ -152,6 +152,33 @@ download_with_fallback() {
     return 1
 }
 
+# verify_pinned_sha256 FILE KIND VERSION ARCH:
+# Checks the SHA-256 of downloaded FRP / Backhaul release tarballs against pinned
+# digests for the default versions (same hashes as tools/hashem-customer.sh).
+# Returns 0 on match (or if GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 / unpinned version),
+# 1 on mismatch.
+verify_pinned_sha256() {
+    local file="$1" kind="$2" ver="$3" arch="$4" want="" got=""
+    [[ "${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" == "1" ]] && return 0
+    case "${kind}:${ver}:${arch}" in
+        frp:0.71.0:amd64)      want="84f27e39f11169f7adcef8e8b70c9329de17747b1f14dad9fb95eef5682ea716" ;;
+        frp:0.71.0:arm64)      want="f33c293c275d8fc68c654b6fba8f10b2551d6463d09a9fc9cffb7227eae82266" ;;
+        backhaul:v0.7.2:amd64) want="57bf95c2eabeddb1152d2e94ac42f4310883ce0fb909ee2a57bd53503b2dabbc" ;;
+        backhaul:v0.7.2:arm64) want="9a424c97ff16fc3f682e8314c418790d2b5bf3136e008edbb6cd402ea00999f6" ;;
+        *) return 0 ;;
+    esac
+    if command -v sha256sum >/dev/null 2>&1; then
+        got=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+        got=$(shasum -a 256 "$file" 2>/dev/null | awk '{print $1}')
+    fi
+    if [[ -z "$got" || "$got" != "$want" ]]; then
+        echo -e "${RED}[!] Checksum MISMATCH for ${kind} ${ver} (${arch}): got '${got:-unknown}', want '${want}'.${NC}" >&2
+        return 1
+    fi
+    return 0
+}
+
 install_frp_binaries() {
     local ROLE="${1:-all}"
     if [[ "$ROLE" == "server" && -x "${INSTALL_DIR}/frps" ]]; then
@@ -170,6 +197,7 @@ install_frp_binaries() {
     mkdir -p "$CONFIG_DIR"
     TMP_DIR=$(mktemp -d)
     TAR_FILE="frp_${FRP_VERSION}_linux_${FRP_ARCH}.tar.gz"
+    local DOWNLOADED_VER="$FRP_VERSION"
 
     local MIRROR_REPO="${HASHEM_MIRROR_REPO:-pdnczone/hashem-frp}"
     local DOWNLOAD_URL="https://github.com/${MIRROR_REPO}/releases/download/v${FRP_VERSION}/${TAR_FILE}"
@@ -187,6 +215,12 @@ install_frp_binaries() {
                 return 1
             fi
         fi
+        DOWNLOADED_VER="$FALLBACK_VER"
+    fi
+
+    if ! verify_pinned_sha256 "${TMP_DIR}/${TAR_FILE}" "frp" "$DOWNLOADED_VER" "$FRP_ARCH"; then
+        rm -rf "$TMP_DIR"
+        return 1
     fi
 
     if ! tar -xzf "${TMP_DIR}/${TAR_FILE}" -C "$TMP_DIR" 2>/dev/null; then
@@ -235,6 +269,11 @@ install_backhaul_binaries() {
     local DOWNLOAD_URL="https://github.com/Musixal/Backhaul/releases/download/${BH_VER}/${TAR_FILE}"
     if ! download_with_fallback "${TMP_DIR}/${TAR_FILE}" "$DOWNLOAD_URL" 45; then
         echo -e "${RED}[!] Failed to download Backhaul from GitHub or mirrors.${NC}"
+        rm -rf "$TMP_DIR"
+        return 1
+    fi
+
+    if ! verify_pinned_sha256 "${TMP_DIR}/${TAR_FILE}" "backhaul" "$BH_VER" "$BH_ARCH"; then
         rm -rf "$TMP_DIR"
         return 1
     fi
@@ -331,6 +370,11 @@ frp_upgrade() {
         ! download_with_fallback "$TMP/$TAR" "https://github.com/fatedier/frp/releases/download/v${WANT}/${TAR}" 90; then
         rm -rf "$TMP"
         echo -e "${RED}[!] Could not download FRP ${WANT}; FRP ${CUR} stays.${NC}"
+        return 1
+    fi
+    if ! verify_pinned_sha256 "$TMP/$TAR" "frp" "$WANT" "$FRP_ARCH"; then
+        rm -rf "$TMP"
+        echo -e "${RED}[!] FRP ${WANT} archive failed checksum verification; FRP ${CUR} stays.${NC}"
         return 1
     fi
     if ! tar -xzf "$TMP/$TAR" -C "$TMP" 2>/dev/null; then
