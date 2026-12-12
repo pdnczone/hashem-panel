@@ -268,11 +268,7 @@ func saveClusterConfig(c ClusterConfig) error {
 	if err != nil {
 		return err
 	}
-	tmp := clusterConfigFile() + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, clusterConfigFile()); err != nil {
+	if err := writeFile0600(clusterConfigFile(), data); err != nil {
 		return err
 	}
 	saved := cloneClusterConfig(c)
@@ -347,10 +343,7 @@ func clusterEventf(level, f string, a ...any) {
 		clusterEvs = clusterEvs[len(clusterEvs)-clusterEvMax:]
 	}
 	if data, err := json.Marshal(clusterEvs); err == nil {
-		tmp := clusterEventsFile() + ".tmp"
-		if os.WriteFile(tmp, data, 0o600) == nil {
-			_ = os.Rename(tmp, clusterEventsFile())
-		}
+		_ = writeFile0600(clusterEventsFile(), data)
 	}
 }
 
@@ -845,8 +838,12 @@ func clusterTick(now time.Time) (idle bool) {
 	}
 	if checkBinds {
 		rt.bindAt = now
-		if len(addrs) > 0 || rt.hadAddrs || !rt.addrsSeen {
-			if err := lbAddrs(addrs); err != nil {
+		needAddrs := len(addrs) > 0 || rt.hadAddrs || !rt.addrsSeen
+		if needAddrs {
+			rt.mu.Unlock()
+			err := lbAddrs(addrs)
+			rt.mu.Lock()
+			if err != nil {
 				clusterEventf("error", "Private addresses: %v", err)
 			}
 			rt.hadAddrs, rt.addrsSeen = len(addrs) > 0, true
@@ -857,7 +854,9 @@ func clusterTick(now time.Time) (idle bool) {
 		isBound := lbIsBound(l.Svc, l.Addr)
 		switch {
 		case checkBinds && member[l.ID] && !isBound:
+			rt.mu.Unlock()
 			changed, err := lbBind(l.Svc, l.Addr)
+			rt.mu.Lock()
 			if err != nil {
 				rt.bindErr[l.Svc] = err.Error()
 				clusterEventf("error", "%s: cannot move its ports behind the cluster: %v", lbLinkName(l), err)
@@ -869,7 +868,10 @@ func clusterTick(now time.Time) (idle bool) {
 				}
 			}
 		case checkBinds && !member[l.ID] && isBound:
-			if _, err := lbBind(l.Svc, ""); err != nil {
+			rt.mu.Unlock()
+			_, err := lbBind(l.Svc, "")
+			rt.mu.Lock()
+			if err != nil {
 				rt.bindErr[l.Svc] = err.Error()
 				clusterEventf("error", "%s: cannot give its ports back: %v", lbLinkName(l), err)
 			} else {
@@ -977,16 +979,24 @@ func clusterTick(now time.Time) (idle bool) {
 	rt.pass = plan.Pass
 
 	// Apply when something changed, and re-check the hooks now and then.
+	// Release rt.mu across iptables-restore/iptables so /_hc/beat never stalls.
 	active := len(cfg.Pools) > 0 || len(addrByLink) > 0
 	switch {
 	case !active && (rt.rules != "" || fileExists(lbRulesFile())):
-		lbClear(rt.chains)
+		chains := append([]string(nil), rt.chains...)
+		rt.mu.Unlock()
+		lbClear(chains)
+		rt.mu.Lock()
 		rt.rules, rt.chains, rt.applyErr = "", nil, ""
 		clusterEventf("info", "No pools left: cluster rules removed.")
 	case active:
 		text := lbRulesText(plan)
 		if text != rt.rules || now.Sub(rt.hooksAt) >= 30*time.Second {
-			if err := lbApply(text, rt.chains); err != nil {
+			chains := append([]string(nil), rt.chains...)
+			rt.mu.Unlock()
+			err := lbApply(text, chains)
+			rt.mu.Lock()
+			if err != nil {
 				if rt.applyErr != err.Error() {
 					clusterEventf("error", "Cannot apply the cluster rules: %v", err)
 				}
@@ -1298,10 +1308,12 @@ func handleClusterStatus(w http.ResponseWriter, r *http.Request) {
 	// dnsView describes this hub (meshSelfBeat), which takes clusterRT.mu itself:
 	// built before this handler holds it, or the status request never returns.
 	dns := dnsView(cfg)
+	joined := joinedHubsView()
 	// every tunnel of this hub with its traffic, pool or not (the map draws
 	// a line as soon as a tunnel is up)
 	snap := lbSnapshot()
 	tunnels := meshLinksOf(snap)
+	g6 := g6ClusterLinks(snap)
 	rt := clusterRT
 	rt.mu.Lock()
 	links := append([]lbLinkView(nil), rt.view...)
@@ -1353,8 +1365,8 @@ func handleClusterStatus(w http.ResponseWriter, r *http.Request) {
 		"events":      clusterEvents(60),
 		"hubs":        meshView(cfg),
 		"dns":         dns,
-		"joined_hubs": joinedHubsView(),
-		"g6":          g6ClusterLinks(snap),
+		"joined_hubs": joined,
+		"g6":          g6,
 	}
 	if !rt.appliedAt.IsZero() {
 		resp["applied_at"] = rt.appliedAt.Format("2006-01-02 15:04:05")
@@ -1533,8 +1545,8 @@ func handleClusterPool(w http.ResponseWriter, r *http.Request) {
 		p.Mode = lbFailover
 	}
 	p.Name = strings.TrimSpace(p.Name)
-	if len(p.Name) > 40 {
-		p.Name = p.Name[:40]
+	if r := []rune(p.Name); len(r) > 40 {
+		p.Name = string(r[:40])
 	}
 	p.Check = strings.ToLower(strings.TrimSpace(p.Check))
 	if p.Check == "off" || p.Check == "none" {

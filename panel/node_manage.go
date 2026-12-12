@@ -59,8 +59,8 @@ type nodeApView struct {
 }
 
 func nodeClip(s string) string {
-	if len(s) > nodeApTextMax {
-		s = s[:nodeApTextMax]
+	if r := []rune(s); len(r) > nodeApTextMax {
+		s = string(r[:nodeApTextMax])
 	}
 	return nodeLogText([]byte(s))
 }

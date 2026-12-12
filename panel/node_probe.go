@@ -155,8 +155,8 @@ func nodeBenchRun(ctx context.Context, server, client, peer int) (BenchmarkRepor
 }
 
 func nodeClipLen(s string, n int) string {
-	if len(s) > n {
-		return s[:n] + "…"
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
 	}
 	return s
 }

@@ -149,7 +149,10 @@ func serveInProcess(key any, user string, q nodeHTTPReq) (nodeHTTPRes, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), key, user), to)
 	defer cancel()
-	target := "/" + cfg.BasePath + q.Path
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
+	target := "/" + bp + q.Path
 	if q.Query != "" {
 		target += "?" + q.Query
 	}

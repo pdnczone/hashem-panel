@@ -116,9 +116,7 @@ func fleetSaveLocked() {
 		raw[strconv.Itoa(id)] = v
 	}
 	_ = os.MkdirAll(configDir, 0700)
-	tmp := fleetPath() + ".tmp"
-	if err := os.WriteFile(tmp, mustJSON(raw), 0600); err == nil {
-		_ = os.Rename(tmp, fleetPath())
+	if err := writeFile0600(fleetPath(), mustJSON(raw)); err == nil {
 		fleetDirty = false
 	}
 }
@@ -333,46 +331,70 @@ func handleFleet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// detectPublicIPCached avoids a network lookup on every poll.
+// detectPublicIPCached avoids a network lookup on every poll without holding
+// the mutex across network/command I/O.
 var (
 	pubIPMu   sync.Mutex
 	pubIPVal  string
 	pubIPTime time.Time
+	pubIPBusy bool
 )
 
 func detectPublicIPCached() string {
 	pubIPMu.Lock()
-	defer pubIPMu.Unlock()
 	if pubIPVal != "" && time.Since(pubIPTime) < 10*time.Minute {
-		return pubIPVal
+		v := pubIPVal
+		pubIPMu.Unlock()
+		return v
 	}
-	if pubIPVal == "" && time.Since(pubIPTime) < time.Minute {
-		return "" // recent failed lookup: do not retry on every snapshot tick
+	if (pubIPVal == "" && time.Since(pubIPTime) < time.Minute) || pubIPBusy {
+		v := pubIPVal
+		pubIPMu.Unlock()
+		return v
 	}
+	pubIPBusy = true
+	pubIPMu.Unlock()
+
+	v := detectPublicIP()
+
+	pubIPMu.Lock()
+	pubIPBusy = false
 	pubIPTime = time.Now()
-	if v := detectPublicIP(); v != "" {
+	if v != "" {
 		pubIPVal = v
 	}
-	return pubIPVal
+	out := pubIPVal
+	pubIPMu.Unlock()
+	return out
 }
 
 var (
 	pubIP6Mu   sync.Mutex
 	pubIP6Val  string
 	pubIP6Time time.Time
+	pubIP6Busy bool
 )
 
 // detectPublicIP6Cached is detectPublicIP6 at most every 10 minutes (every
 // minute while there is none), for callers on a timer like the cluster beat.
 func detectPublicIP6Cached() string {
 	pubIP6Mu.Lock()
-	defer pubIP6Mu.Unlock()
-	if time.Since(pubIP6Time) < 10*time.Minute && (pubIP6Val != "" || time.Since(pubIP6Time) < time.Minute) {
-		return pubIP6Val
+	if (time.Since(pubIP6Time) < 10*time.Minute && (pubIP6Val != "" || time.Since(pubIP6Time) < time.Minute)) || pubIP6Busy {
+		v := pubIP6Val
+		pubIP6Mu.Unlock()
+		return v
 	}
+	pubIP6Busy = true
+	pubIP6Mu.Unlock()
+
+	v := detectPublicIP6()
+
+	pubIP6Mu.Lock()
+	pubIP6Busy = false
 	pubIP6Time = time.Now()
-	pubIP6Val = detectPublicIP6()
-	return pubIP6Val
+	pubIP6Val = v
+	pubIP6Mu.Unlock()
+	return v
 }
 
 func startFleetSampler() {

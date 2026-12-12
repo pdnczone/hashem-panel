@@ -343,7 +343,7 @@ func dnsTakeSettings(from HubPeer, p dnsPush) dnsConfAns {
 		if x.DNS.ManagedBy != "" && x.DNS.ManagedBy != from.ID && x.DNS.Enabled && x.DNS.Version > p.Version {
 			return errDNSNewer
 		}
-		if !validDNSName(p.Name) || (p.Provider != "webhook" && p.Token == "") || (p.Provider == "webhook" && !validWebhookURL(p.URL)) {
+		if !validDNSName(p.Name) || (p.Provider != "webhook" && p.Token == "") || (p.Provider == "webhook" && (strings.TrimSpace(p.URL) == "" || !validWebhookURL(p.URL))) {
 			return fmt.Errorf("the settings are incomplete")
 		}
 		d.Enabled, d.Master = true, false
@@ -538,11 +538,10 @@ func dnsManagedLabel(c ClusterConfig) string {
 
 var dnsPortsCache struct {
 	sync.Mutex
-	at      time.Time
-	busy    bool
-	mine    []int
-	hubs    map[string][]int // nil: not known
-	tunnels map[string]int   // how many tunnels the hub has
+	at   time.Time
+	busy bool
+	mine []int
+	hubs map[string][]int // nil: not known
 }
 
 // dnsPortsGo runs the background refresh (tests run it in place, so it never

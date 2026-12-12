@@ -484,6 +484,7 @@ func nodesSaveLocked() error {
 }
 
 func nodeFindLocked(id int) *nodeRecord {
+	nodesLoadLocked()
 	for i := range nodesF.Nodes {
 		if nodesF.Nodes[i].ID == id {
 			return &nodesF.Nodes[i]

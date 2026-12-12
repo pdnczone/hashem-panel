@@ -388,7 +388,7 @@ func nodeFleetOverview(ctx context.Context) nodeFleetView {
 	linksDone := make(chan struct{})
 	go func() {
 		defer close(linksDone)
-		lctx, cancel := context.WithTimeout(context.Background(), nodeTunPlanTO)
+		lctx, cancel := context.WithTimeout(ctx, nodeTunPlanTO)
 		defer cancel()
 		links, lerr, plans = nodeTunLinksPlans(lctx)
 	}()
@@ -751,15 +751,7 @@ type nodeFleetCustomer struct {
 
 // nodeFleetCustomers: every server's customers (the fields the list shows).
 func nodeFleetCustomers(ctx context.Context) ([]nodeFleetCustomer, []string) {
-	ids := []int{0}
-	nodesMu.Lock()
-	nodesLoadLocked()
-	for _, r := range nodesF.Nodes {
-		if nodeSessions[r.ID] != nil && !r.Held {
-			ids = append(ids, r.ID)
-		}
-	}
-	nodesMu.Unlock()
+	ids := nodeOnlineIDs()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	out := []nodeFleetCustomer{}

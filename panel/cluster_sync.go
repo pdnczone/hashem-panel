@@ -268,7 +268,7 @@ func syncOpen(secret, sealed string) (string, error) {
 func meshAuthed(w http.ResponseWriter, r *http.Request, limit int64) (ClusterConfig, HubPeer, []byte, bool) {
 	c := loadClusterConfig()
 	body, err := io.ReadAll(io.LimitReader(r.Body, limit))
-	if err != nil || c.Secret == "" || meshVerify(c.Secret, r.Header, body, time.Now()) != nil {
+	if err != nil || c.Secret == "" || meshVerifyFor(c.Secret, "req:"+r.URL.Path, r.Header, body, time.Now()) != nil {
 		http.NotFound(w, r)
 		return c, HubPeer{}, nil, false
 	}
@@ -514,13 +514,20 @@ func syncUpdateAdvice() string {
 // meshCall sends a signed request to another hub and decodes its signed answer.
 func meshCall(h HubPeer, secret, path string, in, out any, timeout time.Duration) error {
 	body, _ := json.Marshal(in)
-	req, err := http.NewRequest("POST", strings.TrimRight(h.URL, "/")+meshRoutePrefix+path, bytes.NewReader(body))
+	reqPath := meshRoutePrefix + path
+	req, err := http.NewRequest("POST", strings.TrimRight(h.URL, "/")+reqPath, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	meshSetSig(req.Header, secret, body)
-	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	meshSetSigFor(req.Header, secret, "req:"+reqPath, body)
+	cli := &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := cli.Do(req)
 	if err != nil {
 		return meshUnreachable{err}
 	}

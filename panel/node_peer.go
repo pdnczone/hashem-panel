@@ -123,7 +123,9 @@ func nodePeerServe(raw json.RawMessage) (json.RawMessage, error) {
 // ---- the central: who an IP is, and passing a call on ----
 
 // nodePeerTarget finds the server at ip among this central's: its node id,
-// 0 for the central itself, -1 for none (or one not approved yet).
+// 0 for the central itself, -1 for none (or ambiguous / not approved yet).
+// Checks the central itself first, prefers the observed remote address over
+// self-reported Info.PublicIP, and returns -1 if multiple nodes match.
 func nodePeerTarget(ip string, except int) int {
 	want := net.ParseIP(strings.Trim(ip, "[]"))
 	if want == nil {
@@ -136,17 +138,35 @@ func nodePeerTarget(ip string, except int) int {
 		got := net.ParseIP(strings.Trim(s, "[]"))
 		return got != nil && got.Equal(want)
 	}
+	if except != 0 && same(detectPublicIPCached()) {
+		return 0
+	}
 	nodesMu.Lock()
 	nodesLoadLocked()
+	addrHit, addrCount := -1, 0
+	pubHit, pubCount := -1, 0
 	for _, rec := range nodesF.Nodes {
-		if rec.ID != except && !rec.Held && (same(rec.Info.PublicIP) || same(rec.Addr)) {
-			nodesMu.Unlock()
-			return rec.ID
+		if rec.ID == except || rec.Held {
+			continue
+		}
+		if same(rec.Addr) {
+			addrHit = rec.ID
+			addrCount++
+		}
+		if same(rec.Info.PublicIP) {
+			pubHit = rec.ID
+			pubCount++
 		}
 	}
 	nodesMu.Unlock()
-	if except != 0 && same(detectPublicIPCached()) {
-		return 0
+	if addrCount == 1 {
+		return addrHit
+	}
+	if addrCount > 1 {
+		return -1
+	}
+	if pubCount == 1 {
+		return pubHit
 	}
 	return -1
 }
@@ -189,13 +209,6 @@ func nodeServeAsk(s *nodeSession, fr nodeFrame) {
 	}
 	if fr.Method != "peer" {
 		answer(nil, fmt.Errorf("this central (%s) does not know %q: update it", panelVersion, fr.Method))
-		return
-	}
-	select {
-	case s.asks <- struct{}{}:
-		defer func() { <-s.asks }()
-	default:
-		answer(nil, errors.New("the central is busy with this node's requests: try again in a moment"))
 		return
 	}
 	var q nodePeerReq
@@ -385,6 +398,12 @@ func peerChannelCall(ips []string, method, path, secret string, body []byte, tim
 				continue
 			}
 			q.From = detectPublicIPCached()
+			if q.From == "" {
+				q.From = savedPublicIP()
+			}
+			if q.From == "" {
+				q.From = "127.0.0.1"
+			}
 			res, cerr = nodePeerDeliver(ctx, id, q)
 		} else {
 			q.To = ip

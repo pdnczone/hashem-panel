@@ -738,19 +738,23 @@ func signedReq(t *testing.T, path, secret string, b meshBeat) *http.Request {
 	t.Helper()
 	body, _ := json.Marshal(b)
 	r := httptest.NewRequest("POST", path, bytes.NewReader(body))
-	meshSetSig(r.Header, secret, body)
+	meshSetSigFor(r.Header, secret, "req:"+path, body)
 	return r
 }
 
 func TestMeshSignVerify(t *testing.T) {
 	h := http.Header{}
 	body := []byte(`{"id":"x"}`)
-	meshSetSig(h, "k1", body)
+	meshSetSigFor(h, "k1", "req:/_hc/beat", body)
 	now := time.Now()
-	if err := meshVerify("k1", h, body, now); err != nil {
+	// Cross-endpoint replay must be rejected before consuming nonce.
+	if err := meshVerifyFor("k1", "req:/_hc/update", h, body, now); err == nil {
+		t.Fatal("cross-endpoint replay (/beat -> /update) accepted")
+	}
+	if err := meshVerifyFor("k1", "req:/_hc/beat", h, body, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := meshVerify("k1", h, body, now); err == nil || !strings.Contains(err.Error(), "replayed") {
+	if err := meshVerifyFor("k1", "req:/_hc/beat", h, body, now); err == nil || !strings.Contains(err.Error(), "replayed") {
 		t.Fatalf("replay accepted: %v", err)
 	}
 	h2 := http.Header{}

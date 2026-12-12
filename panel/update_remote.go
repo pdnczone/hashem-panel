@@ -282,10 +282,13 @@ func remoteTargets(fresh bool) []remoteTarget {
 	}
 	tun := remoteTunnels()
 	var wg sync.WaitGroup
+	lim := make(chan struct{}, nodeFleetParallel)
 	for i := range tun {
 		wg.Add(1)
 		go func(t *remoteTarget) {
 			defer wg.Done()
+			lim <- struct{}{}
+			defer func() { <-lim }()
 			ans, err := remoteUpdCall(t.tunnel, remoteUpdReq{Check: true}, remoteUpdCheckTO)
 			switch {
 			case err != nil:
@@ -515,7 +518,10 @@ func handleRemoteUpdatePost(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-UPDATE-11", "a server asked for is not one of this server's linked hubs or tunnels")
 		return
 	}
-	if err := remoteUpdateStart(pick, cfg.Username, ClientIP(r)); err != nil {
+	mu.Lock()
+	user := cfg.Username
+	mu.Unlock()
+	if err := remoteUpdateStart(pick, user, ClientIP(r)); err != nil {
 		writeAPIError(w, r, "E-UPDATE-11", err.Error())
 		return
 	}

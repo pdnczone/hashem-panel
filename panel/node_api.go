@@ -842,6 +842,9 @@ func nodeSSHStart(self nodeSelf, req nodeRequest) (nodeSSHResult, error) {
 	}
 	if name == "" {
 		name = req.Host
+		if r := []rune(name); len(r) > nodeNameMax {
+			name = string(r[:nodeNameMax])
+		}
 		if n, err := nodeCleanName(name); err == nil {
 			name = n
 		}

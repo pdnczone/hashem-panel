@@ -227,20 +227,40 @@ var (
 	meshMu     sync.Mutex
 	meshState  = map[string]*hubRT{}
 	meshNonces = map[string]time.Time{}
-	meshClient = &http.Client{Timeout: 2500 * time.Millisecond}
+	meshClient = &http.Client{
+		Timeout: 2500 * time.Millisecond,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 )
 
 // ---- signing ----
 
 func meshSign(secret, ts, nonce string, body []byte) string {
+	return meshSignFor(secret, "", ts, nonce, body)
+}
+
+// meshSignFor binds the HMAC to a route scope (e.g. "req:/_hc/beat") so a
+// signed beat intercepted on plain HTTP cannot be replayed to /_hc/update,
+// /_hc/pull, or /_hc/hello.
+func meshSignFor(secret, scope, ts, nonce string, body []byte) string {
 	m := hmac.New(sha256.New, []byte(secret))
+	if scope != "" {
+		m.Write([]byte(scope + "\n"))
+	}
 	m.Write([]byte(ts + "\n" + nonce + "\n"))
 	m.Write(body)
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// meshVerify checks the signature headers of a request or answer.
+// meshVerify checks the signature headers of an answer (unscoped).
 func meshVerify(secret string, h http.Header, body []byte, now time.Time) error {
+	return meshVerifyFor(secret, "", h, body, now)
+}
+
+// meshVerifyFor checks the signature headers bound to scope (requests pass "req:" + path).
+func meshVerifyFor(secret, scope string, h http.Header, body []byte, now time.Time) error {
 	if secret == "" {
 		return fmt.Errorf("no cluster secret")
 	}
@@ -252,7 +272,7 @@ func meshVerify(secret string, h http.Header, body []byte, now time.Time) error 
 	if d := now.Sub(time.Unix(sec, 0)); d > meshMaxSkew || d < -meshMaxSkew {
 		return fmt.Errorf("clock differs by %s (set NTP on both hubs)", d.Round(time.Second))
 	}
-	want := meshSign(secret, ts, nonce, body)
+	want := meshSignFor(secret, scope, ts, nonce, body)
 	if subtle.ConstantTimeCompare([]byte(want), []byte(sig)) != 1 {
 		return fmt.Errorf("bad signature (different cluster secret)")
 	}
@@ -271,22 +291,27 @@ func meshVerify(secret string, h http.Header, body []byte, now time.Time) error 
 }
 
 func meshSetSig(h http.Header, secret string, body []byte) {
+	meshSetSigFor(h, secret, "", body)
+}
+
+func meshSetSigFor(h http.Header, secret, scope string, body []byte) {
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	nonce := randHex(12)
 	h.Set("X-Hashem-Ts", ts)
 	h.Set("X-Hashem-Nonce", nonce)
-	h.Set("X-Hashem-Sig", meshSign(secret, ts, nonce, body))
+	h.Set("X-Hashem-Sig", meshSignFor(secret, scope, ts, nonce, body))
 }
 
 // meshPost sends a signed beat to another hub and returns its signed answer.
 func meshPost(url, path, secret string, beat meshBeat) (meshBeat, float64, error) {
 	body, _ := json.Marshal(beat)
-	req, err := http.NewRequest("POST", strings.TrimRight(url, "/")+meshRoutePrefix+path, bytes.NewReader(body))
+	reqPath := meshRoutePrefix + path
+	req, err := http.NewRequest("POST", strings.TrimRight(url, "/")+reqPath, bytes.NewReader(body))
 	if err != nil {
 		return meshBeat{}, 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	meshSetSig(req.Header, secret, body)
+	meshSetSigFor(req.Header, secret, "req:"+reqPath, body)
 	start := time.Now()
 	resp, err := meshClient.Do(req)
 	if err != nil {
@@ -329,7 +354,10 @@ func meshSelfURL(c ClusterConfig) string {
 	if ip == "" {
 		return ""
 	}
-	return "http://" + net.JoinHostPort(ip, strconv.Itoa(cfg.Port))
+	mu.Lock()
+	port := cfg.Port
+	mu.Unlock()
+	return "http://" + net.JoinHostPort(ip, strconv.Itoa(port))
 }
 
 // meshSelfBeat describes this hub.
@@ -338,7 +366,10 @@ func meshSelfBeat(c ClusterConfig) meshBeat {
 	if ip == "" {
 		ip = detectPublicIPCached()
 	}
-	b := meshBeat{ID: c.NodeID, Name: c.Name, IP: ip, IP6: meshIP6(), Port: cfg.Port, Pools: map[string]meshPoolState{}, Version: panelVersion}
+	mu.Lock()
+	port := cfg.Port
+	mu.Unlock()
+	b := meshBeat{ID: c.NodeID, Name: c.Name, IP: ip, IP6: meshIP6(), Port: port, Pools: map[string]meshPoolState{}, Version: panelVersion}
 	clusterRT.mu.Lock()
 	anyOK, pools := false, 0
 	for _, p := range c.Pools {
@@ -560,7 +591,7 @@ func meshAdopt(c ClusterConfig, mc meshCode) error {
 func handleMeshAdopt(w http.ResponseWriter, r *http.Request) {
 	c := loadClusterConfig()
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<12))
-	if err != nil || c.Secret == "" || meshVerify(c.Secret, r.Header, body, time.Now()) != nil {
+	if err != nil || c.Secret == "" || meshVerifyFor(c.Secret, "req:"+r.URL.Path, r.Header, body, time.Now()) != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -612,11 +643,17 @@ func handleMeshAdopt(w http.ResponseWriter, r *http.Request) {
 // hub that added this one by its code knows the rest of the cluster). Each
 // is kept only when it answers a signed hello as itself.
 func meshMeet(hubs []HubPeer) {
+	if len(hubs) > 32 {
+		hubs = hubs[:32]
+	}
 	c := loadClusterConfig()
 	self := meshSelfBeat(c)
 	selfURL := meshSelfURL(c)
 	for _, o := range hubs {
 		if o.ID == "" || o.ID == c.NodeID || o.URL == "" || meshSameURL(o.URL, selfURL) {
+			continue
+		}
+		if !strings.HasPrefix(o.URL, "http://") && !strings.HasPrefix(o.URL, "https://") {
 			continue
 		}
 		known := false
@@ -837,7 +874,7 @@ func meshHandler(hello bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := loadClusterConfig()
 		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
-		if err != nil || c.Secret == "" || meshVerify(c.Secret, r.Header, body, time.Now()) != nil {
+		if err != nil || c.Secret == "" || meshVerifyFor(c.Secret, "req:"+r.URL.Path, r.Header, body, time.Now()) != nil {
 			http.NotFound(w, r)
 			return
 		}

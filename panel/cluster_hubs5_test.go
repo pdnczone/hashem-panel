@@ -28,7 +28,7 @@ func fakeHub(t *testing.T, secret string, answer func(path string, body []byte) 
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if meshVerify(secret, r.Header, body, time.Now()) != nil {
+		if meshVerifyFor(secret, "req:"+r.URL.Path, r.Header, body, time.Now()) != nil {
 			http.NotFound(w, r)
 			return
 		}

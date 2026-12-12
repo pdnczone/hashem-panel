@@ -20,8 +20,9 @@ const syncTestSecret = "0123456789abcdef0123456789abcdef"
 func syncSigned(t *testing.T, path string, body any) *http.Request {
 	t.Helper()
 	raw, _ := json.Marshal(body)
-	r := httptest.NewRequest(http.MethodPost, meshRoutePrefix+path, bytes.NewReader(raw))
-	meshSetSig(r.Header, syncTestSecret, raw)
+	reqPath := meshRoutePrefix + path
+	r := httptest.NewRequest(http.MethodPost, reqPath, bytes.NewReader(raw))
+	meshSetSigFor(r.Header, syncTestSecret, "req:"+reqPath, raw)
 	return r
 }
 
@@ -256,7 +257,7 @@ func (f *fakeSyncHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := make([]byte, 1<<16)
 	n, _ := r.Body.Read(body)
 	body = body[:n]
-	if meshVerify(syncTestSecret, r.Header, body, time.Now()) != nil {
+	if meshVerifyFor(syncTestSecret, "req:"+r.URL.Path, r.Header, body, time.Now()) != nil {
 		http.NotFound(w, r)
 		return
 	}

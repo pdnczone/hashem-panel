@@ -161,7 +161,7 @@ func joinedHubsView() []joinedHub {
 			for _, sk := range socks {
 				rp := int(sk.Remote.Port())
 				ra := sk.Remote.Addr().String()
-				if sk.Proto == "tcp" && sk.State == sockEstablished && (rp == h.Port || rp == h.Port+2) && (ra == h.IranPub || ra == h.IranGre) {
+				if sk.Proto == "tcp" && sk.State == sockEstablished && slices.Contains(controlPorts(h.Port), rp) && (ra == normHost(h.IranPub) || ra == normHost(h.IranGre)) {
 					h.Session = true
 				}
 			}

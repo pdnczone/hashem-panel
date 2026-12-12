@@ -342,10 +342,12 @@ func dnsTick(c ClusterConfig) {
 	var got, extra []string
 	var err error
 	if hook {
-		dnsMu.Lock()
-		dnsLastSig = sig
-		dnsMu.Unlock()
 		got, err = dnsWebhookW(c, want, weights, false)
+		if err == nil {
+			dnsMu.Lock()
+			dnsLastSig = sig
+			dnsMu.Unlock()
+		}
 	} else {
 		hubIPs := dnsKnownIPs(c)
 		for _, ip := range c.DNS.Owned {
