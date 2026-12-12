@@ -825,7 +825,6 @@ func main() {
 	startUsagePersistence(histStop)
 	startSnapshotCollector(context.Background())
 	startSdWatchdog(context.Background())
-	go startHTTPSListener()
 	startTLSRenewWatcher()
 	go startPeerSyncWorker()
 	startupHousekeeping()
@@ -851,15 +850,19 @@ func main() {
 	if err != nil {
 		next := pickFreePort(cfg.Port + 1)
 		log.Printf("panel port %d busy — auto-switched to %d (saved to panel.json)", cfg.Port, next)
+		mu.Lock()
 		cfg.Port = next
 		saveCfg()
-		addr = fmt.Sprintf(":%d", cfg.Port)
+		mu.Unlock()
+		addr = fmt.Sprintf(":%d", next)
 		log.Printf("gre-panel listening on %s under /%s", addr, cfg.BasePath)
 		ln, err = net.Listen("tcp", addr)
 		if err != nil {
 			log.Fatal(err)
 		}
 	}
+	// Start HTTPS after HTTP bind so ports never race during startup.
+	go startHTTPSListener()
 	// after the busy-port switch: the sold relays' plugin calls go to cfg.Port
 	go startCustomersLoop()
 	go startRouteBridges() // Telegram / Cloudflare routes that go out through a chosen tunnel
@@ -885,11 +888,13 @@ func main() {
 	go func() {
 		<-sigc
 		close(histStop)
+		flushHistoryIfDirty()
 		limitsFlush()
 		customersFlush()
 		time.Sleep(300 * time.Millisecond) // let the final history write finish
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
+		stopHTTPSListener()
 		_ = srv.Shutdown(ctx)
 	}()
 	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {

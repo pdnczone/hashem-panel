@@ -37,6 +37,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/creack/pty"
@@ -68,10 +69,23 @@ type termSess struct {
 	pty       *os.File
 	cmd       *exec.Cmd
 	conn      *websocket.Conn
+	writeMu   sync.Mutex
 	lastIn    time.Time
 	started   time.Time
 	closed    chan struct{}
 	closeOnce sync.Once
+}
+
+func (s *termSess) writeJSON(v any) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return s.conn.WriteJSON(v)
+}
+
+func (s *termSess) sendErr(code, detail string) {
+	info := errCatalog[code]
+	_ = s.writeJSON(termMsg{V: termProtoV, T: "err", Code: code, Msg: detail, D: info.Hint})
 }
 
 var termCur *termSess
@@ -113,46 +127,54 @@ func termSessID() string {
 }
 
 func termClose(s *termSess) {
-	s.closeOnce.Do(func() { close(s.closed) })
-	termMu.Lock()
-	if termCur == s {
-		termCur = nil
-	}
-	termMu.Unlock()
-	_ = s.conn.Close()
-	_ = s.pty.Close()
-	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-		_, _ = s.cmd.Process.Wait()
-	}
+	s.closeOnce.Do(func() {
+		close(s.closed)
+		termMu.Lock()
+		if termCur == s {
+			termCur = nil
+		}
+		termMu.Unlock()
+		_ = s.conn.Close()
+		if s.pty != nil {
+			_ = s.pty.Close()
+		}
+		if s.cmd != nil && s.cmd.Process != nil {
+			// Kill the whole session process group created by pty.StartWithSize.
+			_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+			_ = s.cmd.Process.Kill()
+			_ = s.cmd.Wait()
+		}
+	})
 }
 
 func termSendErr(conn *websocket.Conn, code, detail string) {
-	info, ok := errCatalog[code]
-	msg := detail
-	if !ok {
-		msg = detail
-	}
-	_ = conn.WriteJSON(termMsg{V: termProtoV, T: "err", Code: code, Msg: msg, D: info.Hint})
+	info := errCatalog[code]
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	_ = conn.WriteJSON(termMsg{V: termProtoV, T: "err", Code: code, Msg: detail, D: info.Hint})
 }
 
 // redactTermLine strips likely secrets before audit logging: tokens after
-// KEY=/--token/p -p flags, and any 20+ char base64-ish blob.
+// KEY=/--token/-p flags, plus general log secret patterns.
 func redactTermLine(line string) string {
 	fields := strings.Fields(line)
 	for i, f := range fields {
 		lf := strings.ToLower(f)
-		if strings.HasPrefix(lf, "token=") || strings.HasPrefix(lf, "password=") || strings.HasPrefix(lf, "passwd=") {
+		if strings.HasPrefix(lf, "token=") || strings.HasPrefix(lf, "password=") || strings.HasPrefix(lf, "passwd=") ||
+			strings.HasPrefix(lf, "secret=") || strings.HasPrefix(lf, "key=") || strings.HasPrefix(lf, "api_key=") {
 			if eq := strings.Index(f, "="); eq >= 0 {
 				fields[i] = f[:eq+1] + "***"
 			}
 			continue
 		}
-		if (lf == "-p" || lf == "--token" || lf == "--password" || lf == "--passwd") && i+1 < len(fields) {
+		if strings.HasPrefix(lf, "-p") && len(f) > 2 && !strings.HasPrefix(lf, "--") {
+			fields[i] = "-p***"
+			continue
+		}
+		if (lf == "-p" || lf == "--token" || lf == "--password" || lf == "--passwd" || lf == "--secret") && i+1 < len(fields) {
 			fields[i+1] = "***"
 		}
 	}
-	out := strings.Join(fields, " ")
+	out := redactLogSecrets(strings.Join(fields, " "))
 	if len(out) > 220 {
 		out = out[:220] + "…"
 	}
@@ -219,17 +241,32 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 		closed:  make(chan struct{}),
 	}
 	termMu.Lock()
+	if termCur != nil {
+		termMu.Unlock()
+		termSendErr(conn, "E-TERM-07", "")
+		_ = conn.Close()
+		_ = pf.Close()
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+		return
+	}
 	termCur = s
 	termMu.Unlock()
 
+	mu.Lock()
+	curUser := cfg.Username
+	mu.Unlock()
 	clientIP := ClientIP(r)
-	LogSecurityAudit("terminal_connect", cfg.Username, clientIP, "session="+s.id)
+	LogSecurityAudit("terminal_connect", curUser, clientIP, "session="+s.id)
 
-	// Interactive warning banner informing operator of monitoring
-	warnBanner := fmt.Sprintf("\r\n\x1b[1;33m*** NOTICE: Terminal session opened for user '%s' from %s. Session ID: %s. All commands are audited. ***\x1b[0m\r\n\r\n", cfg.Username, clientIP, s.id)
-	_, _ = pf.Write([]byte(warnBanner))
+	_ = s.writeJSON(termMsg{V: termProtoV, T: "hello", D: s.id})
 
-	_ = conn.WriteJSON(termMsg{V: termProtoV, T: "hello", D: s.id})
+	// Send warning banner directly to the browser display, never to PTY stdin.
+	warnBanner := fmt.Sprintf("\r\n\x1b[1;33m*** NOTICE: Terminal session opened for user '%s' from %s. Session ID: %s. All commands are audited. ***\x1b[0m\r\n\r\n", curUser, clientIP, s.id)
+	_ = s.writeJSON(termMsg{V: termProtoV, T: "out", D: base64.StdEncoding.EncodeToString([]byte(warnBanner))})
 
 	// pty -> ws pump.
 	go func() {
@@ -253,7 +290,7 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 				if cmd.ProcessState != nil {
 					code = cmd.ProcessState.ExitCode()
 				}
-				_ = conn.WriteJSON(termMsg{V: termProtoV, T: "exit", D: s.id, Cols: code})
+				_ = s.writeJSON(termMsg{V: termProtoV, T: "exit", D: s.id, Cols: code})
 				termClose(s)
 				return
 			}
@@ -261,8 +298,7 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 			// as it is read, so a "pending bytes" counter could never exceed
 			// one 8 KB read and its 256 KB limit never fired (L5).
 			out := termMsg{V: termProtoV, T: "out", D: base64.StdEncoding.EncodeToString(buf[:n])}
-			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := conn.WriteJSON(out); err != nil {
+			if err := s.writeJSON(out); err != nil {
 				termClose(s)
 				return
 			}
@@ -283,13 +319,13 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 				age := now.Sub(s.started)
 				termMu.Unlock()
 				if age > termMaxAge {
-					termSendErr(conn, "E-TERM-09", "")
+					s.sendErr("E-TERM-09", "")
 					recordError("E-TERM-09", "WS "+r.URL.Path, "session "+s.id+" reached 30m cap")
 					termClose(s)
 					return
 				}
 				if idle > termIdleKill {
-					termSendErr(conn, "E-TERM-08", "")
+					s.sendErr("E-TERM-08", "")
 					recordError("E-TERM-08", "WS "+r.URL.Path, "session "+s.id+" idle 10m, killed")
 					termClose(s)
 					return
@@ -301,7 +337,7 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 	// ws -> pty pump (this goroutine owns conn reads).
 	var lineBuf strings.Builder
 	defer func() {
-		LogSecurityAudit("terminal_disconnect", cfg.Username, clientIP, "session="+s.id)
+		LogSecurityAudit("terminal_disconnect", curUser, clientIP, "session="+s.id)
 		termClose(s)
 	}()
 	conn.SetReadLimit(64 * 1024)
@@ -351,7 +387,7 @@ func handleTermWS(w http.ResponseWriter, r *http.Request) {
 						red := redactTermLine(lineBuf.String())
 						if strings.TrimSpace(red) != "" {
 							recordError("E-TERM-00", "WS "+r.URL.Path, "session "+s.id+": "+red)
-							LogSecurityAudit("terminal_command", cfg.Username, clientIP, "session="+s.id+" cmd="+red)
+							LogSecurityAudit("terminal_command", curUser, clientIP, "session="+s.id+" cmd="+red)
 						}
 						lineBuf.Reset()
 					}

@@ -95,11 +95,11 @@ func tlsReadCustomBody(r *http.Request) (*tlsCustomSource, string) {
 		if body.CertPath == "" || body.KeyPath == "" {
 			return nil, "both cert_path and key_path are required"
 		}
-		cert, err := os.ReadFile(filepath.Clean(body.CertPath))
+		cert, err := readRegularFileLimited(filepath.Clean(body.CertPath), maxRequestBodyBytes)
 		if err != nil {
 			return nil, "cannot read cert file: " + err.Error()
 		}
-		key, err := os.ReadFile(filepath.Clean(body.KeyPath))
+		key, err := readRegularFileLimited(filepath.Clean(body.KeyPath), maxRequestBodyBytes)
 		if err != nil {
 			return nil, "cannot read key file: " + err.Error()
 		}
@@ -107,6 +107,32 @@ func tlsReadCustomBody(r *http.Request) (*tlsCustomSource, string) {
 	default:
 		return nil, "nothing to install (paste cert/key, upload files, or send cert_path/key_path)"
 	}
+}
+
+func readRegularFileLimited(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("not a regular file")
+	}
+	if fi.Size() > maxBytes {
+		return nil, fmt.Errorf("file exceeds %d byte limit", maxBytes)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("file exceeds %d byte limit", maxBytes)
+	}
+	return data, nil
 }
 
 // tlsInstallCustom validates the pair, backs up the old files, installs, and
@@ -124,14 +150,17 @@ func tlsInstallCustom(src *tlsCustomSource) (map[string]any, string) {
 			issuer = c.Issuer.CommonName
 		}
 	}
+	tlsOpMu.Lock()
 	backupTLSCerts()
 	_ = os.MkdirAll(tlsDir(), 0700)
-	if err := os.WriteFile(tlsCertFile(), src.cert, 0600); err != nil {
+	if err := writeFileAtomic(tlsCertFile(), src.cert, 0600); err != nil {
 		rollbackTLSCerts()
+		tlsOpMu.Unlock()
 		return nil, "cannot write certificate: " + err.Error()
 	}
-	if err := os.WriteFile(tlsKeyFile(), src.key, 0600); err != nil {
+	if err := writeFileAtomic(tlsKeyFile(), src.key, 0600); err != nil {
 		rollbackTLSCerts()
+		tlsOpMu.Unlock()
 		return nil, "cannot write key: " + err.Error()
 	}
 	meta := tlsMeta{
@@ -141,8 +170,9 @@ func tlsInstallCustom(src *tlsCustomSource) (map[string]any, string) {
 		Issuer:   issuer,
 		Source:   tlsSourceCustom,
 	}
-	_ = os.WriteFile(tlsMetaFile(), mustJSON(meta), 0600)
+	_ = writeFileAtomic(tlsMetaFile(), mustJSON(meta), 0600)
 	clearTLSBackups()
+	tlsOpMu.Unlock()
 	startHTTPSListener()
 	return map[string]any{
 		"status":     "ok",

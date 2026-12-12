@@ -68,6 +68,7 @@ func EnsureCA(caFile, keyFile string) (ca *x509.Certificate, caKey *ecdsa.Privat
 		BasicConstraintsValid: true,
 		IsCA:                  true,
 		MaxPathLen:            0,
+		MaxPathLenZero:        true,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {

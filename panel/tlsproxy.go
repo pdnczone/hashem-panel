@@ -48,8 +48,11 @@ func tlsProxyCmd(args []string) int {
 	return 0
 }
 
+const tlsProxyMaxConns = 512
+
 // serveTLSProxy accepts on ln and pipes each connection to target.
 func serveTLSProxy(ln net.Listener, target string) {
+	sem := make(chan struct{}, tlsProxyMaxConns)
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -58,12 +61,31 @@ func serveTLSProxy(ln net.Listener, target string) {
 			}
 			return
 		}
-		go pipeTo(c, target)
+		select {
+		case sem <- struct{}{}:
+			go func(conn net.Conn) {
+				defer func() { <-sem }()
+				pipeTo(conn, target)
+			}(c)
+		default:
+			_ = c.Close()
+		}
+	}
+}
+
+func enableTCPKeepAlive(c net.Conn) {
+	if tc, ok := c.(*tls.Conn); ok {
+		c = tc.NetConn()
+	}
+	if t, ok := c.(*net.TCPConn); ok {
+		_ = t.SetKeepAlive(true)
+		_ = t.SetKeepAlivePeriod(30 * time.Second)
 	}
 }
 
 func pipeTo(c net.Conn, target string) {
 	defer c.Close()
+	enableTCPKeepAlive(c)
 	// Bound the TLS handshake so stalled/scanner connections don't pile up.
 	if tc, ok := c.(*tls.Conn); ok {
 		_ = tc.SetDeadline(time.Now().Add(10 * time.Second))
@@ -77,23 +99,20 @@ func pipeTo(c net.Conn, target string) {
 		return
 	}
 	defer up.Close()
-	for _, x := range []net.Conn{c, up} {
-		if t, ok := x.(*net.TCPConn); ok {
-			_ = t.SetKeepAlive(true)
-			_ = t.SetKeepAlivePeriod(30 * time.Second)
-		}
-	}
+	enableTCPKeepAlive(up)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
 		_, _ = io.Copy(dst, src)
-		// half-close so the peer sees EOF but the other direction can drain
+		// Half-close dst, and put a short read deadline on dst so a dead peer
+		// cannot leave the reverse io.Copy goroutine leaked forever.
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
 		} else {
 			_ = dst.Close()
 		}
+		_ = dst.SetReadDeadline(time.Now().Add(5 * time.Second))
 	}
 	go cp(up, c)
 	go cp(c, up)
