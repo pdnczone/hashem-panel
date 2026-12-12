@@ -3,6 +3,10 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
+## Unreleased
+
+- **Edit tunnel: removing the first port no longer fails with "ports list is empty" (E-PEER-07).** When the plain port was removed and only ranges or mappings were left (`1051-1060`, `2083=8443`), the panel read no port numbers from the list and refused to save. It now reads them from the entries; only a list with nothing in it is refused.
+
 ## v3.3.0 — 2026-12-11
 
 **Licensing: Hashem is proprietary from this version on, a panel checks in with the author's license service (licensed ones by license, free ones as an anonymous count), and Sentinel 1.4.1 stops calling a working config down over one refused probe URL.** Run `hashem update`.

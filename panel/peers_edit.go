@@ -220,7 +220,10 @@ func (p *peerPatchRequest) UnmarshalJSON(data []byte) error {
 	if len(raw.Ports) > 0 {
 		nums, raws, ok := parsePorts(raw.Ports)
 		if ok {
-			if p.Ports == nil || len(*p.Ports) == 0 {
+			// Ranges and mappings ("1051-1060", "2083=8443") give no plain
+			// number: their numeric list comes from the raw entries in the
+			// handler. Only a list with no entries is an empty one.
+			if (p.Ports == nil || len(*p.Ports) == 0) && (len(nums) > 0 || len(raws) == 0) {
 				p.Ports = &nums
 			}
 			if p.RawPorts == nil || len(*p.RawPorts) == 0 {

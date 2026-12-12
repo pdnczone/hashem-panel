@@ -224,3 +224,40 @@ func TestMaxPeersDefaultAndOverride(t *testing.T) {
 		t.Fatalf("GRE_MAX_PEERS override ignored")
 	}
 }
+
+// The Edit dialog sends every entry it keeps as one "ports" string. When
+// the plain port (usually the first one, the tunnel's own) was removed and
+// only ranges or mappings were left, the numbers parsed from it were none,
+// and the patch failed with "ports list is empty" (E-PEER-07). Ranges and
+// mappings name ports too: only a list with no entries at all is empty.
+func TestPeerPatchPortsWithoutPlainPort(t *testing.T) {
+	for _, body := range []string{
+		`{"id":1,"ports":"1051-1060"}`,
+		`{"id":1,"ports":"2083=8443, 10000-10050"}`,
+		`{"id":1,"ports":["10000-10050=443"]}`,
+	} {
+		var req peerPatchRequest
+		if err := json.Unmarshal([]byte(body), &req); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		if req.Ports != nil && len(*req.Ports) == 0 {
+			t.Errorf("%s: decoded as an empty port list", body)
+		}
+		if req.RawPorts == nil || len(*req.RawPorts) == 0 {
+			t.Errorf("%s: the entries were lost: %v", body, req.RawPorts)
+		}
+		rr := httptest.NewRecorder()
+		handlePeersPatch(rr, httptest.NewRequest("PATCH", "/api/peers", strings.NewReader(body)))
+		if strings.Contains(rr.Body.String(), "list is empty") {
+			t.Errorf("%s: %d %s", body, rr.Code, rr.Body.String())
+		}
+	}
+	// a list that is really empty is still refused
+	for _, body := range []string{`{"id":1,"ports":""}`, `{"id":1,"ports":[]}`} {
+		rr := httptest.NewRecorder()
+		handlePeersPatch(rr, httptest.NewRequest("PATCH", "/api/peers", strings.NewReader(body)))
+		if rr.Code != 400 || !strings.Contains(rr.Body.String(), "list is empty") {
+			t.Errorf("%s: want an empty-list error, got %d %s", body, rr.Code, rr.Body.String())
+		}
+	}
+}
