@@ -5,6 +5,7 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+- **Nodes: `hashem node-join --core` installs the tunnel cores too.** On a server without Hashem it installed only the node core. The system tools and the FRP and Backhaul binaries were fetched later, inside the central's first tunnel job, where a slow or blocked GitHub failed the tunnel. Now the join fetches them right after the core (each tried twice), like the full installer. If a download still fails, the node joins anyway and prints what to run (`hashem download-cores`). (Fxnvd, #32)
 - **Edit tunnel: removing the first port no longer fails with "ports list is empty" (E-PEER-07).** When the plain port was removed and only ranges or mappings were left (`1051-1060`, `2083=8443`), the panel read no port numbers from the list and refused to save. It now reads them from the entries; only a list with nothing in it is refused.
 
 ## v3.3.0 — 2026-12-11

@@ -10,7 +10,7 @@ fail=0
 check() { if [[ "$2" != "$3" ]]; then echo "FAIL: $1 (want [$2] got [$3])"; fail=1; else echo "ok:   $1"; fi; }
 ext() { awk -v n="$1" '$0 ~ "^"n"\\(\\) \\{" {p=1} p {print} p && /^}/ {exit}' hashem.sh; }
 RED='' NC='' GREEN='' YELLOW='' CYAN='' BOLD=''
-for fn in panel_supports cli_node cli_node_join node_migrate_hint; do eval "$(ext "$fn")"; done
+for fn in panel_supports cli_node cli_node_join node_migrate_hint node_core_prefetch; do eval "$(ext "$fn")"; done
 PANEL_BIN="$T/gre-panel"
 LOG="$T/log"
 fake_panel() { # $1 = new|old
@@ -71,6 +71,31 @@ cli_node_join hn1.abc --name y >/dev/null
 check "a first node build (no stdin): the code as an argument" "panel node join hn1.abc --name y" "$(cat "$LOG")"
 check "usage says - is the code on stdin" 1 "$(grep -c '^  hashem node-join <hn1.code | ->' hashem.sh)"
 check "dispatch has node-join" 1 "$(grep -c '^        node-join) shift; cli_node_join' hashem.sh)"
+
+# --core on a server without Hashem: the node core, then (as the full
+# installer does) the system tools and the FRP and Backhaul cores, then the
+# join. They used to be fetched only when the central made the first tunnel.
+panel_is_core() { return 0; }
+install_panel() { echo "install_panel" >> "$LOG"; fake_panel new; }
+ensure_dependencies_smart() { echo "deps" >> "$LOG"; }
+install_frp_binaries() { echo "frp $1" >> "$LOG"; }
+install_backhaul_binaries() { echo "backhaul" >> "$LOG"; }
+rm -f "$PANEL_BIN"; : > "$LOG"
+out=$(cli_node_join hn1.core --core)
+check "--core: core, tools, cores, then join" "install_panel|deps|frp all|backhaul|panel node join - <hn1.core" "$(paste -sd'|' "$LOG")"
+check "--core: says the cores are ready" 1 "$(grep -c 'FRP and Backhaul are ready' <<<"$out")"
+# a download that fails twice: the join still goes on, and it says what to run
+install_frp_binaries() { echo "frp $1" >> "$LOG"; return 1; }
+rm -f "$PANEL_BIN"; : > "$LOG"
+out=$(cli_node_join hn1.core --core); rc=$?
+check "a failed FRP download: tried twice, the join goes on" "install_panel|deps|frp all|frp all|backhaul|panel node join - <hn1.core" "$(paste -sd'|' "$LOG")"
+check "a failed FRP download: the join still succeeds" 0 "$rc"
+check "a failed FRP download: says what to run" 1 "$(grep -c 'Could not download: FRP.*hashem download-cores' <<<"$out")"
+# a server that has the panel already: nothing is fetched
+: > "$LOG"
+cli_node_join hn1.core --core >/dev/null
+check "--core with a panel installed: no prefetch" "panel node join - <hn1.core" "$(paste -sd'|' "$LOG")"
+unset -f panel_is_core ensure_dependencies_smart install_frp_binaries install_backhaul_binaries
 
 # the move-to-nodes hint after an update: once, only on an Iran panel with
 # foreign servers, never on a node or after "Don't ask again"

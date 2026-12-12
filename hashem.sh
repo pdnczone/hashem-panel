@@ -12714,6 +12714,26 @@ cli_node() {
     "$bin" node "$@"
 }
 
+# node_core_prefetch: what the full installer does around its panel (the
+# system tools, then the FRP and Backhaul cores), for a node core. Without
+# it a core fetched them only when its central made the first tunnel, inside
+# that job, where a slow or blocked GitHub failed the tunnel. Best effort,
+# each tried twice: the join goes on, and a tunnel's setup tries again.
+node_core_prefetch() {
+    local log miss=()
+    log=$(mktemp /tmp/hashem_node_core.XXXXXX 2>/dev/null) || log=/dev/null
+    echo -e "${CYAN}[*] Installing system tools and the tunnel cores (FRP, Backhaul)...${NC}"
+    ensure_dependencies_smart >> "$log" 2>&1 || true
+    install_frp_binaries "all" >> "$log" 2>&1 || install_frp_binaries "all" >> "$log" 2>&1 || miss+=(FRP)
+    install_backhaul_binaries >> "$log" 2>&1 || install_backhaul_binaries >> "$log" 2>&1 || miss+=(Backhaul)
+    if [[ ${#miss[@]} -eq 0 ]]; then
+        echo -e "${GREEN}[OK] FRP and Backhaul are ready.${NC}"
+    else
+        echo -e "${YELLOW}[!] Could not download: ${miss[*]} (see ${log}). The node joins anyway; run \`hashem download-cores\` later, or the first tunnel tries again.${NC}"
+    fi
+    return 0
+}
+
 # node-join CODE [--name N]: install the panel if it is missing (or too old
 # for nodes), then join the central that made CODE. Tunnels are not touched.
 cli_node_join() {
@@ -12744,6 +12764,7 @@ cli_node_join() {
             # --core after the code: a hashem.sh from before the core ignores it
             echo -e "${CYAN}[*] Installing the Hashem node core on this server (no web panel)...${NC}"
             HASHEM_NODE_CORE=1 install_panel || return 1
+            node_core_prefetch
         else
             echo -e "${CYAN}[*] Installing the Hashem panel on this server...${NC}"
             install_panel_smart || return 1
