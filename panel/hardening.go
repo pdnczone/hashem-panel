@@ -65,18 +65,24 @@ func isLongRunning(r *http.Request) bool {
 
 // relPath strips the secret base path.
 func relPath(path string) string {
-	base := "/" + cfg.BasePath
-	if cfg.BasePath != "" && (path == base || strings.HasPrefix(path, base+"/")) {
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
+	base := "/" + bp
+	if bp != "" && (path == base || strings.HasPrefix(path, base+"/")) {
 		return strings.TrimPrefix(path, base)
 	}
 	return path
 }
 
 // isStreamRoute is a route whose lifetime is not a request latency (profiles,
-// terminal): no deadlines and not counted by the in-flight limiter.
+// terminal, node channel): no deadlines and not counted by the in-flight limiter.
 func isStreamRoute(r *http.Request) bool {
 	rel := relPath(r.URL.Path)
-	return isWebSocketUpgrade(r) || strings.HasPrefix(rel, "/debug/pprof/") || strings.HasPrefix(rel, "/api/term/ws")
+	if strings.HasPrefix(rel, "/debug/pprof/") || rel == "/api/term/ws" {
+		return true
+	}
+	return isWebSocketUpgrade(r) && (rel == "/api/term/ws" || r.URL.Path == nodeLinkPath)
 }
 
 var inflightNow atomic.Int64

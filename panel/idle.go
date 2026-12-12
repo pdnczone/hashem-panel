@@ -35,8 +35,21 @@ func idleTimeout() time.Duration {
 
 // touchSession marks activity for a session token.
 func touchSession(tok string) {
+	if tok == "" || idleTimeout() == 0 {
+		return
+	}
+	now := timeNow()
 	idleMu.Lock()
-	lastActive[tok] = timeNow()
+	// Bound memory: drop entries older than absolute session lifetime.
+	if len(lastActive) >= 128 {
+		cutoff := now.Add(-time.Duration(sessionLifetime) * time.Second)
+		for k, ts := range lastActive {
+			if ts.Before(cutoff) {
+				delete(lastActive, k)
+			}
+		}
+	}
+	lastActive[tok] = now
 	idleMu.Unlock()
 }
 
@@ -72,6 +85,12 @@ func dropIdle(tok string) {
 	idleMu.Unlock()
 }
 
+func dropAllIdle() {
+	idleMu.Lock()
+	lastActive = map[string]time.Time{}
+	idleMu.Unlock()
+}
+
 // GET/POST /api/session-settings {idle_minutes}
 func handleSessionSettingsGet(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
@@ -95,8 +114,9 @@ func handleSessionSettingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	mu.Lock()
 	cfg.IdleTimeoutMin = m
+	user := cfg.Username
 	saveCfg()
 	mu.Unlock()
-	LogSecurityAudit("idle_timeout_changed", cfg.Username, clientIP(r), "minutes="+strconv.Itoa(m))
+	LogSecurityAudit("idle_timeout_changed", user, clientIP(r), "minutes="+strconv.Itoa(m))
 	writeJSON(w, map[string]any{"status": "ok", "idle_minutes": m})
 }

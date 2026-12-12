@@ -36,8 +36,10 @@ const (
 	loginUserLockoutDur = 15 * time.Minute
 	// repeat offenders: every further lockout doubles, up to maxLockoutDur;
 	// strikes are forgotten after strikeDecay without a new lockout.
-	maxLockoutDur = 24 * time.Hour
-	strikeDecay   = 24 * time.Hour
+	maxLockoutDur        = 24 * time.Hour
+	strikeDecay          = 24 * time.Hour
+	maxLockoutMapEntries = 10000
+	lockoutPruneInterval = time.Minute
 )
 
 type lockStrike struct {
@@ -60,6 +62,8 @@ var (
 	attempts            = map[string]*ipAttempts{}
 	lockStrikes         = map[string]*lockStrike{}
 	usernameAttemptsMap = map[string]*usernameAttempts{}
+	lastAttemptPrune    time.Time
+	lastUserPrune       time.Time
 )
 
 // lockoutFor returns the lockout length for the n-th consecutive lockout.
@@ -93,7 +97,11 @@ func clientIP(r *http.Request) string {
 	return ClientIP(r)
 }
 
-func pruneAttemptsLocked(now time.Time) {
+func pruneAttemptsLocked(now time.Time, force bool) {
+	if !force && now.Sub(lastAttemptPrune) < lockoutPruneInterval && len(attempts) < maxLockoutMapEntries && len(lockStrikes) < maxLockoutMapEntries {
+		return
+	}
+	lastAttemptPrune = now
 	for ip, st := range lockStrikes { // bound memory: forget decayed strikes
 		if now.Sub(st.last) > strikeDecay {
 			delete(lockStrikes, ip)
@@ -116,13 +124,32 @@ func pruneAttemptsLocked(now time.Time) {
 			delete(attempts, ip)
 		}
 	}
+	// Hard cap to prevent OOM under distributed spoofed floods.
+	if len(attempts) >= maxLockoutMapEntries {
+		for ip, a := range attempts {
+			if !now.Before(a.lockedUntil) {
+				delete(attempts, ip)
+			}
+			if len(attempts) < maxLockoutMapEntries/2 {
+				break
+			}
+		}
+	}
+	if len(lockStrikes) >= maxLockoutMapEntries {
+		for ip := range lockStrikes {
+			delete(lockStrikes, ip)
+			if len(lockStrikes) < maxLockoutMapEntries/2 {
+				break
+			}
+		}
+	}
 }
 
 func checkLocked(ip string) bool {
 	attemptMu.Lock()
 	defer attemptMu.Unlock()
 	now := time.Now()
-	pruneAttemptsLocked(now)
+	pruneAttemptsLocked(now, false)
 	a, ok := attempts[ip]
 	if !ok {
 		return false
@@ -137,18 +164,28 @@ func ResetAllLockouts() {
 	attempts = make(map[string]*ipAttempts)
 	lockStrikes = make(map[string]*lockStrike)
 	usernameAttemptsMap = make(map[string]*usernameAttempts)
+	lastAttemptPrune = time.Time{}
+	lastUserPrune = time.Time{}
 }
 
 func recordLoginFailure(ip string) {
 	attemptMu.Lock()
 	now := time.Now()
-	pruneAttemptsLocked(now)
+	pruneAttemptsLocked(now, false)
 	a, ok := attempts[ip]
 	if !ok {
 		a = &ipAttempts{}
 		attempts[ip] = a
 	}
-	a.fails = append(a.fails, now)
+	cutoff := now.Add(-loginFailWindow)
+	n := 0
+	for _, t := range a.fails {
+		if t.After(cutoff) {
+			a.fails[n] = t
+			n++
+		}
+	}
+	a.fails = append(a.fails[:n], now)
 	shouldLog := false
 	if len(a.fails) >= loginMaxFails && (a.lockedUntil.IsZero() || !now.Before(a.lockedUntil)) {
 		st := lockStrikes[ip]
@@ -176,7 +213,11 @@ func recordLoginSuccess(ip string) {
 	attemptMu.Unlock()
 }
 
-func pruneUsernameAttemptsLocked(now time.Time) {
+func pruneUsernameAttemptsLocked(now time.Time, force bool) {
+	if !force && now.Sub(lastUserPrune) < lockoutPruneInterval && len(usernameAttemptsMap) < maxLockoutMapEntries {
+		return
+	}
+	lastUserPrune = now
 	cutoff := now.Add(-loginFailWindow)
 	for u, a := range usernameAttemptsMap {
 		if now.Before(a.lockedUntil) {
@@ -194,16 +235,29 @@ func pruneUsernameAttemptsLocked(now time.Time) {
 			delete(usernameAttemptsMap, u)
 		}
 	}
+	if len(usernameAttemptsMap) >= maxLockoutMapEntries {
+		for u, a := range usernameAttemptsMap {
+			if !now.Before(a.lockedUntil) {
+				delete(usernameAttemptsMap, u)
+			}
+			if len(usernameAttemptsMap) < maxLockoutMapEntries/2 {
+				break
+			}
+		}
+	}
 }
 
 func checkUsernameLocked(username string) (bool, time.Duration) {
 	if username == "" {
 		return false, 0
 	}
+	if len(username) > 128 {
+		username = username[:128]
+	}
 	attemptMu.Lock()
 	defer attemptMu.Unlock()
 	now := time.Now()
-	pruneUsernameAttemptsLocked(now)
+	pruneUsernameAttemptsLocked(now, false)
 	a, ok := usernameAttemptsMap[strings.ToLower(username)]
 	if !ok {
 		return false, 0
@@ -218,16 +272,27 @@ func recordUsernameFailure(username string) {
 	if username == "" {
 		return
 	}
+	if len(username) > 128 {
+		username = username[:128]
+	}
 	u := strings.ToLower(username)
 	attemptMu.Lock()
 	now := time.Now()
-	pruneUsernameAttemptsLocked(now)
+	pruneUsernameAttemptsLocked(now, false)
 	a, ok := usernameAttemptsMap[u]
 	if !ok {
 		a = &usernameAttempts{}
 		usernameAttemptsMap[u] = a
 	}
-	a.fails = append(a.fails, now)
+	cutoff := now.Add(-loginFailWindow)
+	n := 0
+	for _, t := range a.fails {
+		if t.After(cutoff) {
+			a.fails[n] = t
+			n++
+		}
+	}
+	a.fails = append(a.fails[:n], now)
 	shouldLog := false
 	if len(a.fails) >= loginUserMaxFails && (a.lockedUntil.IsZero() || !now.Before(a.lockedUntil)) {
 		a.lockedUntil = now.Add(loginUserLockoutDur)
@@ -272,10 +337,13 @@ func isRequestHTTPS(r *http.Request) bool {
 }
 
 func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
 	return &http.Cookie{
 		Name:     "gre_session",
 		Value:    value,
-		Path:     "/" + cfg.BasePath + "/",
+		Path:     "/" + bp + "/",
 		HttpOnly: true,
 		Secure:   isRequestHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
@@ -284,10 +352,13 @@ func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 }
 
 func csrfCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	mu.Lock()
+	bp := cfg.BasePath
+	mu.Unlock()
 	return &http.Cookie{
 		Name:     "gre_csrf",
 		Value:    value,
-		Path:     "/" + cfg.BasePath + "/",
+		Path:     "/" + bp + "/",
 		HttpOnly: false, // Accessible to frontend scripts to include in X-CSRF-Token header
 		Secure:   isRequestHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
@@ -306,7 +377,10 @@ func authed(r *http.Request) bool {
 	}
 	if sessionIdleExpired(c.Value, r.Header.Get("X-User-Active") == "1") {
 		dropSession(c.Value)
-		LogSecurityAudit("session_idle_expired", cfg.Username, clientIP(r), "idle timeout")
+		mu.Lock()
+		user := cfg.Username
+		mu.Unlock()
+		LogSecurityAudit("session_idle_expired", user, clientIP(r), "idle timeout")
 		return false
 	}
 	return true
@@ -349,27 +423,33 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bodyUser := strings.TrimSpace(body.Username)
+	if len(bodyUser) > 128 {
+		bodyUser = bodyUser[:128]
+	}
 	if locked, rem := checkUsernameLocked(bodyUser); locked {
 		w.Header().Set("Retry-After", strconv.Itoa(int(rem.Seconds())+1))
 		writeAPIError(w, r, "E-AUTH-02", "Too many failed attempts. Temporarily locked.")
 		return
 	}
+	mu.Lock()
 	cfgUser := strings.TrimSpace(cfg.Username)
+	passHash := cfg.PassHash
+	totpOn := cfg.TOTPEnabled
+	mu.Unlock()
 	if cfgUser == "" {
 		cfgUser = "admin"
 	}
-	userMatches := subtle.ConstantTimeCompare([]byte(bodyUser), []byte(cfgUser)) == 1 ||
-		strings.EqualFold(bodyUser, cfgUser)
+	userMatches := subtle.ConstantTimeCompare([]byte(strings.ToLower(bodyUser)), []byte(strings.ToLower(cfgUser))) == 1
 
-	passOK, upgrade := verifyPassword(cfg.PassHash, body.Password)
+	passOK, upgrade := verifyPassword(passHash, body.Password)
 	if !userMatches || !passOK {
 		recordLoginFailure(ip)
 		recordUsernameFailure(bodyUser)
-		LogSecurityAudit("login_failed", body.Username, ip, "invalid credentials")
+		LogSecurityAudit("login_failed", bodyUser, ip, "invalid credentials")
 		writeAPIError(w, r, "E-AUTH-02", "")
 		return
 	}
-	if cfg.TOTPEnabled {
+	if totpOn {
 		if strings.TrimSpace(body.Code) == "" {
 			writeAPIError(w, r, "E-AUTH-09", "") // password was right: no failure counted
 			return
@@ -377,7 +457,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		if !checkSecondFactor(body.Code) {
 			recordLoginFailure(ip)
 			recordUsernameFailure(bodyUser)
-			LogSecurityAudit("login_failed", body.Username, ip, "bad second factor")
+			LogSecurityAudit("login_failed", bodyUser, ip, "bad second factor")
 			writeAPIError(w, r, "E-AUTH-11", "")
 			return
 		}
@@ -389,7 +469,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		cfg.PassHash = hashPassword(body.Password)
 		saveCfg()
 		mu.Unlock()
-		LogSecurityAudit("password_hash_upgraded", cfg.Username, ip, "re-hashed with argon2id")
+		LogSecurityAudit("password_hash_upgraded", cfgUser, ip, "re-hashed with argon2id")
 	}
 	tok := newSessionToken()
 	addSession(tok) // persistent: survives restarts, 24h absolute expiry
@@ -399,7 +479,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, sessionCookie(r, tok, 86400))
 	http.SetCookie(w, csrfCookie(r, csrfTok, 86400))
 
-	LogSecurityAudit("login_success", cfg.Username, ip, "authenticated successfully")
+	LogSecurityAudit("login_success", cfgUser, ip, "authenticated successfully")
 	writeJSON(w, map[string]string{
 		"status":     "ok",
 		"csrf_token": csrfTok,
@@ -407,17 +487,29 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie("gre_session"); err == nil {
-		dropSession(c.Value)
+	dropped := false
+	if c, err := r.Cookie("gre_session"); err == nil && c.Value != "" {
+		dropped = dropSession(c.Value)
 		dropIdle(c.Value)
 	}
 	http.SetCookie(w, sessionCookie(r, "", -1))
 	http.SetCookie(w, csrfCookie(r, "", -1))
-	LogSecurityAudit("logout", cfg.Username, clientIP(r), "logged out")
+	if dropped {
+		mu.Lock()
+		user := cfg.Username
+		mu.Unlock()
+		LogSecurityAudit("logout", user, clientIP(r), "logged out")
+	}
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
 func handlePassword(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if checkLocked(ip) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(lockRemaining(ip).Seconds())+1))
+		writeAPIError(w, r, "E-AUTH-02", "Too many failed attempts. Temporarily locked.")
+		return
+	}
 	var body struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
@@ -428,12 +520,14 @@ func handlePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ip := clientIP(r)
+	mu.Lock()
+	storedHash, curUser := cfg.PassHash, cfg.Username
+	mu.Unlock()
 
 	// Verify current password
-	if okCur, _ := verifyPassword(cfg.PassHash, body.CurrentPassword); !okCur {
+	if okCur, _ := verifyPassword(storedHash, body.CurrentPassword); !okCur {
 		recordLoginFailure(ip)
-		LogSecurityAudit("password_change_rejected", cfg.Username, ip, "incorrect current password")
+		LogSecurityAudit("password_change_rejected", curUser, ip, "incorrect current password")
 		writeAPIError(w, r, "E-AUTH-07", "current password does not match")
 		return
 	}
@@ -445,7 +539,7 @@ func handlePassword(w http.ResponseWriter, r *http.Request) {
 
 	// Password strength validation (NIST 800-63B)
 	if err := ValidatePasswordStrength(targetPass); err != nil {
-		LogSecurityAudit("password_change_rejected", cfg.Username, ip, "strength check failed: "+err.Error())
+		LogSecurityAudit("password_change_rejected", curUser, ip, "strength check failed: "+err.Error())
 		writeAPIError(w, r, "E-AUTH-04", err.Error())
 		return
 	}
@@ -472,7 +566,7 @@ func handlePassword(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, sessionCookie(r, tok, 86400))
 	http.SetCookie(w, csrfCookie(r, csrfTok, 86400))
 
-	LogSecurityAudit("password_changed", cfg.Username, ip, "password changed successfully")
+	LogSecurityAudit("password_changed", curUser, ip, "password changed successfully")
 	writeJSON(w, map[string]string{
 		"status":     "ok",
 		"csrf_token": csrfTok,

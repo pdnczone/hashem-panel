@@ -567,7 +567,7 @@ func loadSessions() sessionStore {
 }
 
 func (s sessionStore) save() {
-	_ = os.WriteFile(sessionFile(), mustJSON(s), 0600)
+	_ = writeFileAtomic(sessionFile(), mustJSON(s), 0600)
 }
 
 // pruneExpired drops expired tokens; true if anything changed.
@@ -584,7 +584,10 @@ func (s sessionStore) pruneExpired() bool {
 }
 
 // sessionLifetime is 24 hours (absolute expiry from login).
-const sessionLifetime = int64(24 * 3600)
+const (
+	sessionLifetime = int64(24 * 3600)
+	maxSessions     = 128
+)
 
 func validSession(token string) bool {
 	if token == "" {
@@ -605,22 +608,40 @@ func addSession(token string) {
 	defer mu.Unlock()
 	s := loadSessions()
 	s.pruneExpired()
+	for len(s.Tokens) >= maxSessions {
+		var oldestTok string
+		var oldestExp int64
+		for t, e := range s.Tokens {
+			if oldestTok == "" || e < oldestExp {
+				oldestTok, oldestExp = t, e
+			}
+		}
+		delete(s.Tokens, oldestTok)
+	}
 	s.Tokens[token] = time.Now().Unix() + sessionLifetime
 	s.save()
 }
 
-func dropSession(token string) {
+func dropSession(token string) bool {
+	if token == "" {
+		return false
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	s := loadSessions()
+	if _, ok := s.Tokens[token]; !ok {
+		return false
+	}
 	delete(s.Tokens, token)
 	s.save()
+	return true
 }
 
 func dropAllSessions() {
 	mu.Lock()
-	defer mu.Unlock()
 	sessionStore{Tokens: map[string]int64{}}.save()
+	mu.Unlock()
+	dropAllIdle()
 }
 
 func sessionCount() int {

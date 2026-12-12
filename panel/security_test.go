@@ -96,6 +96,22 @@ func TestTrustedProxyAndClientIP(t *testing.T) {
 	if ip := ClientIP(reqCIDR); ip != "198.51.100.2" {
 		t.Fatalf("expected forwarded real IP 198.51.100.2, got %s", ip)
 	}
+
+	// Spoofed leftmost XFF behind Nginx ($proxy_add_x_forwarded_for appends real IP on right)
+	reqSpoof := httptest.NewRequest("GET", "/test", nil)
+	reqSpoof.RemoteAddr = "127.0.0.1:40001"
+	reqSpoof.Header.Set("X-Forwarded-For", "1.2.3.4, 198.51.100.99")
+	if ip := ClientIP(reqSpoof); ip != "198.51.100.99" {
+		t.Fatalf("expected rightmost untrusted IP 198.51.100.99, got %s", ip)
+	}
+
+	// Non-IP XFF value must be rejected
+	reqBadXFF := httptest.NewRequest("GET", "/test", nil)
+	reqBadXFF.RemoteAddr = "127.0.0.1:40002"
+	reqBadXFF.Header.Set("X-Forwarded-For", "not-an-ip;id")
+	if ip := ClientIP(reqBadXFF); ip != "127.0.0.1" {
+		t.Fatalf("expected fallback to remoteHost 127.0.0.1, got %s", ip)
+	}
 }
 
 func TestCSRFTokenGenerationAndValidation(t *testing.T) {

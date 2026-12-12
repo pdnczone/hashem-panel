@@ -9,9 +9,10 @@ var logSecretRes = []struct {
 	re   *regexp.Regexp
 	repl string
 }{
+	{regexp.MustCompile(`(?i)(INITIAL PANEL PASSWORD:\s*)\S+`), "${1}***"},
 	{regexp.MustCompile(`(?i)(security token received\s*:?\s*)\S+`), "${1}***"},
 	{regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+`), "${1}***"},
-	{regexp.MustCompile(`(?i)(\b(?:auth\.)?(?:token|password|passwd|secret)\b["']?\s*[=:]\s*)("[^"\n]*"|'[^'\n]*'|[^\s,;]+)`), "${1}***"},
+	{regexp.MustCompile(`(?i)(\b(?:auth\.)?(?:token|password|passwd|secret)\b["']?\s*[=:]\s*)("[^"\n]*"|'[^'\n]*'|\S+)`), "${1}***"},
 	{regexp.MustCompile(`(?i)(--(?:token|password|passwd|secret)[ =])\S+`), "${1}***"},
 }
 

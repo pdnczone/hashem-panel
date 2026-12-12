@@ -252,6 +252,17 @@ func TestRouteClassification(t *testing.T) {
 			t.Errorf("%s %s: long=%v stream=%v", c.r.Method, c.r.URL.Path, isLongRunning(c.r), isStreamRoute(c.r))
 		}
 	}
+	spoofed := mk("POST", "/secret/api/login")
+	spoofed.Header.Set("Connection", "upgrade")
+	spoofed.Header.Set("Upgrade", "websocket")
+	if isStreamRoute(spoofed) || isWebSocketUpgrade(spoofed) {
+		t.Error("POST /api/login with upgrade headers must not bypass stream/limiter checks")
+	}
+	connOnly := mk("GET", "/secret/api/dashboard")
+	connOnly.Header.Set("Connection", "upgrade")
+	if isStreamRoute(connOnly) || isWebSocketUpgrade(connOnly) {
+		t.Error("GET /api/dashboard with Connection: upgrade alone must not bypass limiter")
+	}
 }
 
 func TestPanelChainServesSecurityHeaders(t *testing.T) {

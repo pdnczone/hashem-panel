@@ -446,6 +446,11 @@ func handleReverseProxyConfig(w http.ResponseWriter, r *http.Request) {
 #   systemctl edit gre-panel   ->  [Service]
 #                                  Environment=TRUSTED_PROXY_IPS=127.0.0.1
 #   systemctl restart gre-panel
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 80;
     server_name %s;
@@ -478,7 +483,7 @@ server {
 
         # WebSocket Upgrade for Terminal & Realtime Telemetry
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection $connection_upgrade;
     }
 }
 `, domain, domain, domain, domain, httpPort)

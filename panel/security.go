@@ -264,24 +264,40 @@ func ClientIP(r *http.Request) string {
 		remoteHost = strings.Trim(r.RemoteAddr, "[]")
 	}
 
-	// Only trust forwarding headers if the immediate peer is a verified reverse proxy
+	// Only trust forwarding headers if the immediate peer is a verified reverse proxy.
+	// Walk X-Forwarded-For right-to-left, skipping trusted proxies, and accept only a
+	// valid IP address so a client cannot spoof the leftmost entry behind Nginx/Caddy.
 	if IsTrustedProxy(remoteHost) {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			candidate := strings.TrimSpace(parts[0])
-			if candidate != "" {
-				if host, _, err := net.SplitHostPort(candidate); err == nil {
-					return host
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				if candidate == "" {
+					continue
 				}
-				return strings.Trim(candidate, "[]")
+				if host, _, err := net.SplitHostPort(candidate); err == nil {
+					candidate = host
+				}
+				candidate = strings.Trim(candidate, "[]")
+				ip := net.ParseIP(candidate)
+				if ip == nil {
+					break
+				}
+				if IsTrustedProxy(ip.String()) {
+					continue
+				}
+				return ip.String()
 			}
 		}
 		if xri := r.Header.Get("X-Real-IP"); xri != "" {
 			cand := strings.TrimSpace(xri)
 			if host, _, err := net.SplitHostPort(cand); err == nil {
-				return host
+				cand = host
 			}
-			return strings.Trim(cand, "[]")
+			cand = strings.Trim(cand, "[]")
+			if ip := net.ParseIP(cand); ip != nil {
+				return ip.String()
+			}
 		}
 	}
 
@@ -296,7 +312,8 @@ func LogSecurityAudit(event, user, ip, details string) {
 	defer auditMu.Unlock()
 
 	ts := time.Now().UTC().Format(time.RFC3339)
-	entry := fmt.Sprintf("[%s] EVENT=%s user=%q ip=%s %s\n", ts, event, user, ip, details)
+	cleanDetails := strings.NewReplacer("\r", " ", "\n", " ").Replace(details)
+	entry := fmt.Sprintf("[%s] EVENT=%s user=%q ip=%q %s\n", ts, event, user, ip, cleanDetails)
 
 	log.Printf("[AUDIT] %s", strings.TrimSpace(entry))
 

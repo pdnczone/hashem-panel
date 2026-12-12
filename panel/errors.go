@@ -410,6 +410,9 @@ func handleErrors(w http.ResponseWriter, r *http.Request) {
 	if len(mem) > n {
 		mem = mem[len(mem)-n:]
 	}
+	for i := range mem {
+		mem[i].Detail = redactLogSecrets(mem[i].Detail)
+	}
 	writeJSON(w, map[string]any{"events": mem, "count": len(mem)})
 }
 

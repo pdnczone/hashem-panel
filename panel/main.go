@@ -751,18 +751,9 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/doctor", requireAuth(requireCSRF(handleDoctorPost)))
 	mux.HandleFunc("GET "+base+"/api/doctor/extra", requireAuth(handleDoctorExtraGet))
 
+	// Never disclose the secret random BasePath on unknown paths or root.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		curBase := cfg.BasePath
-		mu.Unlock()
-		if curBase == "" {
-			curBase = "panel"
-		}
-		target := "/" + curBase + "/"
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, target, http.StatusFound)
+		http.NotFound(w, r)
 	})
 
 	// Peer-to-peer synchronization & commands

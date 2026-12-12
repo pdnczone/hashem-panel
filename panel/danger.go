@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -179,12 +180,18 @@ func handleDangerResetTunnels(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-DANGER-01", "type "+dangerResetPhrase+" to confirm")
 		return
 	}
+	ip := clientIP(r)
+	if checkLocked(ip) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(lockRemaining(ip).Seconds())+1))
+		writeAPIError(w, r, "E-AUTH-02", "Too many failed attempts. Temporarily locked.")
+		return
+	}
 	mu.Lock()
 	hash, user := cfg.PassHash, cfg.Username
 	mu.Unlock()
 	if ok, _ := verifyPassword(hash, req.Password); !ok {
-		recordLoginFailure(clientIP(r))
-		LogSecurityAudit("reset_tunnels_rejected", user, clientIP(r), "incorrect password")
+		recordLoginFailure(ip)
+		LogSecurityAudit("reset_tunnels_rejected", user, ip, "incorrect password")
 		writeAPIError(w, r, "E-DANGER-02", "")
 		return
 	}

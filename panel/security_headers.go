@@ -12,10 +12,21 @@ const panelCSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
 	"style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; " +
 	"connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-// isWebSocketUpgrade reports whether the request asks for a protocol upgrade.
+// isWebSocketUpgrade reports whether the request is a valid HTTP/1.1 WebSocket
+// upgrade handshake (GET with both Upgrade: websocket and Connection: upgrade).
 func isWebSocketUpgrade(r *http.Request) bool {
-	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
-		strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade")
+	if r.Method != http.MethodGet {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket") {
+		return false
+	}
+	for _, tok := range strings.Split(r.Header.Get("Connection"), ",") {
+		if strings.EqualFold(strings.TrimSpace(tok), "upgrade") {
+			return true
+		}
+	}
+	return false
 }
 
 // securityMiddleware sets hardening headers on every response and caps request
@@ -36,7 +47,7 @@ func securityMiddleware(next http.Handler) http.Handler {
 		}
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-			if !isWebSocketUpgrade(r) && r.Body != nil && r.Body != http.NoBody {
+			if r.Body != nil && r.Body != http.NoBody {
 				r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 			}
 		}

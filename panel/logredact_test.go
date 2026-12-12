@@ -14,6 +14,7 @@ func TestRedactLogSecrets(t *testing.T) {
 		{`password: hunter2xx`, "hunter2xx"},
 		{`Authorization: Bearer eyJhbGciOi.payload.sig`, "eyJhbGciOi"},
 		{`--token abcDEF123456 --server x`, "abcDEF123456"},
+		{`INITIAL PANEL PASSWORD: Ab1;cd,EF2!gh345 (user: admin, base: /xyz)`, "EF2!gh345"},
 	}
 	for _, c := range cases {
 		got := redactLogSecrets(c.in)

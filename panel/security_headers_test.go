@@ -90,20 +90,21 @@ func TestSecurityMiddlewareBodyLimit(t *testing.T) {
 		t.Errorf("GET with large body affected: %d", rec.Code)
 	}
 
-	// WebSocket upgrade requests are not capped.
-	ws := securityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n, _ := readAllCount(r)
-		if n != len(big) {
-			http.Error(w, "truncated", 500)
-		}
-	}))
+	// Mutating requests remain capped even when Upgrade/Connection headers are spoofed.
 	req := httptest.NewRequest("POST", "/x", strings.NewReader(big))
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Connection", "Upgrade")
 	rec = httptest.NewRecorder()
-	ws.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Errorf("websocket upgrade body was capped: %d", rec.Code)
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST with spoofed upgrade headers must stay capped, got %d", rec.Code)
+	}
+	req2 := httptest.NewRequest("POST", "/x", strings.NewReader(big))
+	req2.Header.Set("Connection", "upgrade")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req2)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST with Connection: upgrade must stay capped, got %d", rec.Code)
 	}
 }
 
