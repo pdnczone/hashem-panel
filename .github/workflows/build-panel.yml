@@ -69,7 +69,7 @@ jobs:
           cd panel
           sha256sum "${BIN_NAME}-linux-amd64" "${BIN_NAME}-linux-arm64" gre-panel-linux-amd64 gre-panel-linux-arm64 \
             hashem-node-linux-amd64 hashem-node-linux-arm64 \
-            dist/hashem.sh dist/grepanel \
+            dist/hashem.sh dist/grepanel dist/hashem-customer.sh \
             | sed 's#  dist/#  #' | sort -u -k2 > checksums.txt
           cat checksums.txt
 
