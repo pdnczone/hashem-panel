@@ -59,7 +59,7 @@ async function nodeFleetBackupsOpen() {
   const name = id => (nodeFind(id) || {}).name || ('#' + id);
   const list = (d.backups || []).map(b => `<div class="lm-row"><div class="lm-head"><div class="lm-name"><b>${esc(name(b.node))}</b>
       <small class="lm-num">${esc(b.name)} · ${esc(fmtBytes(b.size))} · ${esc(nodeAgo(b.time))}</small></div>
-      <button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" onclick="download('/api/nodes/backup?node=${Number(b.node)}&f=${encodeURIComponent(b.name)}')">${esc(tr('', 'Download'))}</button></div></div>`).join('');
+      <button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" onclick="download(${jsArg('/api/nodes/backup?node=' + Number(b.node) + '&f=' + encodeURIComponent(b.name))})">${esc(tr('', 'Download'))}</button></div></div>`).join('');
   const now = nodes.map(n => `<button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" onclick="nodeFleetBackupNow(${Number(n.id)})">${esc(n.name)}</button>`).join(' ');
   custModal(tr('', 'Node backups'), `<div class="qs-hint">${esc(tr('', 'This panel keeps a copy of each node\'s newest backup (made and encrypted by that node\'s Watchdog, with its own key) for {n} days. It checks every 6 hours.').replace('{n}', d.keep_days || 14))}</div>
     <div class="lm-list">${list || `<div class="qs-hint">${esc(tr('', 'No backups yet.'))}</div>`}</div>

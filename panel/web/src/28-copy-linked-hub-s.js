@@ -100,13 +100,20 @@ async function clSettingsSave(health) {
   loadClusterStatus();
 }
 
-async function clRulesShow() {
-  const box = $('clRules');
+async function clFetchRulesInto(box) {
+  if (!box) return;
   try {
+    if (NV && !NV_TOKEN) await NV_READY;
     const r = await fetch(at('/api/cluster/rules'));
+    if (r.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
     box.textContent = (await r.text()) || tr('', 'No rules: no pool and no forwarding.');
-  } catch (e) { box.textContent = String(e); }
+  } catch (e) { box.textContent = e.message || String(e); }
   box.classList.remove('hidden');
+}
+
+function clRulesShow() {
+  return clFetchRulesInto($('clRules'));
 }
 
 // ---- the route picker: Direct, or one of this server's tunnels ----

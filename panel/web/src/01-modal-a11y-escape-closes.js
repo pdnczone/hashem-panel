@@ -33,14 +33,13 @@ function modalHide(ov) {
 let _csrfToken = '';
 function getCSRFToken() {
   if (NV) return ''; // a node's view: its token is the credential, and it has no cookies
-  if (_csrfToken) return _csrfToken;
   let match = null;
   try { match = document.cookie.match(/(?:^|; )gre_csrf=([^;]*)/); } catch (_) { /* no cookie access */ }
-  if (match) return decodeURIComponent(match[1]);
-  return '';
+  if (match && match[1]) return decodeURIComponent(match[1]);
+  return _csrfToken || '';
 }
 function setCSRFToken(tok) {
-  if (tok) _csrfToken = tok;
+  _csrfToken = tok || '';
 }
 // idle-timeout support: requests made within 30 s of real user input are marked active
 let userActiveAt = Date.now();
@@ -107,7 +106,7 @@ async function download(path) {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   } catch (e) { toastErr(tr('', 'Download failed'), e.message); }
 }
-function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function showLogin() { _csrfToken = ''; $('login').classList.remove('hidden'); $('app').classList.add('hidden'); if (typeof window._loginBgKick === 'function') window._loginBgKick(); }
 function showApp() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); loadLicense(); }
 // Enterprise confirm modal (replaces native confirm(); same approve/cancel contract).
 // confirmYes: danger button label; returns a Promise<boolean>.

@@ -61,9 +61,6 @@ function openEditPeer(peerId) {
   if ($('editPeerLocalWrap')) $('editPeerLocalWrap').hidden = !(peerId > 0);
   if ($('editPeerLocal')) $('editPeerLocal').value = _editPeerLocal;
   if ($('editPeerLocal')) $('editPeerLocal').placeholder = _editPeerLocal ? '' : tr('', "This server's main address (default)");
-  if ($('editPeerProxyProtocol')) {
-    $('editPeerProxyProtocol').checked = (p.proxy_protocol === 'v2');
-  }
   // How the tunnel travels is changed with Swap carrier, which switches both
   // servers; this dialog only edits names, addresses and ports.
   const carNow = tunnelCarrierId(p, peerId === 0);
@@ -79,10 +76,6 @@ function openEditPeer(peerId) {
   renderEditPortsChips();
   modalShow(modal, closeEditPorts);
   if ($('editPeerName')) $('editPeerName').focus();
-}
-
-function openEditPorts(peerId, peerName, currentPorts) {
-  openEditPeer(peerId);
 }
 
 function closeEditPorts() {
@@ -180,9 +173,6 @@ async function saveEditPorts() {
   const nameVal      = $('editPeerName') ? $('editPeerName').value.trim() : '';
   const remoteVal    = $('editPeerRemote') ? $('editPeerRemote').value.trim() : '';
   const localVal     = $('editPeerLocal') && !$('editPeerLocalWrap').hidden ? $('editPeerLocal').value.trim() : '';
-  const ppVal        = $('editPeerProxyProtocol') ? ($('editPeerProxyProtocol').checked ? 'v2' : 'off') : '';
-  const encVal       = $('editPeerEncryption') && $('editPeerEncryption').checked;
-  const compVal      = $('editPeerCompression') && $('editPeerCompression').checked;
 
   if (remoteVal) {
     if (!isIPv6(remoteVal) && (!isIPv4(remoteVal) || remoteVal.split('.').some(o => String(+o) !== o))) {
@@ -210,9 +200,6 @@ async function saveEditPorts() {
     if (nameVal) payload.name = nameVal;
     if (remoteVal) payload.remote_pub = remoteVal;
     if (localVal && localVal !== _editPeerLocal) payload.local_pub = localVal;
-    if (ppVal) payload.proxy_protocol = ppVal;
-    if ($('editPeerEncryption')) payload.use_encryption = encVal;
-    if ($('editPeerCompression')) payload.use_compression = compVal;
 
     const res = await api('/api/peers', payload, 'PATCH');
     if (res && res.bundle) {
@@ -866,14 +853,6 @@ window.savePeerConfigClick = savePeerConfigClick;
 
 // ---------- Bagher (SSH pool carrier): created in Setup, run from the Tunnel tab ----------
 _sshfwdData = null;
-
-function formatSpeedRate(bytesPerSec) {
-  if (!bytesPerSec || bytesPerSec <= 0) return '0 B/s';
-  const k = 1024;
-  const sizes = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
-  const i = Math.min(Math.floor(Math.log(bytesPerSec) / Math.log(k)), sizes.length - 1);
-  return (bytesPerSec / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i];
-}
 
 async function loadSSHFwd() {
   try {

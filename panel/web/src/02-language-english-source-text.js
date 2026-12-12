@@ -53,14 +53,16 @@ function tr(k, fb) {
 // Persian for an English string: exact phrase first, then known phrases inside it
 // (text built as "Score: " + n keeps its numbers). Unknown text stays English.
 let _faRe = null;
+let _faObs = null;
 function faText(s) {
   const map = window.FA_TEXT;
   if (!map || !s || typeof s !== 'string') return s;
   const t = s.trim();
-  if (!t || !/[A-Za-z]/.test(t)) return s;
-  if (map[t]) return s.replace(t, map[t]);
+  if (!t || !/[A-Za-z]/.test(t) || /[\u0600-\u06FF]/.test(t)) return s;
+  const has = Object.prototype.hasOwnProperty;
+  if (has.call(map, t)) return s.replace(t, () => map[t]);
   const n = t.replace(/\s+/g, ' '); // markup line breaks and indentation collapse to single spaces
-  if (map[n]) return map[n];
+  if (has.call(map, n)) return map[n];
   if (!_faRe) {
     const keys = Object.keys(map).filter(k => k.length >= 4 && /[A-Za-z]{2}/.test(k))
       .sort((a, b) => b.length - a.length)
@@ -68,7 +70,11 @@ function faText(s) {
     _faRe = new RegExp('(^|[^A-Za-z])(' + keys.join('|') + ')(?![A-Za-z])', 'g');
   }
   let hit = false;
-  const out = n.replace(_faRe, (m, pre, k) => { hit = true; return pre + map[k]; });
+  const out = n.replace(_faRe, (m, pre, k) => {
+    if (!has.call(map, k)) return m;
+    hit = true;
+    return pre + map[k];
+  });
   // No phrase found: leave the text exactly as it was (it may already be Persian).
   // A sentence still mostly English reads worse half-translated: keep it whole.
   return !hit || (out.match(/\b[a-z]{3,}\b/g) || []).length >= 3 ? s : out;
@@ -110,11 +116,14 @@ function faStart() {
     try { applyTranslations('fa'); } catch (e) { /* the DOM pass below still translates */ }
     faTree(document.body);
     document.title = faText(document.title);
-    new MutationObserver(muts => muts.forEach(m => {
-      if (m.type === 'childList') m.addedNodes.forEach(faTree);
-      else if (m.type === 'characterData') faTextNode(m.target);
-      else if (m.type === 'attributes') faAttr(m.target, m.attributeName);
-    })).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: FA_ATTRS });
+    if (!_faObs) {
+      _faObs = new MutationObserver(muts => muts.forEach(m => {
+        if (m.type === 'childList') m.addedNodes.forEach(faTree);
+        else if (m.type === 'characterData') faTextNode(m.target);
+        else if (m.type === 'attributes') faAttr(m.target, m.attributeName);
+      }));
+      _faObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: FA_ATTRS });
+    }
   };
   if (window.FA_TEXT) { go(); return; }
   const app = document.querySelector('script[src*="app.js"]');
@@ -209,7 +218,7 @@ function setBtnLoading(btn, isLoading, loadingText) {
     if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
     btn.disabled = true;
     btn.classList.add('is-loading');
-    btn.innerHTML = '<span class="ent-spinner"></span> ' + (loadingText || 'Working…');
+    btn.innerHTML = '<span class="ent-spinner"></span> ' + esc(loadingText || 'Working…');
   } else {
     btn.disabled = false;
     btn.classList.remove('is-loading');

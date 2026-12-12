@@ -768,9 +768,10 @@ $('toggle').addEventListener('click', () => {
     allocateBuffers();
     if (mouse.x === -9999) { mouse = {x:W/2,y:H/2}; targetMouse = {x:W/2,y:H/2}; }
   }
+  function loginVisible() { return !document.hidden && $('login') && !$('login').classList.contains('hidden'); }
   addEventListener('resize', setSize); setSize();
-  addEventListener('mousemove', e => { targetMouse.x = e.clientX; targetMouse.y = e.clientY; });
-  addEventListener('click', e => { if (!still) ripples.push({x:e.clientX,y:e.clientY,radius:0,opacity:1,born:performance.now()}); });
+  addEventListener('mousemove', e => { if (loginVisible()) { targetMouse.x = e.clientX; targetMouse.y = e.clientY; } });
+  addEventListener('click', e => { if (!still && loginVisible()) ripples.push({x:e.clientX,y:e.clientY,radius:0,opacity:1,born:performance.now()}); });
 
   function updateWarpedPoint(gx, gy, col, row, targetPt, rowIdx, colIdx){
     const edgeMargin = 1.5;
@@ -871,22 +872,34 @@ $('toggle').addEventListener('click', () => {
     }
   }
 
-  (function animate(now){
-    if (document.hidden || $('login')?.classList.contains('hidden')) {
-      requestAnimationFrame(animate);
+  let rafId = 0;
+  function animate(now){
+    rafId = 0;
+    if (!loginVisible()) {
+      ripples.length = 0;
       return;
     }
     if (bgTheme !== (document.body.dataset.t || '')) renderStaticBg();
     // Reduced motion: one still frame per theme, no warp toward the pointer.
-    if (still && drawnTheme === bgTheme) { requestAnimationFrame(animate); return; }
+    if (still && drawnTheme === bgTheme) return;
     if (!still) {
       mouse.x = lerpN(mouse.x,targetMouse.x,LERP_SPEED);
       mouse.y = lerpN(mouse.y,targetMouse.y,LERP_SPEED);
     }
     draw(now);
     drawnTheme = bgTheme;
-    requestAnimationFrame(animate);
-  })(0);
+    if (!still) rafId = requestAnimationFrame(animate);
+  }
+  function kick() {
+    if (!rafId && loginVisible()) rafId = requestAnimationFrame(animate);
+  }
+  window._loginBgKick = kick;
+  document.addEventListener('visibilitychange', kick);
+  const loginEl = $('login');
+  if (loginEl && typeof MutationObserver === 'function') {
+    new MutationObserver(kick).observe(loginEl, { attributes: true, attributeFilter: ['class'] });
+  }
+  kick();
 })();
 $('logoutBtn').onclick = async () => { try { await api('/api/logout', {}); } catch(e){ /* logout best-effort: always fall through to login screen */ } showLogin(); };
 $('refreshBtn').onclick = async () => {
@@ -955,7 +968,10 @@ async function loadLogs() {
   const pre = $('logs');
   if (!logRaw) pre.innerHTML = skel(4);
   try {
+    if (NV && !NV_TOKEN) await NV_READY;
     const r = await fetch(at('/api/logs?svc=' + encodeURIComponent(logSvc) + '&n=' + $('logLines').value));
+    if (r.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
     const j = await r.json();
     logRaw = j.logs || '';
     logFindings = j.findings || [];
@@ -967,7 +983,7 @@ async function loadLogs() {
 }
 function setLogSvc(svc) {
   logSvc = svc;
-  document.querySelectorAll('#logSvcSeg [data-log]').forEach(x => x.setAttribute('aria-pressed', x === svc));
+  document.querySelectorAll('#logSvcSeg [data-log]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.log === svc)));
   loadLogs();
 }
 function armLogFollow() {

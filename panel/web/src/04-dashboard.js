@@ -1115,7 +1115,6 @@ function linkPing(o) {
   }
   return { ok: false, txt: '', chip: '' };
 }
-function pingText(o) { const p = linkPing(o); return p.ok ? p.txt : tr('status_down', 'down'); }
 function reasonsTip(o) { return (o.health_state && o.health_state !== 'healthy' && (o.reasons || []).length) ? esc(o.reasons.join(' \u00b7 ')) : ''; }
 function pingBadge(o) {
   const p = linkPing(o), tip = reasonsTip(o);

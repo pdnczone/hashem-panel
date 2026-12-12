@@ -187,14 +187,13 @@ function modalHide(ov) {
 let _csrfToken = '';
 function getCSRFToken() {
   if (NV) return ''; // a node's view: its token is the credential, and it has no cookies
-  if (_csrfToken) return _csrfToken;
   let match = null;
   try { match = document.cookie.match(/(?:^|; )gre_csrf=([^;]*)/); } catch (_) { /* no cookie access */ }
-  if (match) return decodeURIComponent(match[1]);
-  return '';
+  if (match && match[1]) return decodeURIComponent(match[1]);
+  return _csrfToken || '';
 }
 function setCSRFToken(tok) {
-  if (tok) _csrfToken = tok;
+  _csrfToken = tok || '';
 }
 // idle-timeout support: requests made within 30 s of real user input are marked active
 let userActiveAt = Date.now();
@@ -261,7 +260,7 @@ async function download(path) {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   } catch (e) { toastErr(tr('', 'Download failed'), e.message); }
 }
-function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function showLogin() { _csrfToken = ''; $('login').classList.remove('hidden'); $('app').classList.add('hidden'); if (typeof window._loginBgKick === 'function') window._loginBgKick(); }
 function showApp() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); loadLicense(); }
 // Enterprise confirm modal (replaces native confirm(); same approve/cancel contract).
 // confirmYes: danger button label; returns a Promise<boolean>.
@@ -1147,14 +1146,16 @@ function tr(k, fb) {
 // Persian for an English string: exact phrase first, then known phrases inside it
 // (text built as "Score: " + n keeps its numbers). Unknown text stays English.
 let _faRe = null;
+let _faObs = null;
 function faText(s) {
   const map = window.FA_TEXT;
   if (!map || !s || typeof s !== 'string') return s;
   const t = s.trim();
-  if (!t || !/[A-Za-z]/.test(t)) return s;
-  if (map[t]) return s.replace(t, map[t]);
+  if (!t || !/[A-Za-z]/.test(t) || /[\u0600-\u06FF]/.test(t)) return s;
+  const has = Object.prototype.hasOwnProperty;
+  if (has.call(map, t)) return s.replace(t, () => map[t]);
   const n = t.replace(/\s+/g, ' '); // markup line breaks and indentation collapse to single spaces
-  if (map[n]) return map[n];
+  if (has.call(map, n)) return map[n];
   if (!_faRe) {
     const keys = Object.keys(map).filter(k => k.length >= 4 && /[A-Za-z]{2}/.test(k))
       .sort((a, b) => b.length - a.length)
@@ -1162,7 +1163,11 @@ function faText(s) {
     _faRe = new RegExp('(^|[^A-Za-z])(' + keys.join('|') + ')(?![A-Za-z])', 'g');
   }
   let hit = false;
-  const out = n.replace(_faRe, (m, pre, k) => { hit = true; return pre + map[k]; });
+  const out = n.replace(_faRe, (m, pre, k) => {
+    if (!has.call(map, k)) return m;
+    hit = true;
+    return pre + map[k];
+  });
   // No phrase found: leave the text exactly as it was (it may already be Persian).
   // A sentence still mostly English reads worse half-translated: keep it whole.
   return !hit || (out.match(/\b[a-z]{3,}\b/g) || []).length >= 3 ? s : out;
@@ -1204,11 +1209,14 @@ function faStart() {
     try { applyTranslations('fa'); } catch (e) { /* the DOM pass below still translates */ }
     faTree(document.body);
     document.title = faText(document.title);
-    new MutationObserver(muts => muts.forEach(m => {
-      if (m.type === 'childList') m.addedNodes.forEach(faTree);
-      else if (m.type === 'characterData') faTextNode(m.target);
-      else if (m.type === 'attributes') faAttr(m.target, m.attributeName);
-    })).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: FA_ATTRS });
+    if (!_faObs) {
+      _faObs = new MutationObserver(muts => muts.forEach(m => {
+        if (m.type === 'childList') m.addedNodes.forEach(faTree);
+        else if (m.type === 'characterData') faTextNode(m.target);
+        else if (m.type === 'attributes') faAttr(m.target, m.attributeName);
+      }));
+      _faObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: FA_ATTRS });
+    }
   };
   if (window.FA_TEXT) { go(); return; }
   const app = document.querySelector('script[src*="app.js"]');
@@ -1303,7 +1311,7 @@ function setBtnLoading(btn, isLoading, loadingText) {
     if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
     btn.disabled = true;
     btn.classList.add('is-loading');
-    btn.innerHTML = '<span class="ent-spinner"></span> ' + (loadingText || 'Working…');
+    btn.innerHTML = '<span class="ent-spinner"></span> ' + esc(loadingText || 'Working…');
   } else {
     btn.disabled = false;
     btn.classList.remove('is-loading');
@@ -3241,7 +3249,6 @@ function linkPing(o) {
   }
   return { ok: false, txt: '', chip: '' };
 }
-function pingText(o) { const p = linkPing(o); return p.ok ? p.txt : tr('status_down', 'down'); }
 function reasonsTip(o) { return (o.health_state && o.health_state !== 'healthy' && (o.reasons || []).length) ? esc(o.reasons.join(' \u00b7 ')) : ''; }
 function pingBadge(o) {
   const p = linkPing(o), tip = reasonsTip(o);
@@ -4181,9 +4188,10 @@ $('toggle').addEventListener('click', () => {
     allocateBuffers();
     if (mouse.x === -9999) { mouse = {x:W/2,y:H/2}; targetMouse = {x:W/2,y:H/2}; }
   }
+  function loginVisible() { return !document.hidden && $('login') && !$('login').classList.contains('hidden'); }
   addEventListener('resize', setSize); setSize();
-  addEventListener('mousemove', e => { targetMouse.x = e.clientX; targetMouse.y = e.clientY; });
-  addEventListener('click', e => { if (!still) ripples.push({x:e.clientX,y:e.clientY,radius:0,opacity:1,born:performance.now()}); });
+  addEventListener('mousemove', e => { if (loginVisible()) { targetMouse.x = e.clientX; targetMouse.y = e.clientY; } });
+  addEventListener('click', e => { if (!still && loginVisible()) ripples.push({x:e.clientX,y:e.clientY,radius:0,opacity:1,born:performance.now()}); });
 
   function updateWarpedPoint(gx, gy, col, row, targetPt, rowIdx, colIdx){
     const edgeMargin = 1.5;
@@ -4284,22 +4292,34 @@ $('toggle').addEventListener('click', () => {
     }
   }
 
-  (function animate(now){
-    if (document.hidden || $('login')?.classList.contains('hidden')) {
-      requestAnimationFrame(animate);
+  let rafId = 0;
+  function animate(now){
+    rafId = 0;
+    if (!loginVisible()) {
+      ripples.length = 0;
       return;
     }
     if (bgTheme !== (document.body.dataset.t || '')) renderStaticBg();
     // Reduced motion: one still frame per theme, no warp toward the pointer.
-    if (still && drawnTheme === bgTheme) { requestAnimationFrame(animate); return; }
+    if (still && drawnTheme === bgTheme) return;
     if (!still) {
       mouse.x = lerpN(mouse.x,targetMouse.x,LERP_SPEED);
       mouse.y = lerpN(mouse.y,targetMouse.y,LERP_SPEED);
     }
     draw(now);
     drawnTheme = bgTheme;
-    requestAnimationFrame(animate);
-  })(0);
+    if (!still) rafId = requestAnimationFrame(animate);
+  }
+  function kick() {
+    if (!rafId && loginVisible()) rafId = requestAnimationFrame(animate);
+  }
+  window._loginBgKick = kick;
+  document.addEventListener('visibilitychange', kick);
+  const loginEl = $('login');
+  if (loginEl && typeof MutationObserver === 'function') {
+    new MutationObserver(kick).observe(loginEl, { attributes: true, attributeFilter: ['class'] });
+  }
+  kick();
 })();
 $('logoutBtn').onclick = async () => { try { await api('/api/logout', {}); } catch(e){ /* logout best-effort: always fall through to login screen */ } showLogin(); };
 $('refreshBtn').onclick = async () => {
@@ -4368,7 +4388,10 @@ async function loadLogs() {
   const pre = $('logs');
   if (!logRaw) pre.innerHTML = skel(4);
   try {
+    if (NV && !NV_TOKEN) await NV_READY;
     const r = await fetch(at('/api/logs?svc=' + encodeURIComponent(logSvc) + '&n=' + $('logLines').value));
+    if (r.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
     const j = await r.json();
     logRaw = j.logs || '';
     logFindings = j.findings || [];
@@ -4380,7 +4403,7 @@ async function loadLogs() {
 }
 function setLogSvc(svc) {
   logSvc = svc;
-  document.querySelectorAll('#logSvcSeg [data-log]').forEach(x => x.setAttribute('aria-pressed', x === svc));
+  document.querySelectorAll('#logSvcSeg [data-log]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.log === svc)));
   loadLogs();
 }
 function armLogFollow() {
@@ -5369,10 +5392,12 @@ function termSendResize() {
   termSend({v:1, t:'resize', cols: t.cols, rows: t.rows});
 }
 function termB64(s) {
-  // base64 -> binary string -> xterm (ASCII-safe path; UTF-8 passthrough)
+  // base64 -> Uint8Array so xterm.js decodes UTF-8 multi-byte characters cleanly
   try {
     const bin = atob(s);
-    if (termState.term) termState.term.write(bin);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (termState.term) termState.term.write(bytes);
   } catch(e) { if (termState.term) termState.term.write(s); }
 }
 async function termConnect() {
@@ -5405,6 +5430,7 @@ async function termConnect() {
   ws.onclose = gone; ws.onerror = gone;
 }
 function termDisconnect(note) {
+  termState.connecting = false;
   const ws = termState.ws; termState.ws = null;
   if (termState.hb) { clearInterval(termState.hb); termState.hb = null; }
   try { ws && ws.close(); } catch(_){ /* already closed */ }
@@ -6993,6 +7019,7 @@ async function loadSpoofTester() {
   try { t = await api('/api/spoof/tester'); } catch (_) { return; }
   _spoof && (_spoof._tester = t);
   renderSpoofTester(t);
+  clearInterval(_spoofTesterTimer);
   if (t.status === 'running') {
     _spoofTesterTimer = setInterval(async () => {
       let s;
@@ -7683,7 +7710,7 @@ async function xrSniTest() {
   try {
     const r = await api('/api/xray', { action: 'snitest', sni });
     if (!out) return;
-    out.innerHTML = (r.results || []).map(x => `<button type="button" class="${x.ok ? 'ok' : 'bad'}${x.sni === mine ? ' on' : ''}" ${x.ok ? `onclick="xrSniPick('${esc(x.sni)}')"` : 'disabled'} title="${esc(x.ok ? Math.round(x.ms) + ' ms' : (x.error || ''))}">${esc(x.sni)}${x.ok ? ' · ' + Math.round(x.ms) + ' ms' : ''}</button>`).join('');
+    out.innerHTML = (r.results || []).map(x => `<button type="button" class="${x.ok ? 'ok' : 'bad'}${x.sni === mine ? ' on' : ''}" ${x.ok ? `onclick="xrSniPick(${jsArg(x.sni)})"` : 'disabled'} title="${esc(x.ok ? Math.round(x.ms) + ' ms' : (x.error || ''))}">${esc(x.sni)}${x.ok ? ' · ' + Math.round(x.ms) + ' ms' : ''}</button>`).join('');
     const best = (r.results || []).find(x => x.ok);
     if (best && !mine) xrSniPick(best.sni);
   } catch (e) { if (out) out.innerHTML = `<span class="xr-bad">${esc(e.message)}</span>`; }
@@ -8299,7 +8326,6 @@ $('tlsProxyConfBtn').onclick = async () => {
 };
 
 
-async function readFileAsText(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); }); }
 const _tlsCustomBtn = $('tlsCustomBtn');
 if (_tlsCustomBtn) _tlsCustomBtn.onclick = async () => {
   const certTxt = ($('tlsCustomCert') ? $('tlsCustomCert').value : '').trim();
@@ -8315,14 +8341,18 @@ if (_tlsCustomBtn) _tlsCustomBtn.onclick = async () => {
   try {
     let r;
     if (certF && keyF) {
+      if (NV && !NV_TOKEN) await NV_READY;
       const fd = new FormData();
       fd.append('cert', certF, certF.name || 'server.crt');
       fd.append('key', keyF, keyF.name || 'server.key');
+      const hdrs = {};
+      const csrf = getCSRFToken();
+      if (csrf) hdrs['X-CSRF-Token'] = csrf;
       const resp = await fetch(at('/api/tls/custom'), {
         method: 'POST', body: fd,
-        headers: {'X-CSRF-Token': getCSRFToken() || ''},
+        headers: Object.keys(hdrs).length ? hdrs : undefined,
       });
-      if (resp.status === 401) { showLogin(); throw new Error('session expired'); }
+      if (resp.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
       r = await resp.json();
       if (!resp.ok) {
         const e = new Error(((r && r.error_code ? '[' + r.error_code + '] ' : '') + (r && (r.error || resp.statusText))) + ((r && r.hint) ? '\n\u21AA ' + r.hint : ''));
@@ -10137,9 +10167,6 @@ function openEditPeer(peerId) {
   if ($('editPeerLocalWrap')) $('editPeerLocalWrap').hidden = !(peerId > 0);
   if ($('editPeerLocal')) $('editPeerLocal').value = _editPeerLocal;
   if ($('editPeerLocal')) $('editPeerLocal').placeholder = _editPeerLocal ? '' : tr('', "This server's main address (default)");
-  if ($('editPeerProxyProtocol')) {
-    $('editPeerProxyProtocol').checked = (p.proxy_protocol === 'v2');
-  }
   // How the tunnel travels is changed with Swap carrier, which switches both
   // servers; this dialog only edits names, addresses and ports.
   const carNow = tunnelCarrierId(p, peerId === 0);
@@ -10155,10 +10182,6 @@ function openEditPeer(peerId) {
   renderEditPortsChips();
   modalShow(modal, closeEditPorts);
   if ($('editPeerName')) $('editPeerName').focus();
-}
-
-function openEditPorts(peerId, peerName, currentPorts) {
-  openEditPeer(peerId);
 }
 
 function closeEditPorts() {
@@ -10256,9 +10279,6 @@ async function saveEditPorts() {
   const nameVal      = $('editPeerName') ? $('editPeerName').value.trim() : '';
   const remoteVal    = $('editPeerRemote') ? $('editPeerRemote').value.trim() : '';
   const localVal     = $('editPeerLocal') && !$('editPeerLocalWrap').hidden ? $('editPeerLocal').value.trim() : '';
-  const ppVal        = $('editPeerProxyProtocol') ? ($('editPeerProxyProtocol').checked ? 'v2' : 'off') : '';
-  const encVal       = $('editPeerEncryption') && $('editPeerEncryption').checked;
-  const compVal      = $('editPeerCompression') && $('editPeerCompression').checked;
 
   if (remoteVal) {
     if (!isIPv6(remoteVal) && (!isIPv4(remoteVal) || remoteVal.split('.').some(o => String(+o) !== o))) {
@@ -10286,9 +10306,6 @@ async function saveEditPorts() {
     if (nameVal) payload.name = nameVal;
     if (remoteVal) payload.remote_pub = remoteVal;
     if (localVal && localVal !== _editPeerLocal) payload.local_pub = localVal;
-    if (ppVal) payload.proxy_protocol = ppVal;
-    if ($('editPeerEncryption')) payload.use_encryption = encVal;
-    if ($('editPeerCompression')) payload.use_compression = compVal;
 
     const res = await api('/api/peers', payload, 'PATCH');
     if (res && res.bundle) {
@@ -10942,14 +10959,6 @@ window.savePeerConfigClick = savePeerConfigClick;
 
 // ---------- Bagher (SSH pool carrier): created in Setup, run from the Tunnel tab ----------
 _sshfwdData = null;
-
-function formatSpeedRate(bytesPerSec) {
-  if (!bytesPerSec || bytesPerSec <= 0) return '0 B/s';
-  const k = 1024;
-  const sizes = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
-  const i = Math.min(Math.floor(Math.log(bytesPerSec) / Math.log(k)), sizes.length - 1);
-  return (bytesPerSec / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i];
-}
 
 async function loadSSHFwd() {
   try {
@@ -12136,13 +12145,20 @@ async function clSettingsSave(health) {
   loadClusterStatus();
 }
 
-async function clRulesShow() {
-  const box = $('clRules');
+async function clFetchRulesInto(box) {
+  if (!box) return;
   try {
+    if (NV && !NV_TOKEN) await NV_READY;
     const r = await fetch(at('/api/cluster/rules'));
+    if (r.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
     box.textContent = (await r.text()) || tr('', 'No rules: no pool and no forwarding.');
-  } catch (e) { box.textContent = String(e); }
+  } catch (e) { box.textContent = e.message || String(e); }
   box.classList.remove('hidden');
+}
+
+function clRulesShow() {
+  return clFetchRulesInto($('clRules'));
 }
 
 // ---- the route picker: Direct, or one of this server's tunnels ----
@@ -13279,13 +13295,8 @@ async function clInsHubSave() {
   clInsRefresh();
 }
 
-async function clInsRules() {
-  const box = $('clIRules');
-  try {
-    const r = await fetch(at('/api/cluster/rules'));
-    box.textContent = (await r.text()) || tr('', 'No rules: no pool and no forwarding.');
-  } catch (e) { box.textContent = String(e); }
-  box.classList.remove('hidden');
+function clInsRules() {
+  return clFetchRulesInto($('clIRules'));
 }
 
 // ---- events ----
@@ -13388,9 +13399,9 @@ function renderSentinel(d) {
           <div>
             <div class="u-flex u-ai-c u-gap-8">
               <span class="badge" style="background:${isRunning ? 'var(--ok-fill)' : 'var(--er-fill)'}; color:#fff; font-size:12px; font-weight:700;">${isRunning ? 'ACTIVE / RUNNING' : 'STOPPED'}</span>
-              <span class="u-fs-13 u-fw-600">Port: <code>${d.port}</code></span>
+              <span class="u-fs-13 u-fw-600">Port: <code>${esc(d.port)}</code></span>
             </div>
-            <div class="u-fs-12 u-c-mu u-mt-4">Endpoint: <code>${d.path || '/'}</code></div>
+            <div class="u-fs-12 u-c-mu u-mt-4">Endpoint: <code>${esc(d.path || '/')}</code></div>
           </div>
           <div class="u-flex u-gap-8">
             <button class="hashem-btn hashem-btn-primary" id="btnOpenSentinel">Open Sentinel (New Tab)</button>
@@ -13415,12 +13426,12 @@ function sentinelHealthHtml(h) {
   if (!h) {
     return `<div class="u-fs-12 u-c-mu">${esc(faText('Config health shows here after Sentinel finishes its first round of checks.'))}</div>`;
   }
-  const n = k => (h.counts && h.counts[k]) || 0;
+  const n = k => Number((h.counts && h.counts[k]) || 0) || 0;
   const ago = s => s < 90 ? faText('just now') : s < 5400 ? `${Math.round(s / 60)} ${faText('min ago')}` : `${Math.round(s / 3600)} ${faText('h ago')}`;
   const since = s => s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 86400)}d`;
   const now = Math.floor(Date.now() / 1000);
   const problems = n('down') + n('iran_only') + n('fail');
-  const stat = (label, val, cls) => `<div style="min-width:88px"><div class="u-fs-12 u-c-mu">${esc(faText(label))}</div><div class="u-fs-20 u-fw-700 ${val ? cls : 'u-c-tx'}">${val}</div></div>`;
+  const stat = (label, val, cls) => `<div style="min-width:88px"><div class="u-fs-12 u-c-mu">${esc(faText(label))}</div><div class="u-fs-20 u-fw-700 ${val ? cls : 'u-c-tx'}">${Number(val) || 0}</div></div>`;
   const stateLabel = { down: 'Down', iran_only: 'Iran intranet only', fail: 'Failing checks' };
   const worst = (h.worst || []).map(w => `
       <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12" style="padding:8px 0;border-top:1px solid var(--ln)">
@@ -13448,7 +13459,7 @@ function sentinelHealthHtml(h) {
         ${worst ? `<div style="margin-top:12px">${worst}</div>` : (h.total ? `<div class="u-fs-12 u-c-ok" style="margin-top:10px">${esc(faText('Every config works.'))}</div>` : '')}
         ${n('no_engine') ? `<div class="u-fs-12 u-c-wr" style="margin-top:10px">${n('no_engine')} ${esc(faText('configs need sing-box and are not checked. Install it in Sentinel under Settings → Engines.'))}</div>` : ''}
         ${!h.telegram_configured ? `<div class="u-fs-12 u-c-mu" style="margin-top:10px">${esc(faText('Telegram alerts are not set up in Sentinel yet.'))}</div>` : ''}
-        ${h.pending_alerts ? `<div class="u-fs-12 u-c-wr" style="margin-top:6px">${h.pending_alerts} ${esc(faText('alerts waiting to be sent'))}</div>` : ''}
+        ${Number(h.pending_alerts) ? `<div class="u-fs-12 u-c-wr" style="margin-top:6px">${Number(h.pending_alerts)} ${esc(faText('alerts waiting to be sent'))}</div>` : ''}
       </div>`;
 }
 
@@ -14539,7 +14550,7 @@ async function nodeFleetBackupsOpen() {
   const name = id => (nodeFind(id) || {}).name || ('#' + id);
   const list = (d.backups || []).map(b => `<div class="lm-row"><div class="lm-head"><div class="lm-name"><b>${esc(name(b.node))}</b>
       <small class="lm-num">${esc(b.name)} · ${esc(fmtBytes(b.size))} · ${esc(nodeAgo(b.time))}</small></div>
-      <button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" onclick="download('/api/nodes/backup?node=${Number(b.node)}&f=${encodeURIComponent(b.name)}')">${esc(tr('', 'Download'))}</button></div></div>`).join('');
+      <button type="button" class="hashem-btn hashem-btn-ghost u-btn-30" onclick="download(${jsArg('/api/nodes/backup?node=' + Number(b.node) + '&f=' + encodeURIComponent(b.name))})">${esc(tr('', 'Download'))}</button></div></div>`).join('');
   const now = nodes.map(n => `<button type="button" class="hashem-btn hashem-btn-secondary u-btn-30" onclick="nodeFleetBackupNow(${Number(n.id)})">${esc(n.name)}</button>`).join(' ');
   custModal(tr('', 'Node backups'), `<div class="qs-hint">${esc(tr('', 'This panel keeps a copy of each node\'s newest backup (made and encrypted by that node\'s Watchdog, with its own key) for {n} days. It checks every 6 hours.').replace('{n}', d.keep_days || 14))}</div>
     <div class="lm-list">${list || `<div class="qs-hint">${esc(tr('', 'No backups yet.'))}</div>`}</div>

@@ -61,6 +61,7 @@ async function loadSpoofTester() {
   try { t = await api('/api/spoof/tester'); } catch (_) { return; }
   _spoof && (_spoof._tester = t);
   renderSpoofTester(t);
+  clearInterval(_spoofTesterTimer);
   if (t.status === 'running') {
     _spoofTesterTimer = setInterval(async () => {
       let s;

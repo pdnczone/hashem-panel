@@ -148,10 +148,12 @@ function termSendResize() {
   termSend({v:1, t:'resize', cols: t.cols, rows: t.rows});
 }
 function termB64(s) {
-  // base64 -> binary string -> xterm (ASCII-safe path; UTF-8 passthrough)
+  // base64 -> Uint8Array so xterm.js decodes UTF-8 multi-byte characters cleanly
   try {
     const bin = atob(s);
-    if (termState.term) termState.term.write(bin);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (termState.term) termState.term.write(bytes);
   } catch(e) { if (termState.term) termState.term.write(s); }
 }
 async function termConnect() {
@@ -184,6 +186,7 @@ async function termConnect() {
   ws.onclose = gone; ws.onerror = gone;
 }
 function termDisconnect(note) {
+  termState.connecting = false;
   const ws = termState.ws; termState.ws = null;
   if (termState.hb) { clearInterval(termState.hb); termState.hb = null; }
   try { ws && ws.close(); } catch(_){ /* already closed */ }

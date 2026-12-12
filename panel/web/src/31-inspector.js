@@ -300,13 +300,8 @@ async function clInsHubSave() {
   clInsRefresh();
 }
 
-async function clInsRules() {
-  const box = $('clIRules');
-  try {
-    const r = await fetch(at('/api/cluster/rules'));
-    box.textContent = (await r.text()) || tr('', 'No rules: no pool and no forwarding.');
-  } catch (e) { box.textContent = String(e); }
-  box.classList.remove('hidden');
+function clInsRules() {
+  return clFetchRulesInto($('clIRules'));
 }
 
 // ---- events ----

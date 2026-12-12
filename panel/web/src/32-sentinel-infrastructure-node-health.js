@@ -89,9 +89,9 @@ function renderSentinel(d) {
           <div>
             <div class="u-flex u-ai-c u-gap-8">
               <span class="badge" style="background:${isRunning ? 'var(--ok-fill)' : 'var(--er-fill)'}; color:#fff; font-size:12px; font-weight:700;">${isRunning ? 'ACTIVE / RUNNING' : 'STOPPED'}</span>
-              <span class="u-fs-13 u-fw-600">Port: <code>${d.port}</code></span>
+              <span class="u-fs-13 u-fw-600">Port: <code>${esc(d.port)}</code></span>
             </div>
-            <div class="u-fs-12 u-c-mu u-mt-4">Endpoint: <code>${d.path || '/'}</code></div>
+            <div class="u-fs-12 u-c-mu u-mt-4">Endpoint: <code>${esc(d.path || '/')}</code></div>
           </div>
           <div class="u-flex u-gap-8">
             <button class="hashem-btn hashem-btn-primary" id="btnOpenSentinel">Open Sentinel (New Tab)</button>
@@ -116,12 +116,12 @@ function sentinelHealthHtml(h) {
   if (!h) {
     return `<div class="u-fs-12 u-c-mu">${esc(faText('Config health shows here after Sentinel finishes its first round of checks.'))}</div>`;
   }
-  const n = k => (h.counts && h.counts[k]) || 0;
+  const n = k => Number((h.counts && h.counts[k]) || 0) || 0;
   const ago = s => s < 90 ? faText('just now') : s < 5400 ? `${Math.round(s / 60)} ${faText('min ago')}` : `${Math.round(s / 3600)} ${faText('h ago')}`;
   const since = s => s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 86400)}d`;
   const now = Math.floor(Date.now() / 1000);
   const problems = n('down') + n('iran_only') + n('fail');
-  const stat = (label, val, cls) => `<div style="min-width:88px"><div class="u-fs-12 u-c-mu">${esc(faText(label))}</div><div class="u-fs-20 u-fw-700 ${val ? cls : 'u-c-tx'}">${val}</div></div>`;
+  const stat = (label, val, cls) => `<div style="min-width:88px"><div class="u-fs-12 u-c-mu">${esc(faText(label))}</div><div class="u-fs-20 u-fw-700 ${val ? cls : 'u-c-tx'}">${Number(val) || 0}</div></div>`;
   const stateLabel = { down: 'Down', iran_only: 'Iran intranet only', fail: 'Failing checks' };
   const worst = (h.worst || []).map(w => `
       <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12" style="padding:8px 0;border-top:1px solid var(--ln)">
@@ -149,7 +149,7 @@ function sentinelHealthHtml(h) {
         ${worst ? `<div style="margin-top:12px">${worst}</div>` : (h.total ? `<div class="u-fs-12 u-c-ok" style="margin-top:10px">${esc(faText('Every config works.'))}</div>` : '')}
         ${n('no_engine') ? `<div class="u-fs-12 u-c-wr" style="margin-top:10px">${n('no_engine')} ${esc(faText('configs need sing-box and are not checked. Install it in Sentinel under Settings → Engines.'))}</div>` : ''}
         ${!h.telegram_configured ? `<div class="u-fs-12 u-c-mu" style="margin-top:10px">${esc(faText('Telegram alerts are not set up in Sentinel yet.'))}</div>` : ''}
-        ${h.pending_alerts ? `<div class="u-fs-12 u-c-wr" style="margin-top:6px">${h.pending_alerts} ${esc(faText('alerts waiting to be sent'))}</div>` : ''}
+        ${Number(h.pending_alerts) ? `<div class="u-fs-12 u-c-wr" style="margin-top:6px">${Number(h.pending_alerts)} ${esc(faText('alerts waiting to be sent'))}</div>` : ''}
       </div>`;
 }
 

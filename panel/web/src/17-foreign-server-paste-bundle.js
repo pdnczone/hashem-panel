@@ -532,7 +532,6 @@ $('tlsProxyConfBtn').onclick = async () => {
 };
 
 
-async function readFileAsText(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); }); }
 const _tlsCustomBtn = $('tlsCustomBtn');
 if (_tlsCustomBtn) _tlsCustomBtn.onclick = async () => {
   const certTxt = ($('tlsCustomCert') ? $('tlsCustomCert').value : '').trim();
@@ -548,14 +547,18 @@ if (_tlsCustomBtn) _tlsCustomBtn.onclick = async () => {
   try {
     let r;
     if (certF && keyF) {
+      if (NV && !NV_TOKEN) await NV_READY;
       const fd = new FormData();
       fd.append('cert', certF, certF.name || 'server.crt');
       fd.append('key', keyF, keyF.name || 'server.key');
+      const hdrs = {};
+      const csrf = getCSRFToken();
+      if (csrf) hdrs['X-CSRF-Token'] = csrf;
       const resp = await fetch(at('/api/tls/custom'), {
         method: 'POST', body: fd,
-        headers: {'X-CSRF-Token': getCSRFToken() || ''},
+        headers: Object.keys(hdrs).length ? hdrs : undefined,
       });
-      if (resp.status === 401) { showLogin(); throw new Error('session expired'); }
+      if (resp.status === 401) { if (!NV) showLogin(); throw new Error('session expired'); }
       r = await resp.json();
       if (!resp.ok) {
         const e = new Error(((r && r.error_code ? '[' + r.error_code + '] ' : '') + (r && (r.error || resp.statusText))) + ((r && r.hint) ? '\n\u21AA ' + r.hint : ''));
