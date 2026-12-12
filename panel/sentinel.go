@@ -490,7 +490,7 @@ func GetSentinelStatus() SentinelConfig {
 		HasLicense:    HasFeature("sentinel") || HasFeature("*") || HasFeature("all"),
 		IsIran:        isIran,
 		IsIranDecided: true,
-		Version:       "1.4.1",
+		Version:       "1.4.2",
 	}
 
 	cfg.Installed = sentinelInstalled()
