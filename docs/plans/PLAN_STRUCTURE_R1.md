@@ -120,6 +120,18 @@ goes cleanly. `cluster` is Pro-gated, so it is left until the end, if ever.
 - Phase 5: `tools/upgrade_check.sh <ref>` (what updaters fetch, licence code, routes, JSON names,
   paths, builds). The upgrade soak on a Linux server is still to do (Phase 6, step 2).
 
+## Outcome, round 2 (2026-12-12)
+- `tls` measured again: 30 names from `main`, most of them for its HTTP handlers and the global
+  config (`cfg`, `writeJSON`, `writeAPIError`, `recordError`). Moving the whole family needs those
+  handlers split from the certificate code first, so it is done piece by piece.
+- Moved: the local CA and IP-certificate signing to `panel/internal/certs` (no dependency on
+  `main` at all; its tests run on macOS too). `tls_ip.go` keeps installing the files, the metadata
+  and the HTTPS reload, with the same error messages. Routes, JSON and the licence files unchanged
+  (`tools/upgrade_check.sh`).
+- Next candidates, same recipe: the certbot/ACME runner in `tls_acme.go` (needs only
+  `runCmdTimeout`), then `snapshot`.
+- `docs/dev/DEVELOPMENT.md` now says `hashem.sh` / `app.js` are generated (CONTRIBUTING already did).
+
 ## Source of truth (needs your OK)
 CONTRIBUTING says "`hashem.sh` is the single source of truth". After Phase 2 the
 source is `lib/*.sh` and `hashem.sh` is **generated and still committed** at the
