@@ -108,6 +108,10 @@ unsigned, so prefer a new release once the key is set.
 
 ## For the author only: key, signature, submission
 
+Hashem's public key (Ed25519, base64):
+`LdH1n7I59ujJUmEeoWb3HBH2xmM11/wDzMf0fkmyq1Q=`. The private key is kept off
+the repository by the author.
+
 These steps make an identity for Hashem in the NX directory; an AI session
 does not do them and never sees the key.
 

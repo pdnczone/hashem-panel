@@ -1,30 +1,58 @@
 {
   "api": 1,
-  "slug": "hashem",
-  "name": "Hashem",
-  "version": "3.3.2",
-  "publisher": "pdnczone",
-  "license": "proprietary",
   "description": {
     "en": "Reverse tunnels between an Iran server and a foreign one (GRE, FRP, Backhaul, Xray and more) with their own web panel: setup, health checks, failover and backups.",
     "fa": "تانل معکوس بین سرور ایران و خارج (GRE، FRP، Backhaul، Xray و بیشتر) با پنل وب خودش: راه‌اندازی، بررسی سلامت، جابه‌جایی خودکار و بکاپ."
   },
   "docs": "https://github.com/pdnczone/hashem-panel",
-  "requires": { "panel": ">=0.0.3" },
+  "events": [
+    "panel.addon_removed"
+  ],
+  "health": "/api/health",
   "install": {
     "binary": {
       "linux-amd64": "gre-panel-linux-amd64",
       "linux-arm64": "gre-panel-linux-arm64"
     },
     "options": [
-      { "key": "port", "type": "port", "default": 7777, "label": { "en": "Panel port", "fa": "پورت پنل" } },
-      { "key": "base_path", "type": "path", "required": true, "label": { "en": "Secret base path of the panel", "fa": "مسیر مخفی پنل" } },
-      { "key": "admin_password", "type": "password", "label": { "en": "Admin password (empty: one is generated)", "fa": "رمز ادمین (خالی: ساخته می‌شود)" } }
+      {
+        "default": 7777,
+        "key": "port",
+        "label": {
+          "en": "Panel port",
+          "fa": "پورت پنل"
+        },
+        "type": "port"
+      },
+      {
+        "key": "base_path",
+        "label": {
+          "en": "Secret base path of the panel",
+          "fa": "مسیر مخفی پنل"
+        },
+        "required": true,
+        "type": "path"
+      },
+      {
+        "key": "admin_password",
+        "label": {
+          "en": "Admin password (empty: one is generated)",
+          "fa": "رمز ادمین (خالی: ساخته می‌شود)"
+        },
+        "type": "password"
+      }
     ]
   },
-  "events": ["panel.addon_removed"],
-  "webhook": "/nx/events",
+  "license": "proprietary",
+  "name": "Hashem",
+  "publisher": "pdnczone",
+  "requires": {
+    "panel": "\u003e=0.0.3"
+  },
   "setup": "/nx/setup",
-  "health": "/api/health",
-  "ui": "/"
+  "signature": "bVG87lTtcvEMc6XkF2z+8wrYz36SrHqUd9SYZsmzjLRTCDmdNJsvWr/zLvdjglLHXrnyPYjM6OHzXk98l4OdCQ==",
+  "slug": "hashem",
+  "ui": "/",
+  "version": "3.3.3",
+  "webhook": "/nx/events"
 }

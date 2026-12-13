@@ -5,6 +5,10 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.3.3 — 2026-12-13
+
+**The NX addon manifest is signed with Hashem's own key.** Nothing else changes from v3.3.2; run `hashem update`. The release carries `SHA256SUMS.sig`, so an NX panel can install and update Hashem over SSH once NX lists it as verified.
+
 ## v3.3.2 — 2026-12-13
 
 **A security and stability pass over the whole panel (29 fixes from an audit), and Hashem can be added to an NX panel as an addon.** Run `hashem update`. In a cluster, update every hub: hubs on v3.3.2 and older ones keep talking during the update.
