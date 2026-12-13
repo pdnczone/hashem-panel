@@ -1873,6 +1873,7 @@
       <div class="nav-sec" role="presentation" data-i18n="sec_tunnel">Tunnel</div>
       <button role="tab" aria-selected="false" aria-controls="tab-tunnel" tabindex="-1" class="nav-item" data-tab="tunnel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg><span data-i18n="nav_tunnel">Tunnel</span><span class="nav-badge hidden u-ml-auto" aria-hidden="false"></span></button>
       <button role="tab" aria-selected="false" class="nav-item" id="sentinelNav" onclick="openSentinelModal()" title="Sentinel Proxy &amp; Node Health Monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Sentinel</span><span class="nav-lock hidden" id="navSentinelPro" role="img" title="Add-on license" aria-label="Add-on license"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="nav-badge hidden u-ml-auto u-fs-12 u-p-2x4 u-r-4 u-tint-info u-c-info u-bd-info" id="sentinelNavBadge">LIVE ↗</span></button>
+      <button role="tab" aria-selected="false" class="nav-item" id="jafarNav" onclick="openJafarModal()" title="Jafar SNI Scanner Addon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="7" cy="12" r="4"/><circle cx="17" cy="12" r="4"/><path d="M11 12h2"/></svg><span>Jafar</span><span class="nav-badge hidden u-ml-auto u-fs-12 u-p-2x4 u-r-4 u-tint-info u-c-info u-bd-info" id="jafarNavBadge">LIVE ↗</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-cluster" tabindex="-1" class="nav-item" data-tab="cluster" id="clusterNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span data-i18n="nav_cluster">Cluster</span><span class="nav-lock hidden" id="navClusterPro" role="img" title="Hashem Pro" aria-label="Hashem Pro"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-nodes" tabindex="-1" class="nav-item" data-tab="nodes" id="nodesNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="2.5" width="6" height="5" rx="1"/><rect x="2.5" y="16.5" width="6" height="5" rx="1"/><rect x="15.5" y="16.5" width="6" height="5" rx="1"/><path d="M12 7.5v4.5M5.5 16.5V12h13v4.5"/></svg><span data-i18n="nav_nodes">Nodes</span></button>
       <button role="tab" aria-selected="false" aria-controls="tab-setup" tabindex="-1" class="nav-item" data-tab="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span data-i18n="nav_setup">Setup</span></button>
@@ -1921,6 +1922,7 @@
   </aside>
     <main class="page">
       <section id="tab-dashboard" role="tabpanel">
+        <div id="jafarDashCard" class="tunnel-card hidden u-mb-12"></div>
         <div id="migrateBanner" hidden></div>
         <div class="tunnel-card onb" id="onbCard" hidden>
           <button type="button" class="onb-x" id="onbX" aria-label="Dismiss" data-i18n-aria="onb_dismiss">&#215;</button>
@@ -4549,6 +4551,18 @@
 </div>
 
 <!-- Modal: Sentinel Pro License & Iran Locality Setup -->
+<div class="ent-modal-ov" id="jafarModal" hidden>
+  <div class="ent-modal u-maxw-550 u-w-full u-bd-info u-lift" role="dialog" aria-modal="true" aria-labelledby="jafarModalTitle">
+    <div class="ent-modal-h u-flex u-jc-sb u-ai-c u-bb-ln u-p-14x20">
+      <b id="jafarModalTitle" class="u-flex u-ai-c u-gap-8 u-c-info u-fs-16 u-fw-700">Jafar — SNI Scanner Addon</b>
+      <button class="ent-x" id="jafarModalClose" onclick="closeJafarModal()" aria-label="Close">&#xD7;</button>
+    </div>
+    <div class="ent-modal-b u-gap-16 u-p-20" id="jafarModalBody"></div>
+    <div class="ent-modal-f u-flex u-jc-e u-ai-c u-bt-ln u-p-12x20 u-gap-8">
+      <button class="hashem-btn hashem-btn-secondary" onclick="closeJafarModal()">Close</button>
+    </div>
+  </div>
+</div>
 <div class="ent-modal-ov" id="sentinelModal" hidden>
   <div class="ent-modal u-maxw-550 u-w-full u-bd-info u-lift" role="dialog" aria-modal="true" aria-labelledby="sentinelModalTitle">
     <div class="ent-modal-h u-bb-info u-tint-info u-flex u-jc-sb u-ai-c">
