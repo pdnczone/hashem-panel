@@ -134,23 +134,32 @@ function renderJafarModal(d) {
     const canOnline = !!d.release_published;
     body.innerHTML = `
       <div class="u-tint-info u-bd-info u-r-10 u-p-16 u-flex u-col u-gap-12">
-        <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
-          <div>
-            <div class="u-fs-14 u-fw-700 u-c-tx">Install Jafar ${esc(d.pinned_version || '')}</div>
-            <div class="u-fs-12 u-c-mu u-mt-4">${canOnline
-              ? 'Downloads the arch-matched bundle from GitHub (with pdnczone.com/dl mirror fallback) and verifies its pinned SHA-256 before unpacking.'
-              : 'No Jafar release pinned yet. Use offline bundle upload below or <code>hashem jafar install --file &lt;path&gt;</code>.'}</div>
+        ${canOnline ? `
+          <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
+            <div>
+              <div class="u-fs-14 u-fw-700 u-c-tx">Install Jafar ${esc(d.pinned_version || '')}</div>
+              <div class="u-fs-12 u-c-mu u-mt-4">Downloads the arch-matched bundle from GitHub (with pdnczone.com/dl mirror fallback) and verifies its pinned SHA-256 before unpacking.</div>
+            </div>
+            <button class="hashem-btn hashem-btn-primary" id="btnInstallJafar" onclick="installJafarClick()">Install Jafar</button>
           </div>
-          <button class="hashem-btn hashem-btn-primary" id="btnInstallJafar" ${canOnline ? '' : 'disabled title="No Jafar release pinned yet"'} onclick="installJafarClick()">Install Jafar</button>
-        </div>
-        <div class="u-pt-8 u-flex u-jc-sb u-ai-c u-wrap u-gap-8" style="border-top:1px solid var(--ln)">
-          <div>
-            <div class="u-fs-12 u-fw-600 u-c-tx">Offline bundle (.tar.gz)</div>
-            <div class="u-fs-12 u-c-mu" id="jafarOfflineLabel">Verified against pinned SHA-256 before unpacking.</div>
+          <div class="u-pt-8 u-flex u-jc-sb u-ai-c u-wrap u-gap-8" style="border-top:1px solid var(--ln)">
+            <div>
+              <div class="u-fs-12 u-fw-600 u-c-tx">Offline bundle (.tar.gz)</div>
+              <div class="u-fs-12 u-c-mu" id="jafarOfflineLabel">Verified against pinned SHA-256 before unpacking.</div>
+            </div>
+            <input type="file" id="jafarOfflineFile" accept=".tar.gz,.tgz" onchange="uploadJafarBundle(this)" class="hidden">
+            <button type="button" class="hashem-btn hashem-btn-secondary sm" onclick="document.getElementById('jafarOfflineFile').click()">Upload bundle…</button>
           </div>
-          <input type="file" id="jafarOfflineFile" accept=".tar.gz,.tgz" onchange="uploadJafarBundle(this)" class="hidden">
-          <button type="button" class="hashem-btn hashem-btn-secondary sm" onclick="document.getElementById('jafarOfflineFile').click()">Upload bundle…</button>
-        </div>
+        ` : `
+          <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
+            <div>
+              <div class="u-fs-14 u-fw-700 u-c-tx">Install Jafar (offline bundle)</div>
+              <div class="u-fs-12 u-c-mu u-mt-4" id="jafarOfflineLabel">Upload a signed <code>jafar-bundle-*.tar.gz</code> or run <code>hashem jafar install --file &lt;path&gt;</code>.</div>
+            </div>
+            <input type="file" id="jafarOfflineFile" accept=".tar.gz,.tgz" onchange="uploadJafarBundle(this)" class="hidden">
+            <button type="button" class="hashem-btn hashem-btn-primary sm" onclick="document.getElementById('jafarOfflineFile').click()">Upload bundle…</button>
+          </div>
+        `}
       </div>`;
     return;
   }
@@ -194,20 +203,28 @@ function renderJafarModal(d) {
     </div>`;
 }
 
-// Connected Apps card (Settings -> Access)
+// Connected Apps card (Settings -> Connected apps)
 function renderConnectedApps() {
   const el = $('connectedAppsCard');
   if (!el) return;
-  const d = _connectedAppsData || { apps: [], cert_fp: '' };
+  const d = _connectedAppsData || { apps: [], cert_fp: '', tls_enabled: false, https_url: '' };
   const apps = d.apps || [];
+  const tlsOn = !!d.tls_enabled;
   el.innerHTML = `
     <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12 u-mb-12">
       <div>
         <div class="u-fs-14 u-fw-700 u-c-tx">Connected apps</div>
-        <div class="u-fs-12 u-c-mu">Pair Jafar desktop with a 5-minute single-use code. Every request is Ed25519-signed; no passwords leave the device.</div>
+        <div class="u-fs-12 u-c-mu">Pair Jafar desktop with a 5-minute single-use code over pinned HTTPS. Every request is Ed25519-signed; no passwords leave the device.</div>
       </div>
-      <button class="hashem-btn hashem-btn-primary sm" onclick="createAppPairCode()">Connect a new app</button>
+      ${tlsOn
+        ? `<button class="hashem-btn hashem-btn-primary sm" onclick="createAppPairCode()">Connect a new app</button>`
+        : `<button class="hashem-btn hashem-btn-primary sm" id="btnEnableHttpsForApps" onclick="enableHttpsForApps()">Turn on HTTPS for apps</button>`}
     </div>
+    ${!tlsOn ? `
+      <div class="u-bg-sunk u-p-12 u-r-8 u-bdd-ln u-mb-12 u-fs-12 u-c-mu">
+        HTTPS is currently off. Turn on HTTPS for apps to issue a local IP certificate on the TLS port so Jafar can pin your certificate fingerprint (your browser HTTP URL does not change).
+      </div>
+    ` : ''}
     ${_lastPairCode ? `
       <div class="u-tint-info u-bd-info u-r-8 u-p-12 u-mb-12">
         <div class="u-fs-12 u-fw-700 u-c-tx">One-time pairing code (valid 5 minutes)</div>
@@ -215,7 +232,8 @@ function renderConnectedApps() {
           <code class="u-fs-14 u-fw-700">${esc(_lastPairCode.code)}</code>
           <span class="badge ok sm">${esc(_lastPairCode.role)}</span>
         </div>
-        <div class="u-fs-11 u-c-mu u-mt-6">TLS certificate fingerprint (compare in Jafar): <code class="u-fs-11">${esc(_lastPairCode.cert_fp || d.cert_fp || '')}</code></div>
+        ${(_lastPairCode.https_url || d.https_url) ? `<div class="u-fs-11 u-c-mu u-mt-6">HTTPS Panel URL: <code class="u-fs-11">${esc(_lastPairCode.https_url || d.https_url)}</code></div>` : ''}
+        <div class="u-fs-11 u-c-mu u-mt-4">TLS certificate fingerprint (compare in Jafar): <code class="u-fs-11" style="word-break:break-all">${esc(_lastPairCode.cert_fp || d.cert_fp || '')}</code></div>
       </div>
     ` : ''}
     ${apps.length ? `
@@ -233,6 +251,21 @@ function renderConnectedApps() {
     ` : `<div class="u-fs-12 u-c-mu">No connected apps yet.</div>`}
   `;
 }
+
+async function enableHttpsForApps() {
+  const btn = $('btnEnableHttpsForApps');
+  if (btn) { btn.disabled = true; btn.textContent = 'Enabling HTTPS…'; }
+  try {
+    const r = await api('/api/apps/enable-https', {});
+    toastMsg('ok', 'HTTPS enabled for apps: ' + (r.https_url || ''));
+    await loadConnectedApps();
+    await createAppPairCode();
+  } catch (err) {
+    toastMsg('err', 'Failed enabling HTTPS: ' + (err.message || err));
+    if (btn) { btn.disabled = false; btn.textContent = 'Turn on HTTPS for apps'; }
+  }
+}
+window.enableHttpsForApps = enableHttpsForApps;
 
 async function createAppPairCode() {
   try {

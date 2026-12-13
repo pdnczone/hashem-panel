@@ -795,6 +795,7 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/peer/jafar/probe-push", requirePeerAuth(handlePeerJafarProbePush))
 	// Connected desktop apps (pairing + Ed25519 signed API)
 	mux.HandleFunc("GET "+base+"/api/apps", requireAuth(handleAppsList))
+	mux.HandleFunc("POST "+base+"/api/apps/enable-https", requireAuth(requireCSRF(handleAppsEnableHTTPS)))
 	mux.HandleFunc("POST "+base+"/api/apps/pair-code", requireAuth(requireCSRF(handleAppsPairCode)))
 	mux.HandleFunc("POST "+base+"/api/apps/pair", handleAppsPair)
 	mux.HandleFunc("POST "+base+"/api/apps/revoke", requireAuth(requireCSRF(handleAppsRevoke)))

@@ -3,14 +3,18 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,7 +42,7 @@ type ConnectedApp struct {
 }
 
 type appPairCode struct {
-	CodeHash  string
+	Code      string // kept in memory only (5m TTL), used for HMAC binding
 	Role      string
 	CreatedAt time.Time
 	ExpiresAt time.Time
@@ -56,7 +60,43 @@ var (
 	appLockedUntil   time.Time
 	appNonceMu       sync.Mutex
 	appSeenNonces    = map[string]int64{}
+	appRevokeMu      sync.Mutex
+	appRevokeSubs    = map[string][]chan struct{}{}
 )
+
+func subscribeAppRevoke(devID string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	appRevokeMu.Lock()
+	appRevokeSubs[devID] = append(appRevokeSubs[devID], ch)
+	appRevokeMu.Unlock()
+	return ch, func() {
+		appRevokeMu.Lock()
+		list := appRevokeSubs[devID]
+		for i, c := range list {
+			if c == ch {
+				appRevokeSubs[devID] = append(list[:i], list[i+1:]...)
+				break
+			}
+		}
+		if len(appRevokeSubs[devID]) == 0 {
+			delete(appRevokeSubs, devID)
+		}
+		appRevokeMu.Unlock()
+	}
+}
+
+func notifyAppRevoked(devID string) {
+	appRevokeMu.Lock()
+	list := appRevokeSubs[devID]
+	delete(appRevokeSubs, devID)
+	appRevokeMu.Unlock()
+	for _, ch := range list {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
 
 const (
 	appPairTTL        = 5 * time.Minute
@@ -88,24 +128,66 @@ func saveConnectedAppsLocked(f connectedAppsFile) error {
 	return writeFile0600(connectedAppsPath(), b)
 }
 
+// certDERFingerprint returns SHA256:XX:XX:... over a leaf certificate's DER bytes.
+func certDERFingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	parts := make([]string, len(sum))
+	for i, b := range sum {
+		parts[i] = fmt.Sprintf("%02X", b)
+	}
+	return "SHA256:" + strings.Join(parts, ":")
+}
+
+// pemLeafCertFingerprint parses the first CERTIFICATE block in pemBytes and hashes its DER bytes.
+func pemLeafCertFingerprint(pemBytes []byte) (string, error) {
+	rest := pemBytes
+	for {
+		block, r := pem.Decode(rest)
+		if block == nil {
+			return "", fmt.Errorf("no CERTIFICATE block in PEM")
+		}
+		rest = r
+		if block.Type == "CERTIFICATE" {
+			cert, err := x509.ParseCertificate(block.Bytes)
+			if err != nil {
+				return "", err
+			}
+			return certDERFingerprint(cert.Raw), nil
+		}
+	}
+}
+
 func panelTLSCertFingerprint() string {
 	if !tlsHasCert() {
-		return "http-no-tls"
+		return ""
 	}
 	b, err := os.ReadFile(tlsCertFile())
 	if err != nil {
-		return "unknown"
+		return ""
 	}
-	sum := sha256.Sum256(b)
-	return "SHA256:" + hex.EncodeToString(sum[:])
+	fp, err := pemLeafCertFingerprint(b)
+	if err != nil {
+		return ""
+	}
+	return fp
 }
 
-func hashPairCode(code string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(code)))
-	return hex.EncodeToString(sum[:])
+func computePairClientHMAC(code, pubKeyB64, certFP string) string {
+	mac := hmac.New(sha256.New, []byte(strings.TrimSpace(code)))
+	mac.Write([]byte(strings.TrimSpace(pubKeyB64)))
+	mac.Write([]byte(strings.TrimSpace(certFP)))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// handleAppsList (GET /api/apps) returns connected apps for Settings -> Access.
+func computePairServerHMAC(code, deviceID, panelVer string) string {
+	mac := hmac.New(sha256.New, []byte(strings.TrimSpace(code)))
+	mac.Write([]byte("hashem"))
+	mac.Write([]byte(deviceID))
+	mac.Write([]byte(panelVer))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// handleAppsList (GET /api/apps) returns connected apps for Settings -> Connected apps.
 func handleAppsList(w http.ResponseWriter, r *http.Request) {
 	appConnMu.Lock()
 	f := loadConnectedAppsLocked()
@@ -117,11 +199,62 @@ func handleAppsList(w http.ResponseWriter, r *http.Request) {
 			out = append(out, a)
 		}
 	}
+	tlsOn := tlsHasCert()
+	httpsURL := ""
+	if tlsOn {
+		httpsURL = tlsHTTPSURL()
+	}
 	writeJSON(w, map[string]any{
 		"apps":          out,
+		"tls_enabled":   tlsOn,
+		"https_url":     httpsURL,
 		"cert_fp":       panelTLSCertFingerprint(),
 		"panel_version": panelVersion,
 		"locked_until":  lockedUntil.Unix(),
+	})
+}
+
+// handleAppsEnableHTTPS (POST /api/apps/enable-https) turns on a local self-signed IP
+// certificate on the TLS port for desktop app pairing without changing browser HTTP access.
+func handleAppsEnableHTTPS(w http.ResponseWriter, r *http.Request) {
+	if tlsHasCert() {
+		writeJSON(w, map[string]any{
+			"status":      "ok",
+			"tls_enabled": true,
+			"https_url":   tlsHTTPSURL(),
+			"cert_fp":     panelTLSCertFingerprint(),
+		})
+		return
+	}
+	ipStr := strings.TrimSpace(detectPublicIP())
+	if net.ParseIP(ipStr) == nil {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if net.ParseIP(host) != nil {
+			ipStr = host
+		} else {
+			ipStr = "127.0.0.1"
+		}
+	}
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		writeAPIError(w, r, "E-TLS-13", "cannot determine server IP for HTTPS certificate")
+		return
+	}
+	_, fail := tlsIssueIPCert(ip)
+	if fail != "" {
+		writeAPIError(w, r, "E-TLS-13", fail)
+		return
+	}
+	fp := panelTLSCertFingerprint()
+	LogSecurityAudit("app_https_enabled", cfg.Username, ClientIP(r), "ip="+ip.String()+" fp="+fp)
+	writeJSON(w, map[string]any{
+		"status":      "ok",
+		"tls_enabled": true,
+		"https_url":   tlsHTTPSURL(),
+		"cert_fp":     fp,
 	})
 }
 
@@ -167,7 +300,7 @@ func handleAppsPairCode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	appPairCodes = append(kept, appPairCode{
-		CodeHash:  hashPairCode(code),
+		Code:      code,
 		Role:      role,
 		CreatedAt: now,
 		ExpiresAt: exp,
@@ -175,24 +308,33 @@ func handleAppsPairCode(w http.ResponseWriter, r *http.Request) {
 	appConnMu.Unlock()
 
 	fp := panelTLSCertFingerprint()
+	tlsOn := tlsHasCert()
+	httpsURL := ""
+	if tlsOn {
+		httpsURL = tlsHTTPSURL()
+	}
 	LogSecurityAudit("app_pair_code_created", role, r.RemoteAddr, "expires="+exp.UTC().Format(time.RFC3339))
 	writeJSON(w, map[string]any{
 		"status":        "ok",
 		"code":          code,
 		"expires_at":    exp.Unix(),
 		"role":          role,
+		"tls_enabled":   tlsOn,
+		"https_url":     httpsURL,
 		"cert_fp":       fp,
 		"panel_version": panelVersion,
 		"qr_payload":    fmt.Sprintf("hashem-pair://?code=%s&fp=%s", code, fp),
 	})
 }
 
-// handleAppsPair (POST /api/apps/pair) exchanges a one-time pairing code +
-// device Ed25519 public key for a registered device ID. 5 wrong codes lock
-// pairing for 15 minutes.
+// handleAppsPair (POST /api/apps/pair) exchanges an HMAC-bound one-time pairing
+// code + device Ed25519 public key for a registered device ID.
+// Client sends code_hmac = HMAC-SHA256(code, public_key || cert_fingerprint) — never raw code.
+// Server replies with server_hmac = HMAC-SHA256(code, "hashem" || device_id || panel_version).
+// 5 wrong attempts lock pairing for 15 minutes.
 func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Code       string `json:"code"`
+		CodeHMAC   string `json:"code_hmac"`
 		DeviceName string `json:"device_name"`
 		OS         string `json:"os"`
 		PublicKey  string `json:"public_key"` // base64 Ed25519 pubkey
@@ -201,9 +343,15 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-APP-01", "invalid json")
 		return
 	}
-	pubRaw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(body.PublicKey))
+	pubB64 := strings.TrimSpace(body.PublicKey)
+	pubRaw, err := base64.StdEncoding.DecodeString(pubB64)
 	if err != nil || len(pubRaw) != ed25519.PublicKeySize {
 		writeAPIError(w, r, "E-APP-01", "valid base64 Ed25519 public_key is required")
+		return
+	}
+	gotHMAC, herr := hex.DecodeString(strings.TrimSpace(body.CodeHMAC))
+	if herr != nil || len(gotHMAC) != sha256.Size {
+		writeAPIError(w, r, "E-APP-01", "valid hex code_hmac is required")
 		return
 	}
 	name := strings.TrimSpace(body.DeviceName)
@@ -214,6 +362,7 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		name = name[:48]
 	}
 
+	fp := panelTLSCertFingerprint()
 	now := time.Now()
 	appConnMu.Lock()
 	if now.Before(appLockedUntil) {
@@ -223,14 +372,15 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	wantHash := hashPairCode(body.Code)
 	matchedIdx := -1
 	for i := range appPairCodes {
 		c := &appPairCodes[i]
 		if c.Used || now.After(c.ExpiresAt) {
 			continue
 		}
-		if subtle.ConstantTimeCompare([]byte(c.CodeHash), []byte(wantHash)) == 1 {
+		wantHex := computePairClientHMAC(c.Code, pubB64, fp)
+		wantBytes, _ := hex.DecodeString(wantHex)
+		if subtle.ConstantTimeCompare(wantBytes, gotHMAC) == 1 {
 			matchedIdx = i
 			break
 		}
@@ -254,8 +404,10 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	matchedCode := appPairCodes[matchedIdx].Code
 	role := appPairCodes[matchedIdx].Role
 	appPairCodes[matchedIdx].Used = true
+	appPairCodes[matchedIdx].Code = "" // wipe from memory once consumed
 	appWrongAttempts = 0
 
 	idBytes := make([]byte, 8)
@@ -279,6 +431,7 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	serverHMAC := computePairServerHMAC(matchedCode, dev.ID, panelVersion)
 	LogSecurityAudit("app_paired", "via_app:"+dev.Name, r.RemoteAddr, "device="+dev.ID+" role="+dev.Role)
 	mh := getMachineHash()
 	if len(mh) > 12 {
@@ -290,6 +443,7 @@ func handleAppsPair(w http.ResponseWriter, r *http.Request) {
 		"role":          dev.Role,
 		"panel_id":      mh,
 		"panel_version": panelVersion,
+		"server_hmac":   serverHMAC,
 	})
 }
 
@@ -325,6 +479,7 @@ func handleAppsRevoke(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, "E-APP-01", saveErr.Error())
 		return
 	}
+	notifyAppRevoked(body.ID)
 	LogSecurityAudit("app_revoked", "admin", r.RemoteAddr, "device="+body.ID+" name="+found)
 	writeJSON(w, map[string]any{"status": "ok", "revoked": body.ID})
 }

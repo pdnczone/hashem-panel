@@ -541,11 +541,21 @@ func handleJafarFleetSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var revokeCh <-chan struct{}
+	if devID := strings.TrimSpace(r.Header.Get("X-App-Device")); devID != "" {
+		var unsub func()
+		revokeCh, unsub = subscribeAppRevoke(devID)
+		defer unsub()
+	}
+
 	keepalive := time.NewTicker(20 * time.Second)
 	defer keepalive.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-revokeCh:
+			writeSSE(jafarFleetEvent{ID: curSeq, Event: "revoked", Payload: map[string]any{"reason": "device_revoked"}})
 			return
 		case ev := <-ch:
 			writeSSE(ev)
