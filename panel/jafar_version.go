@@ -15,22 +15,21 @@ import (
 // install/upgrade (GitHub release with dlMirror fallback) and refuses any
 // archive whose SHA-256 does not match the pinned digest here.
 const (
-	jafarPinnedVersion = "0.0.1"
+	jafarPinnedVersion = "1.0.0"
 	jafarMinHashemVer  = "3.4.0"
 	jafarReleaseBase   = "https://github.com/pdnczone/jafar/releases/download/v"
 )
 
-// jafarReleasePublished is false until the pinned bundles are published on the
-// GitHub release; online Install stays disabled with a clear notice while
-// offline install (--file / upload) still works against these exact pins.
-var jafarReleasePublished = false
+// jafarReleasePublished is true once the pinned v1.0.0 bundles are published on
+// GitHub Releases; online Install verifies the exact pinned SHA-256 below.
+var jafarReleasePublished = true
 
 // jafarBundleChecksums maps GOOS/GOARCH to the expected lowercase hex SHA-256
-// of jafar-bundle-v<jafarPinnedVersion>-linux-<arch>.tar.gz built by
-// scripts/build-hashem-bundle.sh.
+// of jafar-bundle-v<jafarPinnedVersion>-linux-<arch>.tar.gz published on
+// github.com/pdnczone/jafar/releases/tag/v1.0.0.
 var jafarBundleChecksums = map[string]string{
-	"linux/amd64": "ff2b51d1a99385a75b1ed87b4372c09a051cdf394db06e9bf4722cd2308770ae",
-	"linux/arm64": "2eb88283c1767799c4e05547dbf1b45b5ad3ac6638f2678634d74d5445087350",
+	"linux/amd64": "9d09d2a8afe959c47eefe9f76caee91e770d92e728adeb3749f0c2716634f8f9",
+	"linux/arm64": "3cb475408417c4f6867c4b5330af6c91e88c6ef049221e8cb66fb7cb0d507bcc",
 }
 
 // jafarReleaseURLs returns the primary GitHub release URL followed by
