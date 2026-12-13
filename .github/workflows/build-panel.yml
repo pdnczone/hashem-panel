@@ -73,6 +73,44 @@ jobs:
             | sed 's#  dist/#  #' | sort -u -k2 > checksums.txt
           cat checksums.txt
 
+      # NX Panel addon (docs/NX_ADDON.md): a v* release carries the manifest,
+      # install.sh and a SHA256SUMS that the panel checks against its signature.
+      # A problem here only leaves the NX files out: the release itself goes on.
+      - name: NX addon files (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          want="${VER#v}"
+          got=$(python3 -c 'import json; print(json.load(open("nx-addon.json"))["version"])')
+          if [ "$got" != "$want" ]; then
+            echo "::warning::nx-addon.json version is $got, the tag is $VER: no NX files in this release (bump and sign it in the release commit)"
+            exit 0
+          fi
+          if ! cmp -s nx-addon.json panel/nx-addon.json || ! go run github.com/nx-panel/addon-kit/cmd/nx-addon@v0.6.0 check nx-addon.json; then
+            echo "::warning::nx-addon.json fails NX's check: no NX files in this release"
+            exit 0
+          fi
+          cp install.sh nx-addon.json panel/dist/
+          cd panel
+          sha256sum gre-panel-linux-amd64 gre-panel-linux-arm64 dist/install.sh dist/nx-addon.json \
+            | sed 's#  dist/#  #' > SHA256SUMS
+          cat SHA256SUMS
+          echo "NX_FILES=1" >> "$GITHUB_ENV"
+
+      - name: Sign SHA256SUMS for NX (tags only, with the NX_ADDON_KEY secret)
+        if: startsWith(github.ref, 'refs/tags/v') && env.NX_FILES == '1'
+        env:
+          NX_ADDON_KEY: ${{ secrets.NX_ADDON_KEY }}
+        run: |
+          cd panel
+          if [ -z "$NX_ADDON_KEY" ]; then
+            echo "::warning::no NX_ADDON_KEY secret: SHA256SUMS is not signed, NX installs this release by its command only"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$NX_ADDON_KEY" > "$RUNNER_TEMP/addon.key"
+          go run github.com/nx-panel/addon-kit/cmd/nx-addon@v0.6.0 sign-sums -key "$RUNNER_TEMP/addon.key" SHA256SUMS > SHA256SUMS.sig || rm -f SHA256SUMS.sig
+          rm -f "$RUNNER_TEMP/addon.key"
+
       # legacy main builds. IMPORTANT: once v1.0.0 exists these must never become GitHub's
       # "Latest" (old panels follow /releases/latest), so make_latest is "false".
       # Delete this step when you want to stop publishing panel-r* builds from main.
@@ -148,3 +186,7 @@ jobs:
             panel/dist/grepanel
             panel/dist/hashem-customer.sh
             panel/checksums.txt
+            panel/dist/install.sh
+            panel/dist/nx-addon.json
+            panel/SHA256SUMS
+            panel/SHA256SUMS.sig
