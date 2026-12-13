@@ -59,7 +59,7 @@ func handleAccessGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"username":   cfg.Username,
 		"http_port":  cfg.Port,
-		"https_port": effectiveTLSPort(),
+		"https_port": tlsPortOf(cfg.TLSPort),
 		"base_path":  cfg.BasePath,
 		"http_url":   tlsHTTPURL(),
 	})
@@ -143,7 +143,7 @@ func handleAccessPost(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, "E-ACCESS-03", fmt.Sprintf("port %d is reserved (use a reverse proxy in front of the panel, or the HTTPS listener)", p))
 			return
 		}
-		if p == effectiveTLSPort() {
+		if p == tlsPortOf(cfg.TLSPort) {
 			mu.Unlock()
 			writeAPIError(w, r, "E-ACCESS-03", fmt.Sprintf("port %d is already the panel HTTPS port", p))
 			return

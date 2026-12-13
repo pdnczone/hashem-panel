@@ -84,10 +84,16 @@ func termEnabled() bool {
 }
 
 // effectiveTLSPort returns the HTTPS port (7443 default when unset).
+// It takes mu: callers that already hold mu use tlsPortOf(cfg.TLSPort).
 func effectiveTLSPort() int {
 	mu.Lock()
 	p := cfg.TLSPort
 	mu.Unlock()
+	return tlsPortOf(p)
+}
+
+// tlsPortOf maps a configured TLS port to the effective one (7443 when unset).
+func tlsPortOf(p int) int {
 	if p < 1 || p > 65535 {
 		return 7443
 	}

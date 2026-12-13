@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func accessLab(t *testing.T) {
@@ -181,4 +182,24 @@ func TestAccessConcurrentReadsDoNotRace(t *testing.T) {
 		mu.Unlock()
 	}
 	<-done
+}
+
+// GET /api/access holds mu while it builds the reply; nothing it calls may
+// take mu again, or every later request that touches cfg hangs.
+func TestAccessGetDoesNotDeadlock(t *testing.T) {
+	accessLab(t)
+	done := make(chan int, 1)
+	go func() {
+		rr := httptest.NewRecorder()
+		handleAccessGet(rr, httptest.NewRequest(http.MethodGet, "/api/access", nil))
+		done <- rr.Code
+	}()
+	select {
+	case code := <-done:
+		if code != 200 {
+			t.Fatalf("GET /api/access = %d, want 200", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("GET /api/access deadlocked on mu")
+	}
 }
