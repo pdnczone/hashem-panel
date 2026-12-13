@@ -249,3 +249,79 @@ func TestAppConnect_PairHMACSignReplaySkewRevokeLockoutAndSSE(t *testing.T) {
 		}
 	}
 }
+
+func TestAppConnect_RoleMappingViewerReadOnlyAndAdminControl(t *testing.T) {
+	setupHermeticJafarEnv(t)
+	appConnMu.Lock()
+	appPairCodes = nil
+	appWrongAttempts = 0
+	appLockedUntil = time.Time{}
+	appConnMu.Unlock()
+
+	pairWithRole := func(role, name string) (string, ed25519.PrivateKey) {
+		rrCode := httptest.NewRecorder()
+		handleAppsPairCode(rrCode, httptest.NewRequest("POST", "/api/apps/pair-code", strings.NewReader(`{"role":"`+role+`"}`)))
+		var cr struct {
+			Code   string `json:"code"`
+			CertFP string `json:"cert_fp"`
+		}
+		_ = json.Unmarshal(rrCode.Body.Bytes(), &cr)
+		pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+		pubB64 := base64.StdEncoding.EncodeToString(pub)
+		pb, _ := json.Marshal(map[string]string{
+			"code_hmac":   computePairClientHMAC(cr.Code, pubB64, cr.CertFP),
+			"device_name": name,
+			"os":          "macos/arm64",
+			"public_key":  pubB64,
+		})
+		rrP := httptest.NewRecorder()
+		handleAppsPair(rrP, httptest.NewRequest("POST", "/api/apps/pair", bytes.NewReader(pb)))
+		if rrP.Code != http.StatusOK {
+			t.Fatalf("pair %s failed: %d %s", role, rrP.Code, rrP.Body.String())
+		}
+		var pr struct {
+			DeviceID string `json:"device_id"`
+		}
+		_ = json.Unmarshal(rrP.Body.Bytes(), &pr)
+		return pr.DeviceID, priv
+	}
+
+	adminID, adminPriv := pairWithRole("admin", "Admin-Mac")
+	viewerID, viewerPriv := pairWithRole("viewer", "Viewer-Mac")
+
+	protectedWrite := requireAuth(requireCSRF(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"ok": true, "actor": r.Header.Get("X-Hashem-Audit-Actor")})
+	}))
+	protectedRead := requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"ok": true, "role": r.Header.Get("X-Hashem-Role")})
+	})
+	now := time.Now().Unix()
+
+	// Viewer GET -> 200 OK
+	reqVR := httptest.NewRequest("GET", "/api/status", nil)
+	signAppRequest(reqVR, viewerID, viewerPriv, nil, now, "vr-1")
+	rrVR := httptest.NewRecorder()
+	protectedRead(rrVR, reqVR)
+	if rrVR.Code != http.StatusOK {
+		t.Fatalf("viewer GET failed: %d %s", rrVR.Code, rrVR.Body.String())
+	}
+
+	// Viewer POST -> 403 Forbidden
+	body := []byte(`{"x":1}`)
+	reqVW := httptest.NewRequest("POST", "/api/action", bytes.NewReader(body))
+	signAppRequest(reqVW, viewerID, viewerPriv, body, now, "vw-1")
+	rrVW := httptest.NewRecorder()
+	protectedWrite(rrVW, reqVW)
+	if rrVW.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for viewer POST, got %d %s", rrVW.Code, rrVW.Body.String())
+	}
+
+	// Admin POST -> 200 OK with via_app:Admin-Mac audit actor
+	reqAW := httptest.NewRequest("POST", "/api/action", bytes.NewReader(body))
+	signAppRequest(reqAW, adminID, adminPriv, body, now, "aw-1")
+	rrAW := httptest.NewRecorder()
+	protectedWrite(rrAW, reqAW)
+	if rrAW.Code != http.StatusOK || !strings.Contains(rrAW.Body.String(), `"via_app:Admin-Mac"`) {
+		t.Fatalf("admin POST failed: %d %s", rrAW.Code, rrAW.Body.String())
+	}
+}

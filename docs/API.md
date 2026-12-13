@@ -32,11 +32,12 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/action` | session + CSRF | `handleAction` |
 | `GET` | `/api/alerts` | session | `handleAlertsGet` |
 | `POST` | `/api/alerts` | session + CSRF | `handleAlertsPost` |
-| `POST` | `/api/app/disconnect` | none | `handleAppDisconnect` |
-| `GET` | `/api/app/fleet` | none | `handleJafarFleetGet` |
-| `GET` | `/api/app/fleet/events` | none | `handleJafarFleetSSE` |
-| `POST` | `/api/app/xray/apply` | none | `handleJafarXrayApply` |
+| `POST` | `/api/app/disconnect` | app signed | `handleAppDisconnect` |
+| `GET` | `/api/app/fleet` | app signed | `handleJafarFleetGet` |
+| `GET` | `/api/app/fleet/events` | app signed | `handleJafarFleetSSE` |
+| `POST` | `/api/app/xray/apply` | app signed | `handleJafarXrayApply` |
 | `GET` | `/api/apps` | session | `handleAppsList` |
+| `POST` | `/api/apps/enable-https` | session + CSRF | `handleAppsEnableHTTPS` |
 | `POST` | `/api/apps/pair` | none | `handleAppsPair` |
 | `POST` | `/api/apps/pair-code` | session + CSRF | `handleAppsPairCode` |
 | `POST` | `/api/apps/revoke` | session + CSRF | `handleAppsRevoke` |
@@ -202,4 +203,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 178 routes.
+Total: 179 routes.

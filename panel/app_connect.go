@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
@@ -484,81 +485,115 @@ func handleAppsRevoke(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"status": "ok", "revoked": body.ID})
 }
 
+type appSignedCtxKey struct{}
+
+// appSigned reports whether r was authenticated via a valid Ed25519 paired-app signature.
+func appSigned(r *http.Request) bool {
+	v, _ := r.Context().Value(appSignedCtxKey{}).(bool)
+	return v
+}
+
+// verifyAppSignedRequest verifies X-App-* Ed25519 signature headers on r.
+// On success it returns the updated request carrying appSignedCtxKey, X-Hashem-Role,
+// and X-Hashem-Audit-Actor = "via_app:<name>". If a viewer tries a mutating method,
+// it writes 403 Forbidden and returns nil.
+func verifyAppSignedRequest(w http.ResponseWriter, r *http.Request) *http.Request {
+	devID := strings.TrimSpace(r.Header.Get("X-App-Device"))
+	tsStr := strings.TrimSpace(r.Header.Get("X-App-Timestamp"))
+	nonce := strings.TrimSpace(r.Header.Get("X-App-Nonce"))
+	sigB64 := strings.TrimSpace(r.Header.Get("X-App-Signature"))
+	if devID == "" || tsStr == "" || nonce == "" || sigB64 == "" {
+		writeAPIError(w, r, "E-APP-05", "missing signed app headers")
+		return nil
+	}
+	ts, err := strconv.ParseInt(tsStr, 10, 64)
+	now := time.Now().Unix()
+	if err != nil || absInt64(now-ts) > appSignWindowSec {
+		writeAPIError(w, r, "E-APP-05", "request timestamp outside 60s window")
+		return nil
+	}
+
+	nonceKey := devID + ":" + nonce
+	appNonceMu.Lock()
+	for k, exp := range appSeenNonces {
+		if exp < now {
+			delete(appSeenNonces, k)
+		}
+	}
+	if _, exists := appSeenNonces[nonceKey]; exists {
+		appNonceMu.Unlock()
+		writeAPIError(w, r, "E-APP-06", "replayed request nonce")
+		return nil
+	}
+	appSeenNonces[nonceKey] = now + appNonceRetention
+	appNonceMu.Unlock()
+
+	appConnMu.Lock()
+	f := loadConnectedAppsLocked()
+	var dev *ConnectedApp
+	for i := range f.Apps {
+		if f.Apps[i].ID == devID {
+			dev = &f.Apps[i]
+			break
+		}
+	}
+	if dev == nil || dev.Revoked {
+		appConnMu.Unlock()
+		writeAPIError(w, r, "E-APP-05", "device revoked or unknown")
+		return nil
+	}
+	pubBytes, perr := base64.StdEncoding.DecodeString(dev.PublicKey)
+	devRole := dev.Role
+	devName := dev.Name
+	dev.LastSeen = now
+	_ = saveConnectedAppsLocked(f)
+	appConnMu.Unlock()
+	if perr != nil || len(pubBytes) != ed25519.PublicKeySize {
+		writeAPIError(w, r, "E-APP-05", "corrupt device public key")
+		return nil
+	}
+
+	bodyBytes, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	bodyHash := sha256.Sum256(bodyBytes)
+	msg := fmt.Sprintf("%s\n%s\n%s\n%s\n%s",
+		r.Method, r.URL.Path, hex.EncodeToString(bodyHash[:]), tsStr, nonce)
+	sig, serr := base64.StdEncoding.DecodeString(sigB64)
+	if serr != nil || !ed25519.Verify(ed25519.PublicKey(pubBytes), []byte(msg), sig) {
+		writeAPIError(w, r, "E-APP-05", "invalid request signature")
+		return nil
+	}
+
+	if devRole == "viewer" && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"code":    "E-APP-05",
+			"error":   "viewer device is read-only",
+			"message": "Viewer role cannot perform state-changing actions.",
+		})
+		return nil
+	}
+
+	r = r.WithContext(context.WithValue(r.Context(), appSignedCtxKey{}, true))
+	r.Header.Set("X-Hashem-Role", devRole)
+	r.Header.Set("X-Hashem-Audit-Actor", "via_app:"+devName)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		LogSecurityAudit("app_api", "via_app:"+devName, ClientIP(r), r.Method+" "+r.URL.Path)
+	}
+	return r
+}
+
 // requireAppSigned verifies Ed25519 request signatures from paired apps:
 // Headers: X-App-Device, X-App-Timestamp (unix sec, ±60s), X-App-Nonce, X-App-Signature (base64).
 // Signed message: METHOD + "\n" + PATH + "\n" + hex(SHA256(body)) + "\n" + TS + "\n" + NONCE.
 func requireAppSigned(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		devID := strings.TrimSpace(r.Header.Get("X-App-Device"))
-		tsStr := strings.TrimSpace(r.Header.Get("X-App-Timestamp"))
-		nonce := strings.TrimSpace(r.Header.Get("X-App-Nonce"))
-		sigB64 := strings.TrimSpace(r.Header.Get("X-App-Signature"))
-		if devID == "" || tsStr == "" || nonce == "" || sigB64 == "" {
-			writeAPIError(w, r, "E-APP-05", "missing signed app headers")
+		authedReq := verifyAppSignedRequest(w, r)
+		if authedReq == nil {
 			return
 		}
-		ts, err := strconv.ParseInt(tsStr, 10, 64)
-		now := time.Now().Unix()
-		if err != nil || absInt64(now-ts) > appSignWindowSec {
-			writeAPIError(w, r, "E-APP-05", "request timestamp outside 60s window")
-			return
-		}
-
-		// Replay protection
-		nonceKey := devID + ":" + nonce
-		appNonceMu.Lock()
-		for k, exp := range appSeenNonces {
-			if exp < now {
-				delete(appSeenNonces, k)
-			}
-		}
-		if _, exists := appSeenNonces[nonceKey]; exists {
-			appNonceMu.Unlock()
-			writeAPIError(w, r, "E-APP-06", "replayed request nonce")
-			return
-		}
-		appSeenNonces[nonceKey] = now + appNonceRetention
-		appNonceMu.Unlock()
-
-		appConnMu.Lock()
-		f := loadConnectedAppsLocked()
-		var dev *ConnectedApp
-		for i := range f.Apps {
-			if f.Apps[i].ID == devID {
-				dev = &f.Apps[i]
-				break
-			}
-		}
-		if dev == nil || dev.Revoked {
-			appConnMu.Unlock()
-			writeAPIError(w, r, "E-APP-05", "device revoked or unknown")
-			return
-		}
-		pubBytes, perr := base64.StdEncoding.DecodeString(dev.PublicKey)
-		devRole := dev.Role
-		devName := dev.Name
-		dev.LastSeen = now
-		_ = saveConnectedAppsLocked(f)
-		appConnMu.Unlock()
-		if perr != nil || len(pubBytes) != ed25519.PublicKeySize {
-			writeAPIError(w, r, "E-APP-05", "corrupt device public key")
-			return
-		}
-
-		bodyBytes, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
-		bodyHash := sha256.Sum256(bodyBytes)
-		msg := fmt.Sprintf("%s\n%s\n%s\n%s\n%s",
-			r.Method, r.URL.Path, hex.EncodeToString(bodyHash[:]), tsStr, nonce)
-		sig, serr := base64.StdEncoding.DecodeString(sigB64)
-		if serr != nil || !ed25519.Verify(ed25519.PublicKey(pubBytes), []byte(msg), sig) {
-			writeAPIError(w, r, "E-APP-05", "invalid request signature")
-			return
-		}
-
-		r.Header.Set("X-Hashem-Role", devRole)
-		r.Header.Set("X-Hashem-Audit-Actor", "via_app:"+devName)
-		next(w, r)
+		next(w, authedReq)
 	}
 }
 

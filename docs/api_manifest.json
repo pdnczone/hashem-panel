@@ -1,0 +1,3304 @@
+{
+  "schema": 1,
+  "panel_version": "v3.3.2",
+  "total_routes": 179,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/2fa",
+      "auth": "session",
+      "handler": "handle2FAStatus",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/2fa/disable",
+      "auth": "session + CSRF",
+      "handler": "handle2FADisable",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "password"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/2fa/enable",
+      "auth": "session + CSRF",
+      "handler": "handle2FAEnable",
+      "pro_feature": null,
+      "request_fields": [
+        "code"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/2fa/setup",
+      "auth": "session + CSRF",
+      "handler": "handle2FASetup",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/access",
+      "auth": "session",
+      "handler": "handleAccessGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/access",
+      "auth": "session + CSRF",
+      "handler": "handleAccessPost",
+      "pro_feature": null,
+      "request_fields": [
+        "at",
+        "base_path",
+        "current_password",
+        "enabled",
+        "from",
+        "host",
+        "link",
+        "min_gap_sec",
+        "notify_degraded",
+        "port",
+        "telegram",
+        "to",
+        "username",
+        "webhook_url",
+        "why"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/action",
+      "auth": "session + CSRF",
+      "handler": "handleAction",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "engine",
+        "peer_id",
+        "target_engine",
+        "target_transport",
+        "transport"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/alerts",
+      "auth": "session",
+      "handler": "handleAlertsGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/alerts",
+      "auth": "session + CSRF",
+      "handler": "handleAlertsPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "apps",
+        "created_at",
+        "enabled",
+        "id",
+        "last_seen",
+        "min_gap_sec",
+        "name",
+        "notify_degraded",
+        "os",
+        "public_key",
+        "revoked",
+        "role",
+        "telegram",
+        "webhook_url"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/app/disconnect",
+      "auth": "app signed",
+      "handler": "handleAppDisconnect",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/app/fleet",
+      "auth": "app signed",
+      "handler": "handleJafarFleetGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/app/fleet/events",
+      "auth": "app signed",
+      "handler": "handleJafarFleetSSE",
+      "pro_feature": null,
+      "request_fields": [
+        "cert_valid",
+        "customers",
+        "dry_run",
+        "foreign_ip",
+        "h2",
+        "link_id",
+        "new_sni",
+        "ok",
+        "reason",
+        "status",
+        "tls13",
+        "x25519"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/app/xray/apply",
+      "auth": "app signed",
+      "handler": "handleJafarXrayApply",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/apps",
+      "auth": "session",
+      "handler": "handleAppsList",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/apps/enable-https",
+      "auth": "session + CSRF",
+      "handler": "handleAppsEnableHTTPS",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/apps/pair",
+      "auth": "none",
+      "handler": "handleAppsPair",
+      "pro_feature": null,
+      "request_fields": [
+        "code_hmac",
+        "device_name",
+        "os",
+        "public_key"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/apps/pair-code",
+      "auth": "session + CSRF",
+      "handler": "handleAppsPairCode",
+      "pro_feature": null,
+      "request_fields": [
+        "role",
+        "totp_code"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/apps/revoke",
+      "auth": "session + CSRF",
+      "handler": "handleAppsRevoke",
+      "pro_feature": null,
+      "request_fields": [
+        "id"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/audit",
+      "auth": "session",
+      "handler": "handleAuditGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/autopilot",
+      "auth": "session",
+      "handler": "handleAutopilotGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/autopilot",
+      "auth": "session + CSRF",
+      "handler": "handleAutopilotPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/bagher",
+      "auth": "session",
+      "handler": "handleSSHFwdGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/bagher",
+      "auth": "session + CSRF",
+      "handler": "handleSSHFwdPost",
+      "pro_feature": "bagher",
+      "request_fields": [
+        "action",
+        "bind_addr",
+        "bundle",
+        "frp_bind_port",
+        "id",
+        "mode",
+        "name",
+        "pool_count",
+        "ports",
+        "remote_host",
+        "remote_user",
+        "role",
+        "ssh_port",
+        "udp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/benchmark",
+      "auth": "session",
+      "handler": "handleBenchmarkGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/benchmark/apply",
+      "auth": "session + CSRF",
+      "handler": "handleBenchmarkApply",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "active",
+        "active_carrier",
+        "candidates",
+        "fou_port1",
+        "fou_port2",
+        "fou_ports",
+        "gre_exists",
+        "last_switch",
+        "local6",
+        "mode",
+        "peer_gre",
+        "ping_rtt",
+        "ping_status",
+        "remote6",
+        "status_text",
+        "switch_count",
+        "target",
+        "wss",
+        "wss_port"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/benchmark/run",
+      "auth": "session + CSRF",
+      "handler": "handleBenchmarkRun",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/carrier",
+      "auth": "session",
+      "handler": "handleCarrierGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/carrier",
+      "auth": "session + CSRF",
+      "handler": "handleCarrierPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/carrier/advice",
+      "auth": "session",
+      "handler": "handleCarrierAdvice",
+      "pro_feature": null,
+      "request_fields": [
+        "backup",
+        "carrier",
+        "check",
+        "check_every",
+        "disabled",
+        "dns",
+        "drain",
+        "excluded",
+        "failback",
+        "fall",
+        "health",
+        "hub_forward",
+        "hubs",
+        "interval_ms",
+        "link",
+        "max_conn",
+        "members",
+        "mode",
+        "name",
+        "no_failback"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/dns",
+      "auth": "session + CSRF",
+      "handler": "handleClusterDNS",
+      "pro_feature": null,
+      "request_fields": [
+        "enabled",
+        "hub_weights",
+        "master",
+        "mode",
+        "name",
+        "order",
+        "provider",
+        "route",
+        "take_over",
+        "test",
+        "token",
+        "ttl",
+        "tunnel_id",
+        "tunnel_port",
+        "url",
+        "weight"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/hubs/add",
+      "auth": "session + CSRF",
+      "handler": "handleClusterHubAdd",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "sync_tunnels"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/hubs/delete",
+      "auth": "session + CSRF",
+      "handler": "handleClusterHubDelete",
+      "pro_feature": null,
+      "request_fields": [
+        "id"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cluster/hubs/sync",
+      "auth": "session",
+      "handler": "handleClusterHubSyncStatus",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/hubs/sync",
+      "auth": "session + CSRF",
+      "handler": "handleClusterHubSync",
+      "pro_feature": null,
+      "request_fields": [
+        "id",
+        "one_way"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/join-code",
+      "auth": "session + CSRF",
+      "handler": "handleClusterJoinCode",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/join-hub",
+      "auth": "session + CSRF",
+      "handler": "handleClusterJoinHub",
+      "pro_feature": null,
+      "request_fields": [
+        "bundle",
+        "name"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/leave",
+      "auth": "session + CSRF",
+      "handler": "handleClusterLeave",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/leave-hub",
+      "auth": "session + CSRF",
+      "handler": "handleClusterLeaveHub",
+      "pro_feature": null,
+      "request_fields": [
+        "id"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/member",
+      "auth": "session + CSRF",
+      "handler": "handleClusterMember",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "backup",
+        "link",
+        "link_port",
+        "max_conn",
+        "port",
+        "priority",
+        "proto",
+        "weight"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/pool",
+      "auth": "session + CSRF",
+      "handler": "handleClusterPool",
+      "pro_feature": null,
+      "request_fields": [
+        "orig_port",
+        "orig_proto"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/pool/delete",
+      "auth": "session + CSRF",
+      "handler": "handleClusterPoolDelete",
+      "pro_feature": null,
+      "request_fields": [
+        "port",
+        "proto"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/pool/failback",
+      "auth": "session + CSRF",
+      "handler": "handleClusterPoolFailback",
+      "pro_feature": null,
+      "request_fields": [
+        "port",
+        "proto"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cluster/rules",
+      "auth": "session",
+      "handler": "handleClusterRules",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/settings",
+      "auth": "session + CSRF",
+      "handler": "handleClusterSettings",
+      "pro_feature": null,
+      "request_fields": [
+        "health",
+        "hub_forward",
+        "name",
+        "public_ip"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cluster/status",
+      "auth": "session",
+      "handler": "handleClusterStatus",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/customers",
+      "auth": "session",
+      "handler": "handleCustomersGet",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "address",
+        "days",
+        "id",
+        "ids",
+        "link",
+        "link_id",
+        "links",
+        "name",
+        "note",
+        "quota_gb",
+        "rate_mbit",
+        "reply",
+        "reset_usage",
+        "template_id"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/customers",
+      "auth": "session + CSRF",
+      "handler": "handleCustomersPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/customers/export.csv",
+      "auth": "session",
+      "handler": "handleCustomersExport",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/customers/history",
+      "auth": "session",
+      "handler": "handleCustomersHistory",
+      "pro_feature": null,
+      "request_fields": [
+        "detail",
+        "ok",
+        "part"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/customers/kit",
+      "auth": "session",
+      "handler": "handleCustomersKit",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/danger/reset-tunnels",
+      "auth": "session + CSRF",
+      "handler": "handleDangerResetTunnels",
+      "pro_feature": null,
+      "request_fields": [
+        "backup",
+        "confirm",
+        "password"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard",
+      "auth": "session",
+      "handler": "handleDashboard",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/dial",
+      "auth": "session",
+      "handler": "handleDialGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/dial",
+      "auth": "session + CSRF",
+      "handler": "handleDialPost",
+      "pro_feature": null,
+      "request_fields": [
+        "configured",
+        "duration_ms",
+        "engine",
+        "frp_up",
+        "gre_expected",
+        "interface_up",
+        "mode",
+        "peer_gre_ip",
+        "peer_public_ip",
+        "ping_result",
+        "role",
+        "timestamp",
+        "tunnel_name"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/doctor",
+      "auth": "session",
+      "handler": "handleDoctorGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/doctor",
+      "auth": "session + CSRF",
+      "handler": "handleDoctorPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/doctor/extra",
+      "auth": "session",
+      "handler": "handleDoctorExtraGet",
+      "pro_feature": null,
+      "request_fields": [
+        "hint",
+        "msg"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/errors",
+      "auth": "session",
+      "handler": "handleErrors",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "count",
+        "hint",
+        "line",
+        "msg"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/fleet",
+      "auth": "session",
+      "handler": "handleFleet",
+      "pro_feature": null,
+      "request_fields": [
+        "avg_ms",
+        "count",
+        "icmp",
+        "max_ms",
+        "min_ms",
+        "tcp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/g6fwd",
+      "auth": "session",
+      "handler": "handleG6Get",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "bundle",
+        "frp",
+        "health",
+        "id",
+        "local4",
+        "local6",
+        "mtu",
+        "name",
+        "ports",
+        "remote6",
+        "target"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/g6fwd",
+      "auth": "session + CSRF",
+      "handler": "handleG6Post",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "auth": "none",
+      "handler": "handleHealth",
+      "pro_feature": null,
+      "request_fields": [
+        "avg_duration_ms",
+        "count",
+        "exec",
+        "goroutines",
+        "heap_alloc_bytes",
+        "heap_sys_bytes",
+        "http_in_flight",
+        "last_duration_ms",
+        "last_gc_pause_ms",
+        "last_run_unix",
+        "max_duration_ms",
+        "name",
+        "num_gc",
+        "open_fds",
+        "p50_ms",
+        "p95_ms",
+        "p99_ms",
+        "process",
+        "route",
+        "routes"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/history",
+      "auth": "session",
+      "handler": "handleHistoryGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/jafar",
+      "auth": "session",
+      "handler": "handleJafarGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/jafar",
+      "auth": "session + CSRF",
+      "handler": "handleJafarPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "file",
+        "purge"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/jafar/sso",
+      "auth": "session + CSRF",
+      "handler": "handleJafarSSO",
+      "pro_feature": null,
+      "request_fields": [
+        "carrier",
+        "engine",
+        "event",
+        "foreign_server_id",
+        "hashem_version",
+        "id",
+        "ipv4",
+        "ipv6",
+        "iran_server_id",
+        "kind",
+        "lang",
+        "last_seen",
+        "link_id",
+        "min_hashem_version",
+        "mode",
+        "name",
+        "needs_update",
+        "online",
+        "panel_id",
+        "panel_url"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/jafar/upload",
+      "auth": "session + CSRF",
+      "handler": "handleJafarUpload",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/jafar/xray/apply",
+      "auth": "session + CSRF",
+      "handler": "handleJafarXrayApply",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/license",
+      "auth": "session",
+      "handler": "handleLicenseGet",
+      "pro_feature": null,
+      "request_fields": [
+        "customer",
+        "error",
+        "error_code",
+        "expires_human",
+        "features",
+        "hint",
+        "is_valid",
+        "machine_hash",
+        "pro_features",
+        "status"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/license",
+      "auth": "session + CSRF",
+      "handler": "handleLicensePost",
+      "pro_feature": null,
+      "request_fields": [
+        "id",
+        "key",
+        "lock_at",
+        "locked",
+        "reason",
+        "since"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/limits",
+      "auth": "session",
+      "handler": "handleLimitsGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/limits",
+      "auth": "session + CSRF",
+      "handler": "handleLimitsPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "ip",
+        "quota_gb",
+        "rate_mbit",
+        "reset",
+        "reset_day"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/link-name",
+      "auth": "session + CSRF",
+      "handler": "handleLinkName",
+      "pro_feature": null,
+      "request_fields": [
+        "base_path",
+        "debug_enabled",
+        "idle_timeout_min",
+        "key",
+        "license_key",
+        "metrics_token",
+        "name",
+        "pass_hash",
+        "port",
+        "recovery_hashes",
+        "revpath_auto",
+        "terminal_allow_ips",
+        "terminal_enabled",
+        "tls_port",
+        "totp_enabled",
+        "totp_secret",
+        "username"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/login",
+      "auth": "none",
+      "handler": "handleLogin",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "password",
+        "username"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/logout",
+      "auth": "none",
+      "handler": "handleLogout",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/logs",
+      "auth": "session",
+      "handler": "handleLogs",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/metrics-token",
+      "auth": "session",
+      "handler": "handleMetricsTokenGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/metrics-token",
+      "auth": "session + CSRF",
+      "handler": "handleMetricsTokenPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "links",
+        "saved_at",
+        "v"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/nodes",
+      "auth": "session",
+      "handler": "handleNodesGet",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "code",
+        "host",
+        "host_key",
+        "hub",
+        "id",
+        "ids",
+        "kind",
+        "left",
+        "name",
+        "on",
+        "panel",
+        "password",
+        "peer_id",
+        "port",
+        "ssh_key",
+        "tunnel",
+        "url",
+        "user"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/nodes",
+      "auth": "session + CSRF",
+      "handler": "handleNodesPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/nodes/backup",
+      "auth": "session",
+      "handler": "handleNodeBackupGet",
+      "pro_feature": null,
+      "request_fields": [
+        "body",
+        "customers",
+        "cut",
+        "data",
+        "err",
+        "expires_at",
+        "id",
+        "licensed",
+        "method",
+        "name",
+        "node_id",
+        "note",
+        "proto",
+        "quota_gb",
+        "reason",
+        "secret",
+        "server",
+        "t",
+        "used_rx",
+        "used_tx"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/password",
+      "auth": "session + CSRF",
+      "handler": "handlePassword",
+      "pro_feature": null,
+      "request_fields": [
+        "carriers",
+        "cooldown_minutes",
+        "current_password",
+        "down_minutes",
+        "enabled",
+        "max_per_day",
+        "new_password",
+        "notify",
+        "password",
+        "path_test",
+        "quiet_from",
+        "quiet_to",
+        "skip"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/pathtest",
+      "auth": "session",
+      "handler": "handlePathTestGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/pathtest",
+      "auth": "session + CSRF",
+      "handler": "handlePathTestPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "code",
+        "internal_ip",
+        "internal_port",
+        "is_connected",
+        "last_sync",
+        "latency_ms",
+        "peer_base_path",
+        "peer_frp_version",
+        "peer_ip6",
+        "peer_secret",
+        "peer_url",
+        "public_ip",
+        "role",
+        "tls_fingerprint"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/apply-carrier",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerApplyCarrier",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/apply-engine",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerApplyEngine",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/carrier-info",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerCarrierInfo",
+      "pro_feature": null,
+      "request_fields": [
+        "detail",
+        "error",
+        "public_ip6",
+        "seq",
+        "state",
+        "target"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/config",
+      "auth": "session",
+      "handler": "handlePeerConfigGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/config",
+      "auth": "session + CSRF",
+      "handler": "handlePeerConfigPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/egress",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerEgress",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/handshake",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerHandshake",
+      "pro_feature": null,
+      "request_fields": [
+        "base_path",
+        "frp_version",
+        "panel_port",
+        "public_ip6"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/jafar/probe",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerJafarProbe",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/jafar/probe-push",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerJafarProbePush",
+      "pro_feature": null,
+      "request_fields": [
+        "customer",
+        "expires_at",
+        "features",
+        "issued_at",
+        "machine_hash"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/jafar/respond",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerJafarRespond",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/join-hub",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerJoinHub",
+      "pro_feature": null,
+      "request_fields": [
+        "both",
+        "bundle",
+        "detail",
+        "ended",
+        "error",
+        "hub",
+        "hub_name",
+        "info",
+        "name",
+        "other",
+        "other_error",
+        "pools",
+        "remote",
+        "running",
+        "started",
+        "state",
+        "steps"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/node-offer",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerNodeOffer",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/pathtest-join",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerPathTestJoin",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "can_swap",
+        "carrier",
+        "code",
+        "down_sec",
+        "engine",
+        "id",
+        "last_run",
+        "main",
+        "name",
+        "progress",
+        "running",
+        "runs_day",
+        "seen_up",
+        "skipped",
+        "state",
+        "step",
+        "waiting"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/ping",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerPing",
+      "pro_feature": null,
+      "request_fields": [
+        "frp_version"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/rescue-ack",
+      "auth": "rescue peer",
+      "handler": "handlePeerRescueAck",
+      "pro_feature": null,
+      "request_fields": [
+        "checked",
+        "control_port",
+        "error",
+        "hub_inner",
+        "hub_public",
+        "matrix",
+        "ok",
+        "snapshot",
+        "spoke_gre"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/rescue-offer",
+      "auth": "rescue peer",
+      "handler": "handlePeerRescueOffer",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/revpath-probe",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerRevPathProbe",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/sshfwd-install-key",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerSSHFwdInstallKey",
+      "pro_feature": null,
+      "request_fields": [
+        "frp_bind_port",
+        "mode",
+        "ports",
+        "pub_key"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/status",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerStatus",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/swap-carrier",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerSwapCarrier",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/swap-request",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerSwapRequestGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/swap-request",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerSwapRequest",
+      "pro_feature": null,
+      "request_fields": [
+        "carrier"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/swap-status",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerSwapStatus",
+      "pro_feature": null,
+      "request_fields": [
+        "base_path",
+        "frp_version",
+        "internal_ip",
+        "last_url",
+        "panel_port",
+        "public_ip",
+        "public_ip6",
+        "seen",
+        "tls_pin"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/update",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerUpdate",
+      "pro_feature": null,
+      "request_fields": [
+        "addr",
+        "differs",
+        "error",
+        "key",
+        "kind",
+        "name",
+        "reachable",
+        "version"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/peer/wrap-request",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerWrapStatus",
+      "pro_feature": null,
+      "request_fields": [
+        "current",
+        "engine",
+        "gre_ok",
+        "id",
+        "main",
+        "name",
+        "port",
+        "remote_pub",
+        "transport"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/peer/wrap-request",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerWrapRequest",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/peers",
+      "auth": "session",
+      "handler": "handlePeersGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/peers",
+      "auth": "session + CSRF",
+      "handler": "handlePeersPatch",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/peers",
+      "auth": "session + CSRF",
+      "handler": "handlePeersPost",
+      "pro_feature": null,
+      "request_fields": [
+        "carrier",
+        "engine",
+        "frp_transport",
+        "id",
+        "local_pub",
+        "name",
+        "ports",
+        "proxy_protocol",
+        "raw_ports",
+        "remote_pub",
+        "transport",
+        "use_compression",
+        "use_encryption"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/perf",
+      "auth": "session",
+      "handler": "handlePerfGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/perf",
+      "auth": "session + CSRF",
+      "handler": "handlePerfPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/proxy/probe",
+      "auth": "session + CSRF",
+      "handler": "handleProxyProbe",
+      "pro_feature": null,
+      "request_fields": [
+        "checked",
+        "data",
+        "engine",
+        "for",
+        "id",
+        "latency_kind",
+        "latency_ms",
+        "layers",
+        "name",
+        "port",
+        "reason",
+        "role",
+        "service",
+        "session",
+        "snapshot_age_ms",
+        "tunnel",
+        "tunnels",
+        "verdict"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/releases",
+      "auth": "session",
+      "handler": "handleReleases",
+      "pro_feature": null,
+      "request_fields": [
+        "at",
+        "from",
+        "from_bin",
+        "to"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/rescue",
+      "auth": "session",
+      "handler": "handleRescueGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/rescue",
+      "auth": "session + CSRF",
+      "handler": "handleRescuePost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "code",
+        "enabled",
+        "ports",
+        "remote_ip"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/revpath",
+      "auth": "session",
+      "handler": "handleRevPathGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/revpath/fix",
+      "auth": "session + CSRF",
+      "handler": "handleRevPathFix",
+      "pro_feature": null,
+      "request_fields": [
+        "apply",
+        "auto",
+        "peer_id"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/revpath/fixes",
+      "auth": "session",
+      "handler": "handleRevPathFixes",
+      "pro_feature": null,
+      "request_fields": [
+        "auto_fixable",
+        "confidence",
+        "conntrack_invalid_rising",
+        "conntrack_known",
+        "df",
+        "direction",
+        "err",
+        "evidence",
+        "fw_checked",
+        "fw_drops_icmp",
+        "gre_if",
+        "gre_mtu",
+        "hub_gre_rx_delta",
+        "hub_gre_tx_delta",
+        "inner_local",
+        "input_drops_proto47",
+        "ip_forward",
+        "layer",
+        "ok",
+        "results"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/revpath/run",
+      "auth": "session + CSRF",
+      "handler": "handleRevPathRun",
+      "pro_feature": null,
+      "request_fields": [
+        "peer_id"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/selfstats",
+      "auth": "session",
+      "handler": "handleSelfStats",
+      "pro_feature": null,
+      "request_fields": [
+        "active",
+        "added",
+        "addr",
+        "at",
+        "central",
+        "central_key",
+        "cpu_pct",
+        "created",
+        "customer",
+        "disk_pct",
+        "expires",
+        "features",
+        "hash",
+        "held",
+        "hostname",
+        "id",
+        "info",
+        "invites",
+        "joined_at",
+        "key"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/sentinel",
+      "auth": "session",
+      "handler": "handleSentinelGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/sentinel",
+      "auth": "session + CSRF",
+      "handler": "handleSentinelPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "is_iran"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/session-settings",
+      "auth": "session",
+      "handler": "handleSessionSettingsGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/session-settings",
+      "auth": "session + CSRF",
+      "handler": "handleSessionSettingsPost",
+      "pro_feature": null,
+      "request_fields": [
+        "central_url",
+        "domain",
+        "fleet_socket",
+        "generated_at",
+        "grade",
+        "health",
+        "host",
+        "https",
+        "idle_minutes",
+        "install_source",
+        "installed",
+        "interval",
+        "is_node",
+        "jafar_version",
+        "last_scan_at",
+        "latency_ms",
+        "name",
+        "pairs_ok",
+        "pairs_total",
+        "password"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/setup",
+      "auth": "session",
+      "handler": "handleSetupGet",
+      "pro_feature": null,
+      "request_fields": [
+        "local_public"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/setup",
+      "auth": "session + CSRF",
+      "handler": "handleSetupPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/setup/plan",
+      "auth": "session",
+      "handler": "handleSetupPlan",
+      "pro_feature": null,
+      "request_fields": [
+        "engine",
+        "local_gre",
+        "local_public",
+        "peer_gre",
+        "remote_public",
+        "side"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/spoof",
+      "auth": "session",
+      "handler": "handleSpoofGet",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "bundle",
+        "forward_ports",
+        "listen_port",
+        "local_public_ip",
+        "peer_public_ip",
+        "recv_port",
+        "recv_transport",
+        "role",
+        "send_transport",
+        "spoof_ips",
+        "spoof_port"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/spoof",
+      "auth": "session + CSRF",
+      "handler": "handleSpoofPost",
+      "pro_feature": null,
+      "request_fields": [
+        "error",
+        "ip",
+        "loss_pct",
+        "mode",
+        "protocol",
+        "received",
+        "sent",
+        "status"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/spoof/tester",
+      "auth": "session",
+      "handler": "handleSpoofTester",
+      "pro_feature": null,
+      "request_fields": [
+        "bind_addr",
+        "frp_bind_port",
+        "key_path",
+        "mode",
+        "pool_count",
+        "ports",
+        "remote_host",
+        "remote_ssh_port",
+        "remote_user",
+        "role",
+        "udp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/spoof/tester",
+      "auth": "session + CSRF",
+      "handler": "handleSpoofTester",
+      "pro_feature": null,
+      "request_fields": [
+        "bind_addr",
+        "frp_bind_port",
+        "key_path",
+        "mode",
+        "pool_count",
+        "ports",
+        "remote_host",
+        "remote_ssh_port",
+        "remote_user",
+        "role",
+        "udp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/sshfwd",
+      "auth": "session",
+      "handler": "handleSSHFwdGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/sshfwd",
+      "auth": "session + CSRF",
+      "handler": "handleSSHFwdPost",
+      "pro_feature": "bagher",
+      "request_fields": [
+        "action",
+        "bind_addr",
+        "bundle",
+        "frp_bind_port",
+        "id",
+        "mode",
+        "name",
+        "pool_count",
+        "ports",
+        "remote_host",
+        "remote_user",
+        "role",
+        "ssh_port",
+        "udp"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/status",
+      "auth": "session",
+      "handler": "handleStatus",
+      "pro_feature": null,
+      "request_fields": [
+        "carrier_id",
+        "health_state",
+        "icmp_filtered",
+        "latency_kind",
+        "latency_ms",
+        "name",
+        "reasons",
+        "rx",
+        "tx"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/suggest",
+      "auth": "session",
+      "handler": "handleSuggest",
+      "pro_feature": null,
+      "request_fields": [
+        "donated",
+        "last_action",
+        "last_shown_at",
+        "next_show_at",
+        "shown"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/support",
+      "auth": "session",
+      "handler": "handleSupport",
+      "pro_feature": null,
+      "request_fields": [
+        "action"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/support",
+      "auth": "session + CSRF",
+      "handler": "handleSupport",
+      "pro_feature": null,
+      "request_fields": [
+        "action"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/telegram-bot",
+      "auth": "session",
+      "handler": "handleTGBotGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/telegram-bot",
+      "auth": "session + CSRF",
+      "handler": "handleTGBotPost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "chat_id",
+        "enabled",
+        "id",
+        "lang",
+        "role",
+        "route",
+        "token",
+        "tunnel_id",
+        "tunnel_port"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/term/allowlist",
+      "auth": "session",
+      "handler": "handleTermAllowGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/term/allowlist",
+      "auth": "session + CSRF",
+      "handler": "handleTermAllowPost",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "cols",
+        "d",
+        "ips",
+        "msg",
+        "rows",
+        "t",
+        "v"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/term/enable",
+      "auth": "session + CSRF",
+      "handler": "handleTermEnable",
+      "pro_feature": null,
+      "request_fields": [
+        "enabled"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/term/kill",
+      "auth": "session + CSRF",
+      "handler": "handleTermKill",
+      "pro_feature": null,
+      "request_fields": [
+        "added",
+        "at",
+        "chat",
+        "enabled",
+        "from",
+        "id",
+        "lang",
+        "mute",
+        "name",
+        "notify",
+        "old_token",
+        "role",
+        "token",
+        "users"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/term/status",
+      "auth": "session",
+      "handler": "handleTermStatus",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/term/ticket",
+      "auth": "session + CSRF",
+      "handler": "handleTermTicket",
+      "pro_feature": null,
+      "request_fields": [
+        "code",
+        "password"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/term/ws",
+      "auth": "session",
+      "handler": "handleTermWS",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/tls",
+      "auth": "session + CSRF",
+      "handler": "handleTLSRemove",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/tls",
+      "auth": "session",
+      "handler": "handleTLSGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tls",
+      "auth": "session + CSRF",
+      "handler": "handleTLSIssue",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "domain",
+        "email",
+        "https_port",
+        "skip_dns_check"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/tls/check",
+      "auth": "session + CSRF",
+      "handler": "handleTLSCheck",
+      "pro_feature": null,
+      "request_fields": [
+        "domain",
+        "https_port"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/tls/custom",
+      "auth": "session + CSRF",
+      "handler": "handleTLSCustomPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tls/ip",
+      "auth": "session + CSRF",
+      "handler": "handleTLSIPPost",
+      "pro_feature": null,
+      "request_fields": [
+        "ip",
+        "regenerate"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/tls/ip/ca",
+      "auth": "session",
+      "handler": "handleTLSIPCAGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/tls/proxy-config",
+      "auth": "session",
+      "handler": "handleReverseProxyConfig",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tls/renew",
+      "auth": "session + CSRF",
+      "handler": "handleTLSRenew",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/traffic/usage",
+      "auth": "session",
+      "handler": "handleUsageGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/tunnel-health",
+      "auth": "session",
+      "handler": "handleTunnelHealthGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tunnel-health/run",
+      "auth": "session + CSRF",
+      "handler": "handleTunnelHealthRun",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/tunnel/swap",
+      "auth": "session",
+      "handler": "handleSwapGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tunnel/swap",
+      "auth": "session + CSRF",
+      "handler": "handleSwapPost",
+      "pro_feature": null,
+      "request_fields": [
+        "carrier",
+        "error",
+        "id",
+        "manual"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/update",
+      "auth": "session + CSRF",
+      "handler": "handleUpdate",
+      "pro_feature": null,
+      "request_fields": [
+        "tag"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/update/channel",
+      "auth": "session",
+      "handler": "handleUpdateChannelGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/update/channel",
+      "auth": "session + CSRF",
+      "handler": "handleUpdateChannelPost",
+      "pro_feature": null,
+      "request_fields": [
+        "body",
+        "channel",
+        "draft",
+        "name",
+        "prerelease",
+        "published_at",
+        "tag_name"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/update/kind",
+      "auth": "session + CSRF",
+      "handler": "handleUpdateKind",
+      "pro_feature": null,
+      "request_fields": [
+        "kind"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/update/peer",
+      "auth": "session",
+      "handler": "handleUpdatePeer",
+      "pro_feature": null,
+      "request_fields": [
+        "check",
+        "detail",
+        "error",
+        "id",
+        "ok",
+        "tag",
+        "updating",
+        "version"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/update/remote",
+      "auth": "session",
+      "handler": "handleRemoteUpdateGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/update/remote",
+      "auth": "session + CSRF",
+      "handler": "handleRemoteUpdatePost",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "all",
+        "at",
+        "auto_restart",
+        "backup_daily_at",
+        "backup_every_hours",
+        "backups",
+        "bot_token",
+        "chat_id",
+        "check_result",
+        "consec_fails",
+        "down_since",
+        "enabled",
+        "fail_threshold",
+        "file",
+        "hours",
+        "interval_sec",
+        "keys",
+        "last_alert",
+        "last_backup"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/version",
+      "auth": "session",
+      "handler": "handleVersion",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/watchdog",
+      "auth": "session",
+      "handler": "handleWatchdogGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/watchdog",
+      "auth": "session + CSRF",
+      "handler": "handleWatchdogPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/watchdog/backup-download",
+      "auth": "session",
+      "handler": "handleBackupDownload",
+      "pro_feature": null,
+      "request_fields": [
+        "alerted",
+        "at",
+        "down_since",
+        "id",
+        "key",
+        "last_action",
+        "last_restart",
+        "last_up",
+        "links",
+        "name",
+        "remote",
+        "restarts",
+        "state",
+        "why"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/watchdog/backup-download",
+      "auth": "session + CSRF",
+      "handler": "handleBackupDownload",
+      "pro_feature": null,
+      "request_fields": [
+        "alerted",
+        "at",
+        "down_since",
+        "id",
+        "key",
+        "last_action",
+        "last_restart",
+        "last_up",
+        "links",
+        "name",
+        "remote",
+        "restarts",
+        "state",
+        "why"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/xray",
+      "auth": "session",
+      "handler": "handleXrayGet",
+      "pro_feature": null,
+      "request_fields": [
+        "action",
+        "bundle",
+        "expert",
+        "id",
+        "listen",
+        "mode",
+        "name",
+        "ports",
+        "preset",
+        "profile",
+        "public_ip",
+        "remote",
+        "sni",
+        "tunnel_port",
+        "udp"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/xray",
+      "auth": "session + CSRF",
+      "handler": "handleXrayPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/metrics",
+      "auth": "none",
+      "handler": "handleMetrics",
+      "pro_feature": null,
+      "request_fields": []
+    }
+  ],
+  "errors": {
+    "E-AUTH-01": {
+      "http": 401,
+      "message": "unauthorized (login required)",
+      "fix": "Log in again from the login screen."
+    },
+    "E-AUTH-02": {
+      "http": 401,
+      "message": "wrong username or password",
+      "fix": "Check caps-lock; or use GRE_PANEL_PASSWORD to reset."
+    },
+    "E-AUTH-03": {
+      "http": 400,
+      "message": "bad login request",
+      "fix": "Reload the page and try again."
+    },
+    "E-AUTH-04": {
+      "http": 400,
+      "message": "password does not meet complexity requirements",
+      "fix": "Must be at least 12 characters and contain uppercase, lowercase, numbers, and special symbols."
+    },
+    "E-AUTH-05": {
+      "http": 500,
+      "message": "cannot switch password",
+      "fix": "Disk write failed — check /etc/gre-panel permissions."
+    },
+    "E-AUTH-06": {
+      "http": 401,
+      "message": "session expired",
+      "fix": "Log in again from the login screen."
+    },
+    "E-AUTH-07": {
+      "http": 401,
+      "message": "current password is incorrect",
+      "fix": "Verify your current password before setting a new one."
+    },
+    "E-AUTH-09": {
+      "http": 403,
+      "message": "second factor required",
+      "fix": "Enter the 6-digit code from your authenticator app (or a recovery code)."
+    },
+    "E-AUTH-10": {
+      "http": 409,
+      "message": "2FA state does not allow this",
+      "fix": "Check whether 2FA is already enabled, or run setup first."
+    },
+    "E-AUTH-11": {
+      "http": 400,
+      "message": "invalid 2FA code",
+      "fix": "Check the code and your phone's clock, then try again."
+    },
+    "E-AUTH-12": {
+      "http": 400,
+      "message": "idle timeout out of range",
+      "fix": "Use 0 (off) or 5-1440 minutes."
+    },
+    "E-AUTH-08": {
+      "http": 403,
+      "message": "invalid or missing CSRF token",
+      "fix": "Refresh the page and try again."
+    },
+    "E-SETUP-01": {
+      "http": 400,
+      "message": "bad setup request (invalid JSON)",
+      "fix": "Reload the page and resubmit the form."
+    },
+    "E-SETUP-02": {
+      "http": 400,
+      "message": "role must be iran, foreign or add-peer",
+      "fix": "Pick the role from the Setup tab buttons."
+    },
+    "E-SETUP-03": {
+      "http": 400,
+      "message": "invalid local public IP",
+      "fix": "Use the server's real public IPv4 (Setup tab auto-detects it)."
+    },
+    "E-SETUP-04": {
+      "http": 400,
+      "message": "invalid remote public IP",
+      "fix": "Enter the other side's public IPv4 exactly."
+    },
+    "E-SETUP-05": {
+      "http": 400,
+      "message": "invalid local GRE IP",
+      "fix": "Use the suggested 10.x address or another private IPv4."
+    },
+    "E-SETUP-06": {
+      "http": 400,
+      "message": "invalid peer GRE IP",
+      "fix": "Use the suggested 10.x address or another private IPv4."
+    },
+    "E-SETUP-07": {
+      "http": 400,
+      "message": "frp port must be 1-65535",
+      "fix": "Use any free port 1-65535 (default is random 20000-60000)."
+    },
+    "E-SETUP-08": {
+      "http": 400,
+      "message": "token from Iran side is required",
+      "fix": "Copy the token shown on the Iran panel into this form — or paste the whole hsh1_... bundle (it fills every field)."
+    },
+    "E-SETUP-09": {
+      "http": 400,
+      "message": "token too long (max 128, bundles longer than 8192 rejected)",
+      "fix": "Paste the token/bundle as-is; do not add extra text."
+    },
+    "E-SETUP-10": {
+      "http": 400,
+      "message": "at least one reverse port is required (e.g. 443, 2083)",
+      "fix": "Add the ports clients will connect to. If your bundle has no ports (e.g. ends with __fou...), enter ports manually in the Reverse Ports field."
+    },
+    "E-PEER-01": {
+      "http": 409,
+      "message": "peer table full (maximum foreign servers reached)",
+      "fix": "Remove one peer card before adding another, or increase GRE_MAX_PEERS in environment variables."
+    },
+    "E-PEER-02": {
+      "http": 409,
+      "message": "reverse port already served by another tunnel",
+      "fix": "Pick a different port — the conflicting peer is named in the message."
+    },
+    "E-PEER-03": {
+      "http": 409,
+      "message": "tunnel already exists on this server",
+      "fix": "Resubmit with force:true to overwrite, or remove it first."
+    },
+    "E-PEER-04": {
+      "http": 404,
+      "message": "unknown peer id",
+      "fix": "Refresh the page; the peer may have been removed."
+    },
+    "E-PEER-05": {
+      "http": 400,
+      "message": "bad peer id",
+      "fix": "Refresh the page and try again."
+    },
+    "E-PEER-06": {
+      "http": 400,
+      "message": "use POST /api/setup with role=add-peer",
+      "fix": "This endpoint is read-only; create peers from the Tunnel tab."
+    },
+    "E-PEER-07": {
+      "http": 400,
+      "message": "invalid peer edit request",
+      "fix": "Check the peer ID and forwarded ports list."
+    },
+    "E-PEER-08": {
+      "http": 409,
+      "message": "foreign IP already used by another tunnel",
+      "fix": "One foreign server can only back one tunnel; edit the existing peer instead."
+    },
+    "E-CARRIER-01": {
+      "http": 500,
+      "message": "carrier switch failed",
+      "fix": "See the detail; both servers must be able to apply the same carrier (check the Peer Link)."
+    },
+    "E-PATHTEST-01": {
+      "http": 400,
+      "message": "path test could not start",
+      "fix": "See the detail: usually a port in use (pick another first port) or a damaged code (copy it again from the Iran server)."
+    },
+    "E-ENGINE-01": {
+      "http": 500,
+      "message": "engine switch failed",
+      "fix": "See the detail: nothing changed or the previous engine was restored. Check journalctl for the unit it names."
+    },
+    "E-ENGINE-02": {
+      "http": 400,
+      "message": "engine settings are incomplete",
+      "fix": "Fill in what the detail names first: on the foreign server paste the bundle from the Iran server (Spoof tab → Bundle); nothing was changed."
+    },
+    "E-INSTALL-01": {
+      "http": 500,
+      "message": "hashem.sh installer not found",
+      "fix": "Reinstall the panel or set HASHEM_SCRIPT=/path/to/hashem.sh (legacy GRE_SCRIPT still works)."
+    },
+    "E-INSTALL-02": {
+      "http": 500,
+      "message": "installer (hashem.sh) failed",
+      "fix": "Open the steps output — failing detail is appended. \"Unknown command\" = panel hashem.sh is an old version: run Update to latest."
+    },
+    "E-ACTION-01": {
+      "http": 400,
+      "message": "unknown action",
+      "fix": "Reload the page; the button may be from an older version."
+    },
+    "E-SPOOF-01": {
+      "http": 400,
+      "message": "the spoof bundle could not be made",
+      "fix": "Fill in what the message names in the Spoof form, then make the bundle again."
+    },
+    "E-G6-01": {
+      "http": 400,
+      "message": "the IPv6 GRE Forward request is not valid",
+      "fix": "Fix what the message names and try again."
+    },
+    "E-G6-02": {
+      "http": 500,
+      "message": "the IPv6 GRE Forward link could not be brought up here",
+      "fix": "The message names the step that failed; nothing of the link is left up on this server."
+    },
+    "E-G6-03": {
+      "http": 404,
+      "message": "no such IPv6 GRE Forward link",
+      "fix": "Reload the page: the link was removed."
+    },
+    "E-G6-04": {
+      "http": 502,
+      "message": "the other panel did not answer",
+      "fix": "Both panels must run this version or newer, and the other one must answer over IPv6 or IPv4."
+    },
+    "E-ACTION-02": {
+      "http": 400,
+      "message": "bad action request (invalid JSON)",
+      "fix": "Reload the page and try again."
+    },
+    "E-ACTION-03": {
+      "http": 400,
+      "message": "action command failed",
+      "fix": "See the Logs tab for this service right after the failure."
+    },
+    "E-UPDATE-01": {
+      "http": 502,
+      "message": "cannot check latest release",
+      "fix": "Server has no GitHub access (filter/DNS) — retry later."
+    },
+    "E-UPDATE-02": {
+      "http": 502,
+      "message": "panel download failed",
+      "fix": "GitHub unreachable mid-download — retry; check Iran network filter."
+    },
+    "E-UPDATE-03": {
+      "http": 502,
+      "message": "downloaded file failed verification",
+      "fix": "Corrupted download or non-ELF binary — retry update."
+    },
+    "E-UPDATE-04": {
+      "http": 500,
+      "message": "cannot install new binary (rolled back)",
+      "fix": "Disk full or /usr/local/bin not writable — old binary kept."
+    },
+    "E-UPDATE-05": {
+      "http": 400,
+      "message": "unsupported arch for update",
+      "fix": "Only amd64/arm64 prebuilt binaries are published."
+    },
+    "E-UPDATE-06": {
+      "http": 500,
+      "message": "cannot sync hashem.sh installer script",
+      "fix": "Panel binary updated, but installer script download failed — check internet or DNS."
+    },
+    "E-UPDATE-07": {
+      "http": 502,
+      "message": "checksum verification failed",
+      "fix": "Downloaded binary or script failed SHA256 checksum check."
+    },
+    "E-UPDATE-08": {
+      "http": 400,
+      "message": "invalid update channel",
+      "fix": "Channel must be stable or dev."
+    },
+    "E-UPDATE-09": {
+      "http": 500,
+      "message": "new version did not start (rolled back)",
+      "fix": "The panel went back to the previous version. Check the Logs tab, then try again or pick another version."
+    },
+    "E-UPDATE-10": {
+      "http": 500,
+      "message": "FRP was not upgraded (old FRP kept)",
+      "fix": "The download failed, a config did not pass the new FRP's check, or a service did not come back. Run hashem cores-upgrade on the server to see which."
+    },
+    "E-UPDATE-11": {
+      "http": 400,
+      "message": "cannot update the other servers",
+      "fix": "Pick linked Iran hubs or foreign servers of this server's tunnels that answer; only one such update runs at a time."
+    },
+    "E-DANGER-01": {
+      "http": 400,
+      "message": "not confirmed",
+      "fix": "Type DELETE ALL TUNNELS in the box, exactly, to remove every tunnel."
+    },
+    "E-DANGER-02": {
+      "http": 403,
+      "message": "wrong password",
+      "fix": "Enter this panel's login password to remove every tunnel."
+    },
+    "E-DANGER-03": {
+      "http": 409,
+      "message": "already removing the tunnels",
+      "fix": "A reset is running: wait for it to finish."
+    },
+    "E-LIC-01": {
+      "http": 403,
+      "message": "premium license required for this feature",
+      "fix": "Activate a valid Premium license key in Settings to unlock this feature."
+    },
+    "E-LIC-02": {
+      "http": 400,
+      "message": "invalid license key format",
+      "fix": "Check that the complete license string was pasted without extra spaces or line breaks."
+    },
+    "E-LIC-03": {
+      "http": 400,
+      "message": "license key signature invalid",
+      "fix": "This license token has been tampered with or issued by an unrecognized authority."
+    },
+    "E-LIC-04": {
+      "http": 400,
+      "message": "license key expired",
+      "fix": "This license has expired. Contact your provider for renewal."
+    },
+    "E-LIC-05": {
+      "http": 400,
+      "message": "license machine id mismatch",
+      "fix": "This license is bound to a different server. Machine hash does not match."
+    },
+    "E-LIC-06": {
+      "http": 500,
+      "message": "failed saving license",
+      "fix": "Check that /etc/gre-panel is writable (disk full or read-only?)."
+    },
+    "E-LIC-07": {
+      "http": 403,
+      "message": "this server's license is no longer valid: every tunnel is stopped and the panel is locked",
+      "fix": "Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com"
+    },
+    "E-SENTINEL-01": {
+      "http": 403,
+      "message": "license missing the sentinel feature",
+      "fix": "Activate a license that includes the 'sentinel' feature."
+    },
+    "E-SENTINEL-02": {
+      "http": 500,
+      "message": "sentinel install failed",
+      "fix": "The installer output is appended; check internet access for dependencies and Xray."
+    },
+    "E-SENTINEL-03": {
+      "http": 500,
+      "message": "sentinel service failed",
+      "fix": "Check: journalctl -u sentinel -n 50"
+    },
+    "E-SENTINEL-04": {
+      "http": 409,
+      "message": "sentinel is not installed",
+      "fix": "Install Sentinel first."
+    },
+    "E-SENTINEL-05": {
+      "http": 409,
+      "message": "a sentinel install is already running",
+      "fix": "Wait for the current install to finish, then refresh."
+    },
+    "E-SENTINEL-06": {
+      "http": 400,
+      "message": "bad sentinel request",
+      "fix": "Reload the page and try again."
+    },
+    "E-JAFAR-01": {
+      "http": 400,
+      "message": "jafar bundle checksum mismatch",
+      "fix": "The downloaded or uploaded bundle failed SHA-256 verification and was refused."
+    },
+    "E-JAFAR-02": {
+      "http": 500,
+      "message": "jafar install failed",
+      "fix": "Check internet/mirror access or upload an offline bundle with matching SHA-256."
+    },
+    "E-JAFAR-03": {
+      "http": 500,
+      "message": "jafar service failed",
+      "fix": "Check: journalctl -u jafar -n 50"
+    },
+    "E-JAFAR-04": {
+      "http": 409,
+      "message": "jafar is not installed",
+      "fix": "Install Jafar first."
+    },
+    "E-JAFAR-05": {
+      "http": 409,
+      "message": "a jafar install is already running",
+      "fix": "Wait for the current install to finish, then refresh."
+    },
+    "E-JAFAR-06": {
+      "http": 400,
+      "message": "bad jafar request",
+      "fix": "Reload the page and try again."
+    },
+    "E-JAFAR-07": {
+      "http": 409,
+      "message": "install jafar on the central panel",
+      "fix": "This server is a node; install Jafar on your central panel instead."
+    },
+    "E-JAFAR-08": {
+      "http": 422,
+      "message": "sni apply blocked",
+      "fix": "The foreign server could not validate this SNI over TLS 1.3 + h2, or the caller is read-only."
+    },
+    "E-APP-01": {
+      "http": 400,
+      "message": "bad connected-app request",
+      "fix": "Check the request payload and try again."
+    },
+    "E-APP-02": {
+      "http": 401,
+      "message": "invalid or expired pairing code",
+      "fix": "Generate a fresh 5-minute pairing code in Settings → Access → Connected apps."
+    },
+    "E-APP-03": {
+      "http": 429,
+      "message": "app pairing temporarily locked",
+      "fix": "Too many wrong pairing codes; wait 15 minutes before trying again."
+    },
+    "E-APP-04": {
+      "http": 403,
+      "message": "2FA code required",
+      "fix": "Enter your current 6-digit authenticator code to create a pairing code."
+    },
+    "E-APP-05": {
+      "http": 401,
+      "message": "app authentication failed or device revoked",
+      "fix": "Re-pair this device from Settings → Access → Connected apps."
+    },
+    "E-APP-06": {
+      "http": 409,
+      "message": "replayed app request nonce",
+      "fix": "Each signed request must use a fresh nonce within the 60-second window."
+    },
+    "E-XRAY-01": {
+      "http": 400,
+      "message": "bad Xray tunnel request",
+      "fix": "The detail names the field; fix it and try again."
+    },
+    "E-XRAY-02": {
+      "http": 409,
+      "message": "Xray-core is not installed",
+      "fix": "Install it from the Xray tab (or: hashem xray install)."
+    },
+    "E-XRAY-03": {
+      "http": 409,
+      "message": "a port the link needs is taken",
+      "fix": "The detail names the program that holds it and a free port to use instead."
+    },
+    "E-XRAY-04": {
+      "http": 500,
+      "message": "Xray rejected the config",
+      "fix": "The detail has Xray's own message. Undo the last expert change, or reset the link to its preset."
+    },
+    "E-XRAY-05": {
+      "http": 500,
+      "message": "the Xray link did not stay up",
+      "fix": "Check: hashem xray logs"
+    },
+    "E-XRAY-06": {
+      "http": 404,
+      "message": "no such Xray link",
+      "fix": "Reload the page: the link may have been removed."
+    },
+    "E-XRAY-07": {
+      "http": 409,
+      "message": "an Xray-core install is already running",
+      "fix": "Wait for it to finish; the tab shows its progress."
+    },
+    "E-LIMIT-01": {
+      "http": 400,
+      "message": "bad limits request",
+      "fix": "The detail names the field; fix it and try again."
+    },
+    "E-CUST-01": {
+      "http": 400,
+      "message": "bad customers request",
+      "fix": "Reload the page and try again."
+    },
+    "E-CUST-02": {
+      "http": 400,
+      "message": "invalid customer or plan",
+      "fix": "The detail names the field; fix it and try again."
+    },
+    "E-CUST-03": {
+      "http": 409,
+      "message": "a foreign server's ports are not usable",
+      "fix": "The detail names the port and what holds it: pick another port."
+    },
+    "E-CUST-04": {
+      "http": 404,
+      "message": "unknown customer or foreign server",
+      "fix": "Refresh the page; it may have been removed."
+    },
+    "E-CUST-05": {
+      "http": 409,
+      "message": "not possible in the customer's current state",
+      "fix": "The detail says what to do first (renew, reset the usage, or set an address)."
+    },
+    "E-NODE-01": {
+      "http": 400,
+      "message": "bad nodes request",
+      "fix": "The detail names the field; fix it and try again."
+    },
+    "E-NODE-02": {
+      "http": 409,
+      "message": "not possible in this panel's role",
+      "fix": "The detail says what to do first (leave the central, remove the nodes, or make this panel the central)."
+    },
+    "E-NODE-03": {
+      "http": 404,
+      "message": "unknown node",
+      "fix": "Refresh the page; it may have been removed."
+    },
+    "E-NODE-04": {
+      "http": 502,
+      "message": "the node or server cannot be reached",
+      "fix": "Check the address and that the server is up; the detail has the network error."
+    },
+    "E-NODE-07": {
+      "http": 409,
+      "message": "a tunnel job on these servers is running",
+      "fix": "Wait for it to finish (its log is on the Nodes page), then try again."
+    },
+    "E-NODE-06": {
+      "http": 403,
+      "message": "not available through the central",
+      "fix": "Open the node's own panel for this (terminal, logins and the panel's access settings stay local)."
+    },
+    "E-NODE-05": {
+      "http": 500,
+      "message": "cannot save the node settings",
+      "fix": "The detail names the file: check free space and /etc/gre-panel permissions."
+    },
+    "E-CUST-06": {
+      "http": 500,
+      "message": "cannot save customers.json",
+      "fix": "Disk write failed: check free space and /etc/gre-panel permissions."
+    },
+    "E-GRE-01": {
+      "http": 0,
+      "message": "GRE interface missing / down",
+      "fix": "Tunnel setup did not create it, or it was deleted — reinstall that peer."
+    },
+    "E-GRE-02": {
+      "http": 0,
+      "message": "GRE ping failed (100% loss / unreachable)",
+      "fix": "Peers cannot reach each other: firewall, wrong public IP, or GRE blocked."
+    },
+    "E-FRP-01": {
+      "http": 0,
+      "message": "frps service not active",
+      "fix": "Start it from the peer card (Restart) or check its log."
+    },
+    "E-FRP-02": {
+      "http": 0,
+      "message": "frp authentication failed (token mismatch)",
+      "fix": "Re-copy the token from the Iran peer card to the Foreign side."
+    },
+    "E-FRP-03": {
+      "http": 0,
+      "message": "frp bind conflict (address already in use)",
+      "fix": "Another tunnel uses this port — change frp_port or the reverse port."
+    },
+    "E-FRP-04": {
+      "http": 0,
+      "message": "frp cannot reach server (connection refused/timeout)",
+      "fix": "Iran unreachable: wrong IP/port, firewall, or frps down."
+    },
+    "E-FRP-05": {
+      "http": 0,
+      "message": "file descriptor limit reached (too many open files)",
+      "fix": "Process hit LimitNOFILE. Ensure LimitNOFILE=1048576 in systemd and kernel fs.file-max."
+    },
+    "E-FRP-06": {
+      "http": 0,
+      "message": "heartbeat timeout (FRP control link dropped)",
+      "fix": "Network jitter or heavy bandwidth contention delayed heartbeat packets. Heartbeat timeout relaxed to 90s."
+    },
+    "E-FRP-07": {
+      "http": 0,
+      "message": "connection reset by peer / broken pipe",
+      "fix": "Remote peer or network carrier reset the TCP stream."
+    },
+    "E-FRP-08": {
+      "http": 0,
+      "message": "connection tracking table full (packet dropped)",
+      "fix": "Kernel nf_conntrack_max limit reached under high concurrent connections. Run Optimize in Tunnel tab."
+    },
+    "E-FRP-09": {
+      "http": 0,
+      "message": "yamux stream capacity / buffer overflow",
+      "fix": "High stream contention on single TCP mux. Increase poolCount in frpc."
+    },
+    "E-BH-01": {
+      "http": 0,
+      "message": "backhaul authentication failed (token mismatch)",
+      "fix": "The client token differs from the server token. Re-copy it from the Iran side; the token shown in logs is masked."
+    },
+    "E-BH-02": {
+      "http": 0,
+      "message": "backhaul control channel failed (EOF)",
+      "fix": "Usually a wrong token or a transport mismatch (e.g. tcp vs tcpmux/ws) between hub and spoke. Make both ends use the same transport and token."
+    },
+    "E-BH-03": {
+      "http": 0,
+      "message": "backhaul rejected the config file",
+      "fix": "The binary does not understand this config dialect (sectioned premium schema vs flat server/client). Re-run the Backhaul setup in `hashem`."
+    },
+    "E-BH-04": {
+      "http": 0,
+      "message": "backhaul transport mismatch: the link is up but carries no data",
+      "fix": "The two servers use different Backhaul transports of the same family (tcp vs tcpmux, ws vs wsmux): the control channel connects, every connection fails. Set the same transport on both, or set the foreign side up again from the Iran bundle."
+    },
+    "E-FRP-10": {
+      "http": 0,
+      "message": "frpc login failed with EOF (likely tcpMux mismatch)",
+      "fix": "tcpMux mismatch: hub is likely tcpMux=true, run `hashem perf tcpmux on|off` so both ends match (default OFF)."
+    },
+    "E-SYS-01": {
+      "http": 0,
+      "message": "host tool unavailable",
+      "fix": "journalctl/systemctl/ip missing on this host."
+    },
+    "E-SYS-02": {
+      "http": 503,
+      "message": "panel is busy (too many requests in flight)",
+      "fix": "Retry in a couple of seconds; /api/selfstats still answers."
+    },
+    "E-SUPPORT-01": {
+      "http": 400,
+      "message": "bad support request (invalid JSON)",
+      "fix": "Reload the page and try again."
+    },
+    "E-SUPPORT-02": {
+      "http": 400,
+      "message": "unknown support action",
+      "fix": "Use claim, close, snooze or buy."
+    },
+    "E-RESCUE-01": {
+      "http": 400,
+      "message": "bad rescue request",
+      "fix": "Reload the page and try again."
+    },
+    "E-RESCUE-02": {
+      "http": 409,
+      "message": "no peer address known to test against",
+      "fix": "Pair this server with its peer first (Settings > Peer link) or create a tunnel."
+    },
+    "E-RESCUE-03": {
+      "http": 400,
+      "message": "invalid port list",
+      "fix": "Use ports like 1020, 1030 or a range 2000-2005 (max 64)."
+    },
+    "E-RESCUE-04": {
+      "http": 400,
+      "message": "cannot enable rescue",
+      "fix": "See the message for the cause; nothing was left behind."
+    },
+    "E-RESCUE-05": {
+      "http": 400,
+      "message": "cannot apply rescue code",
+      "fix": "Paste the full code generated on the blocked server."
+    },
+    "E-RESCUE-06": {
+      "http": 409,
+      "message": "rescue is not active on this server",
+      "fix": "Enable rescue on the blocked server first."
+    },
+    "E-RESCUE-07": {
+      "http": 403,
+      "message": "rescue offer denied",
+      "fix": "Only the server named when rescue was enabled may fetch the offer."
+    },
+    "E-SSHFWD-01": {
+      "http": 400,
+      "message": "invalid ssh-forward request",
+      "fix": "Check required fields (remote host, ports)."
+    },
+    "E-SSHFWD-02": {
+      "http": 400,
+      "message": "invalid port list",
+      "fix": "Provide valid TCP ports between 1 and 65535."
+    },
+    "E-SSHFWD-03": {
+      "http": 500,
+      "message": "failed generating ssh key",
+      "fix": "Ensure ssh-keygen is installed and permissions are valid."
+    },
+    "E-SSHFWD-04": {
+      "http": 500,
+      "message": "failed starting ssh forward service",
+      "fix": "Check host journalctl and remote sshd authorized_keys."
+    },
+    "E-SSHFWD-05": {
+      "http": 409,
+      "message": "peer not configured or unreachable",
+      "fix": "Configure peer link or install public key manually on remote host."
+    },
+    "E-SSHFWD-06": {
+      "http": 500,
+      "message": "failed installing authorized_keys on remote",
+      "fix": "Ensure remote user authorized_keys is writable."
+    },
+    "E-SSHFWD-07": {
+      "http": 400,
+      "message": "invalid or unavailable Bagher bundle",
+      "fix": "Paste the complete bundle generated by the Iran panel, or set remote host and ports first."
+    },
+    "E-SSHFWD-08": {
+      "http": 500,
+      "message": "failed applying Bagher bundle",
+      "fix": "See the detail; check that frpc is installed and /root/.ssh is writable."
+    },
+    "E-TERM-00": {
+      "http": 0,
+      "message": "terminal command audit",
+      "fix": "Informational: redacted command line from the terminal session."
+    },
+    "E-TERM-01": {
+      "http": 500,
+      "message": "cannot start shell",
+      "fix": "bash/sh missing or PTY unavailable on this host."
+    },
+    "E-TERM-06": {
+      "http": 500,
+      "message": "terminal output overflow (session killed)",
+      "fix": "A command produced >256KB unread output — avoid full dumps, use pipes/less."
+    },
+    "E-TERM-07": {
+      "http": 409,
+      "message": "terminal busy (another shell is active)",
+      "fix": "Kill the active session from the Terminal tab first."
+    },
+    "E-TERM-08": {
+      "http": 440,
+      "message": "terminal session idle too long (killed)",
+      "fix": "Reconnect from the Terminal tab; sessions die after 10 idle minutes."
+    },
+    "E-TERM-09": {
+      "http": 440,
+      "message": "terminal session reached 30 minute cap (killed)",
+      "fix": "Reconnect for a fresh shell."
+    },
+    "E-TERM-10": {
+      "http": 400,
+      "message": "no active terminal session",
+      "fix": "Nothing to kill — connect first."
+    },
+    "E-TERM-12": {
+      "http": 403,
+      "message": "terminal not allowed from this IP",
+      "fix": "Your IP is not on the terminal allowlist (Settings)."
+    },
+    "E-TERM-13": {
+      "http": 401,
+      "message": "terminal re-authentication failed",
+      "fix": "Enter your panel password (and 2FA code if enabled)."
+    },
+    "E-TERM-14": {
+      "http": 400,
+      "message": "bad terminal allowlist",
+      "fix": "Send up to 32 IPs or CIDRs, e.g. 203.0.113.7 or 198.51.100.0/24."
+    },
+    "E-TERM-15": {
+      "http": 409,
+      "message": "allowlist would lock you out",
+      "fix": "Include your own IP in the list."
+    },
+    "E-TERM-16": {
+      "http": 401,
+      "message": "terminal ticket missing or expired",
+      "fix": "Re-enter your password to connect."
+    },
+    "E-TERM-11": {
+      "http": 400,
+      "message": "bad terminal flag request",
+      "fix": "Send {\"enabled\":true|false}."
+    },
+    "E-TLS-00": {
+      "http": 0,
+      "message": "TLS certificate installed",
+      "fix": "Informational: HTTPS is now served alongside HTTP."
+    },
+    "E-TLS-01": {
+      "http": 400,
+      "message": "bad TLS request (invalid JSON)",
+      "fix": "Reload the page and resubmit the form."
+    },
+    "E-TLS-02": {
+      "http": 400,
+      "message": "invalid domain name",
+      "fix": "Enter the panel domain exactly (e.g. panel.example.com) — it must point to this server."
+    },
+    "E-TLS-03": {
+      "http": 400,
+      "message": "https port must be 1-65535",
+      "fix": "Use 7443 (default) or another free port."
+    },
+    "E-TLS-04": {
+      "http": 500,
+      "message": "certbot not available",
+      "fix": "The panel tried to install certbot and failed. Install it by hand (apt install certbot), then retry."
+    },
+    "E-TLS-05": {
+      "http": 502,
+      "message": "Let's Encrypt refused the certificate",
+      "fix": "Port 80 must be reachable from the internet (provider firewall too) and the domain's A record must point to this server. With Cloudflare, use DNS only (grey cloud)."
+    },
+    "E-TLS-06": {
+      "http": 500,
+      "message": "cannot install certificate",
+      "fix": "Disk write failed — check /etc/gre-panel permissions."
+    },
+    "E-TLS-07": {
+      "http": 400,
+      "message": "no certificate to renew",
+      "fix": "Issue a certificate first from the Settings tab."
+    },
+    "E-TLS-08": {
+      "http": 500,
+      "message": "HTTPS listener failed",
+      "fix": "Port in use or bad cert — HTTP still works; check the error detail."
+    },
+    "E-TLS-09": {
+      "http": 400,
+      "message": "domain DNS resolution failed",
+      "fix": "The domain does not resolve to this server's public IP. Please verify DNS A/AAAA records before setting domain."
+    },
+    "E-TLS-10": {
+      "http": 409,
+      "message": "port conflict detected",
+      "fix": "The requested port or ACME port 80 conflicts with an active tunnel or service. Resolve port conflict or use a reverse proxy."
+    },
+    "E-TLS-11": {
+      "http": 200,
+      "message": "domain removed successfully",
+      "fix": "TLS configuration removed. Panel reverted to HTTP IP access without interrupting tunnels."
+    },
+    "E-TLS-12": {
+      "http": 400,
+      "message": "bad custom certificate",
+      "fix": "Paste a matching cert+key PEM pair, upload both files, or give readable server paths."
+    },
+    "E-TLS-13": {
+      "http": 400,
+      "message": "bad IP certificate request",
+      "fix": "Send {\"ip\":\"1.2.3.4\"} with a valid IPv4/IPv6 address of this server."
+    },
+    "E-TLS-14": {
+      "http": 400,
+      "message": "a custom certificate cannot be renewed here",
+      "fix": "Renew it where you got it, then install the new pair under Use your own certificate."
+    },
+    "E-CLUSTER-01": {
+      "http": 400,
+      "message": "bad cluster request",
+      "fix": "Reload the page and try again."
+    },
+    "E-CLUSTER-02": {
+      "http": 400,
+      "message": "invalid cluster value",
+      "fix": "Check the port (1-65535), protocol (tcp, udp, both), mode, weight (1-100) and priority (0-1000)."
+    },
+    "E-CLUSTER-03": {
+      "http": 409,
+      "message": "the port is already used",
+      "fix": "Pick a port that is not another pool, the panel port or a tunnel's control port."
+    },
+    "E-CLUSTER-04": {
+      "http": 400,
+      "message": "unknown tunnel",
+      "fix": "Use a tunnel of this server: 0 is the tunnel made in Setup, N is peer N (Tunnel tab)."
+    },
+    "E-CLUSTER-05": {
+      "http": 404,
+      "message": "no such pool or hub",
+      "fix": "Reload the Cluster tab: it may have been removed already."
+    },
+    "E-CLUSTER-06": {
+      "http": 500,
+      "message": "cannot save cluster.json",
+      "fix": "Check that /etc/gre-panel is writable (disk full or read-only?)."
+    },
+    "E-CLUSTER-07": {
+      "http": 400,
+      "message": "invalid code or bundle",
+      "fix": "Copy the whole code again: hc1_ for an Iran hub, hsh1_/bh1_/gh1_ for a tunnel bundle."
+    },
+    "E-CLUSTER-08": {
+      "http": 502,
+      "message": "cannot link with the other Iran hub",
+      "fix": "Both panels need the same version, the panel port open between the hubs, and correct clocks (NTP)."
+    },
+    "E-CLUSTER-10": {
+      "http": 502,
+      "message": "DNS provider refused the request",
+      "fix": "Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record."
+    },
+    "E-CLUSTER-11": {
+      "http": 500,
+      "message": "hashem could not change the hub links",
+      "fix": "Read the message; the full log is in journalctl -u gre-panel."
+    },
+    "E-ACCESS-00": {
+      "http": 0,
+      "message": "access settings changed",
+      "fix": "Informational: panel port/username/path saved; gre-panel restarts, tunnels unaffected."
+    },
+    "E-NX-01": {
+      "http": 500,
+      "message": "NX addon state could not be kept",
+      "fix": "Check that /etc/gre-panel is writable."
+    },
+    "E-ACCESS-01": {
+      "http": 400,
+      "message": "bad access-settings request",
+      "fix": "Send current_password plus at least one of port, username, base_path."
+    },
+    "E-ACCESS-02": {
+      "http": 401,
+      "message": "current password is incorrect",
+      "fix": "Verify your current password before changing access settings."
+    },
+    "E-ACCESS-03": {
+      "http": 409,
+      "message": "port conflict detected",
+      "fix": "The requested port is reserved or used by a tunnel/proxy. Pick a free port."
+    },
+    "E-WD-01": {
+      "http": 400,
+      "message": "bad watchdog request",
+      "fix": "Check request parameters and try again."
+    },
+    "E-WD-02": {
+      "http": 502,
+      "message": "telegram alert failed",
+      "fix": "Verify bot token, chat ID, and selected route."
+    },
+    "E-WD-03": {
+      "http": 500,
+      "message": "backup creation failed",
+      "fix": "Check disk space and write permissions in /var/backups/hashem."
+    },
+    "E-TG-01": {
+      "http": 502,
+      "message": "telegram bot cannot reach Telegram",
+      "fix": "Check the bot token and the route in Settings → Telegram bot. On the automatic route a blocked server goes through its tunnels: the foreign server's panel must be running. Each server needs a bot of its own."
+    },
+    "E-TG-02": {
+      "http": 502,
+      "message": "telegram bot message not sent",
+      "fix": "Telegram refused or could not be reached: see the detail."
+    },
+    "E-TG-03": {
+      "http": 500,
+      "message": "telegram bot update failed",
+      "fix": "An internal error while answering a Telegram message: see the detail."
+    },
+    "E-TG-05": {
+      "http": 0,
+      "message": "one Telegram bot",
+      "fix": "Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used."
+    },
+    "E-TG-04": {
+      "http": 400,
+      "message": "bad telegram bot request",
+      "fix": "Check the request parameters."
+    },
+    "E-WD-04": {
+      "http": 500,
+      "message": "backup restore failed",
+      "fix": "Decryption failed or backup archive is corrupted."
+    },
+    "E-WD-05": {
+      "http": 502,
+      "message": "telegram route unreachable",
+      "fix": "Ensure tunnel is up or switch route to direct."
+    },
+    "E-WD-00": {
+      "http": 0,
+      "message": "Watchdog settings updated",
+      "fix": "Informational: watchdog, backup or schedule settings changed."
+    },
+    "E-PERF-00": {
+      "http": 0,
+      "message": "Performance settings applied",
+      "fix": "Informational: settings saved and tunnels updated."
+    },
+    "E-PERF-01": {
+      "http": 400,
+      "message": "bad performance request",
+      "fix": "Check request parameters and try again."
+    },
+    "E-PERF-02": {
+      "http": 500,
+      "message": "cannot save performance settings",
+      "fix": "Disk write failed — check /etc/gre-panel permissions."
+    },
+    "E-PERF-03": {
+      "http": 500,
+      "message": "cannot apply performance settings",
+      "fix": "Check FRP services and configuration."
+    }
+  }
+}

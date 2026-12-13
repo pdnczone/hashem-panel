@@ -66,10 +66,8 @@ func requireCSRF(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		if nodeRelayed(r) || botRelayed(r) {
-			// from the central (or the Telegram bot, tgbot.go): it checked its own login and CSRF token, and
-			// the request can only come in over the pinned channel
-			// (nodeServeHTTP writes its audit line)
+		if nodeRelayed(r) || botRelayed(r) || appSigned(r) {
+			// from the central, Telegram bot, or Ed25519-signed paired app
 			next(w, r)
 			return
 		}

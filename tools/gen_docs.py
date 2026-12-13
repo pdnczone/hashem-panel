@@ -6,6 +6,7 @@
 Both files are derived from panel/main.go (routes) and panel/errors.go
 (errCatalog), so they cannot drift from the code. Re-run after changing either.
 """
+import json
 import re
 import pathlib
 
@@ -20,6 +21,8 @@ STATIC = ("/app.js", "/i18n-fa.js", "/tokens.css", "/fonts.css", "/base.css", "/
 
 
 def auth_of(expr: str) -> str:
+    if "requireAppSigned" in expr:
+        return "app signed"
     if "requirePeerAuth" in expr:
         return "peer secret (or session)"
     if "requireRescuePeerAuth" in expr:
@@ -150,8 +153,82 @@ def gen_errors() -> str:
     return "\n".join(out)
 
 
+def scan_handler_metadata():
+    """Inspect panel/*.go to detect Pro feature gates and JSON request fields per handler."""
+    all_src = {}
+    for p in sorted(PANEL.glob("*.go")):
+        if p.name.endswith("_test.go"):
+            continue
+        all_src[p.name] = p.read_text(encoding="utf-8", errors="replace")
+    joined = "\n".join(all_src.values())
+    meta = {}
+    func_re = re.compile(r'func\s+(handle[A-Za-z0-9_]+)\s*\([^)]*http\.ResponseWriter[^)]*\)\s*\{')
+    matches = list(func_re.finditer(joined))
+    for i, m in enumerate(matches):
+        name = m.group(1)
+        start = m.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(joined)
+        body = joined[start:min(end, start + 6000)]
+        pro = None
+        pm = re.search(r'(?:HasFeature|requireFeature)\s*\(\s*"([^"]+)"', body)
+        if pm:
+            pro = pm.group(1)
+        req_fields = sorted(set(re.findall(r'`json:"([a-zA-Z0-9_]+)(?:,omitempty)?"`', body)))[:20]
+        meta[name] = {"pro_feature": pro, "request_fields": req_fields}
+    return meta
+
+
+def gen_manifest() -> dict:
+    hmeta = scan_handler_metadata()
+    rows = []
+    for line in (PANEL / "main.go").read_text().splitlines():
+        m = ROUTE.search(line.strip())
+        if not m:
+            continue
+        method, path, expr = m.groups()
+        if path == "/" or path.startswith(STATIC):
+            continue
+        h = handler_of(expr)
+        hm = hmeta.get(h, {})
+        rows.append({
+            "method": method,
+            "path": path,
+            "auth": auth_of(expr),
+            "handler": h,
+            "pro_feature": hm.get("pro_feature"),
+            "request_fields": hm.get("request_fields", []),
+        })
+    for line in (PANEL / "peer.go").read_text().splitlines():
+        m = PEER_ROUTE.search(line.strip())
+        if m:
+            method, path, h = m.groups()
+            hm = hmeta.get(h, {})
+            rows.append({
+                "method": method,
+                "path": path,
+                "auth": "peer secret (or session)",
+                "handler": h,
+                "pro_feature": hm.get("pro_feature"),
+                "request_fields": hm.get("request_fields", []),
+            })
+    rows.sort(key=lambda r: (r["path"], r["method"]))
+
+    errors = {}
+    for m in ENTRY.finditer((PANEL / "errors.go").read_text()):
+        code, status, msg, hint = m.groups()
+        errors[code] = {"http": int(status), "message": unescape(msg), "fix": unescape(hint)}
+
+    ver_m = re.search(r'panelVersion\s*=\s*"([^"]+)"', (PANEL / "main.go").read_text())
+    ver = ver_m.group(1) if ver_m else "unknown"
+    return {"schema": 1, "panel_version": ver, "total_routes": len(rows), "routes": rows, "errors": errors}
+
+
 if __name__ == "__main__":
     for name, text in (("API.md", gen_api()), ("ERROR_CODES.md", gen_errors())):
         with open(ROOT / "docs" / name, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    print("wrote docs/API.md and docs/ERROR_CODES.md")
+    manifest = gen_manifest()
+    with open(ROOT / "docs" / "api_manifest.json", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    print(f"wrote docs/API.md, docs/ERROR_CODES.md, and docs/api_manifest.json ({manifest['total_routes']} routes)")
