@@ -38,3 +38,10 @@ Jafar is an optional addon inside Hashem (available on every install, no license
 1. Hashem pre-checks the new SNI **from the foreign server** (TLS 1.3, X25519, h2, valid certificate); if it fails, Apply is blocked with the exact reason.
 2. Confirm dialog shows old → new SNI, every updated REALITY field (`target`, `serverNames`, `serverName`), and how many sold customers use that tunnel.
 3. Both ends are updated together and logged in the audit log as `via_jafar`. If the tunnel does not come up within 45 seconds, both ends roll back automatically.
+
+## Connected Apps (Jafar Desktop remote control)
+
+1. Open **Settings → Connected apps**. If HTTPS is off, click **Turn on HTTPS for apps** (issues a local IP certificate on the TLS port without changing browser HTTP access).
+2. Click **Connect a new app** to mint a 5-minute single-use code (`hpair_XXXXXXXX-XXXXXXXX`) and display the leaf certificate's DER SHA-256 fingerprint (`SHA256:XX:XX:…`).
+3. In Jafar Desktop, compare the fingerprint, pair (HMAC-SHA256 bound to the device's Ed25519 key and fingerprint), and manage your entire Hashem fleet from Jafar's **Hashem** section.
+4. Viewer pairings are strictly read-only on the server. Revoking a device immediately closes its SSE stream and rejects the next request (`401`). All mutating calls are audited as `via_app:<device name>`.
