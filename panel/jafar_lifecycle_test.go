@@ -77,6 +77,7 @@ func setupHermeticJafarEnv(t *testing.T) string {
 
 	t.Cleanup(func() {
 		stopHTTPSListener()
+		jafarTLSMu.Lock()
 		jafarFleetMu.Lock()
 		if jafarFleetSrv != nil {
 			_ = jafarFleetSrv.Close()
@@ -91,6 +92,7 @@ func setupHermeticJafarEnv(t *testing.T) string {
 		jafarSystemctlHook, jafarSystemctlActive, jafarRunInstaller = oldSys, oldAct, oldInst
 		jafarUpgradeDelay = oldDelay
 		jafarBundleChecksums = oldSums
+		jafarTLSMu.Unlock()
 	})
 	return tmp
 }
