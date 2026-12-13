@@ -118,6 +118,15 @@ var errCatalog = map[string]errInfo{
 	"E-SENTINEL-04": {409, "sentinel is not installed", "Install Sentinel first."},
 	"E-SENTINEL-05": {409, "a sentinel install is already running", "Wait for the current install to finish, then refresh."},
 	"E-SENTINEL-06": {400, "bad sentinel request", "Reload the page and try again."},
+	// jafar addon
+	"E-JAFAR-01": {400, "jafar bundle checksum mismatch", "The downloaded or uploaded bundle failed SHA-256 verification and was refused."},
+	"E-JAFAR-02": {500, "jafar install failed", "Check internet/mirror access or upload an offline bundle with matching SHA-256."},
+	"E-JAFAR-03": {500, "jafar service failed", "Check: journalctl -u jafar -n 50"},
+	"E-JAFAR-04": {409, "jafar is not installed", "Install Jafar first."},
+	"E-JAFAR-05": {409, "a jafar install is already running", "Wait for the current install to finish, then refresh."},
+	"E-JAFAR-06": {400, "bad jafar request", "Reload the page and try again."},
+	"E-JAFAR-07": {409, "install jafar on the central panel", "This server is a node; install Jafar on your central panel instead."},
+	"E-JAFAR-08": {422, "sni apply blocked", "The foreign server could not validate this SNI over TLS 1.3 + h2, or the caller is read-only."},
 	// Xray tunnel
 	"E-XRAY-01": {400, "bad Xray tunnel request", "The detail names the field; fix it and try again."},
 	"E-XRAY-02": {409, "Xray-core is not installed", "Install it from the Xray tab (or: hashem xray install)."},

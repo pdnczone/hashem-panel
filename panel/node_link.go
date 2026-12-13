@@ -963,6 +963,12 @@ func nodeHandleReq(f nodeFrame) (json.RawMessage, error) {
 		return nodeServeHTTP(f.Body)
 	case "peer":
 		return nodePeerServe(f.Body)
+	case "jafar.probe":
+		return nodeJafarProbe(f.Body)
+	case "jafar.respond":
+		return nodeJafarRespond(f.Body)
+	case "jafar.probe_push":
+		return nodeJafarProbePush(f.Body)
 	}
 	return nil, fmt.Errorf("this node (%s) does not know %q: update it", panelVersion, f.Method)
 }

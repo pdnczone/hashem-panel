@@ -1011,6 +1011,18 @@ func tgTools(c tgBotConfig, usr *tgBotUser, arg string) tgScreen {
 			return tgScreen{Text: tgT(c, "⛔ فقط ادمین.", "⛔ Admins only."), Keys: back}
 		}
 		return tgGeneric(c, usr, "🛰 Sentinel", "/api/sentinel")
+	case "jf":
+		return tgJafarMenu(c, usr, "")
+	case "jf_apply_ask":
+		if !usr.admin() {
+			return tgScreen{Text: tgT(c, "⛔ فقط ادمین.", "⛔ Admins only."), Keys: back}
+		}
+		return tgJafarMenu(c, usr, "ask")
+	case "jf_apply_ok":
+		if !usr.admin() {
+			return tgScreen{Text: tgT(c, "⛔ فقط ادمین.", "⛔ Admins only."), Keys: back}
+		}
+		return tgJafarMenu(c, usr, "apply")
 	}
 	keys := [][]tgBtn{}
 	if usr.admin() {
@@ -1021,7 +1033,9 @@ func tgTools(c tgBotConfig, usr *tgBotUser, arg string) tgScreen {
 	if usr.admin() {
 		keys = append(keys,
 			[]tgBtn{{Text: tgT(c, "💡 پیشنهاد حامل", "💡 Carrier advice"), Data: "to:adv"}, {Text: tgT(c, "🚦 محدودیت‌ها", "🚦 Limits"), Data: "to:lim"}},
-			[]tgBtn{{Text: "🛰 Sentinel", Data: "to:sp"}})
+			[]tgBtn{{Text: "🛰 Sentinel", Data: "to:sp"}, {Text: "👓 Jafar", Data: "to:jf"}})
+	} else {
+		keys = append(keys, []tgBtn{{Text: "👓 Jafar", Data: "to:jf"}})
 	}
 	keys = append(keys, tgBack(c, "m"))
 	return tgScreen{Text: tgT(c, "🛠 ابزارها:\nبرای هر کار دیگری از /api استفاده کنید (راهنما: /help).", "🛠 Tools:\nFor anything else use /api (see /help)."), Keys: keys}
