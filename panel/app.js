@@ -15353,9 +15353,11 @@ function openNodeHere(id, tab, act) { _nodeViewTab = tab || ''; _nodeViewDo = ac
   setInterval(() => { if (!document.hidden) nodePickLoad(); }, 30000);
 })();
 // ==========================================
-// Jafar SNI Scanner Addon (no license gate)
+// Jafar SNI Scanner Addon & Connected Apps (no license gate)
 // ==========================================
 let _jafarData = null;
+let _connectedAppsData = null;
+let _lastPairCode = null;
 
 async function loadJafarState() {
   try {
@@ -15364,6 +15366,16 @@ async function loadJafarState() {
     renderJafar(d);
   } catch (err) {
     console.warn('Failed loading jafar state:', err);
+  }
+}
+
+async function loadConnectedApps() {
+  try {
+    const d = await api('/api/apps');
+    _connectedAppsData = d;
+    renderConnectedApps();
+  } catch (err) {
+    console.warn('Failed loading connected apps:', err);
   }
 }
 
@@ -15393,15 +15405,29 @@ function renderJafar(d) {
 function renderJafarDashboardCard(d) {
   const host = $('jafarDashCard');
   if (!host) return;
-  if (!d || !d.installed || !d.health) {
+  if (!d || !d.installed) {
     host.classList.add('hidden');
     host.innerHTML = '';
     return;
   }
   const h = d.health;
-  const top = (h.top_snis && h.top_snis[0]) || null;
-  const degraded = (h.xray_tunnels || []).filter(t => t.grade === 'C' || t.grade === 'F' || t.state === 'degraded' || t.state === 'failing');
+  const hasRealScan = !!(h && h.top_snis && h.top_snis.length > 0);
   host.classList.remove('hidden');
+
+  if (!hasRealScan) {
+    host.innerHTML = `
+      <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
+        <div>
+          <div class="u-fs-13 u-fw-700 u-c-tx">Jafar SNI Scanner</div>
+          <div class="u-fs-12 u-c-mu">No scan yet · Open Jafar to run your first scan.</div>
+        </div>
+        <button class="hashem-btn hashem-btn-primary sm" onclick="openJafarSSO()">Open Jafar ↗</button>
+      </div>`;
+    return;
+  }
+
+  const top = h.top_snis[0];
+  const degraded = (h.xray_tunnels || []).filter(t => t.grade === 'C' || t.grade === 'F' || t.state === 'degraded' || t.state === 'failing');
   host.innerHTML = `
     <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
       <div>
@@ -15409,7 +15435,7 @@ function renderJafarDashboardCard(d) {
         <div class="u-fs-12 u-c-mu">${esc(String(h.servers_ready || 0))}/${esc(String(h.servers_total || 0))} servers ready${h.stale ? ' · stale' : ''}</div>
       </div>
       <div class="u-flex u-ai-c u-gap-8">
-        ${top ? `<code class="u-fs-12">${esc(top.domain)}</code> ${jafarGradeBadge(top.grade)}` : ''}
+        <code class="u-fs-12">${esc(top.domain)}</code> ${jafarGradeBadge(top.grade)}
         <button class="hashem-btn hashem-btn-primary sm" onclick="openJafarSSO()">Open Jafar ↗</button>
       </div>
     </div>
@@ -15418,7 +15444,7 @@ function renderJafarDashboardCard(d) {
         ${degraded.map(t => `
           <div class="u-flex u-jc-sb u-ai-c u-gap-8 u-fs-12">
             <span>Tunnel <b>${esc(t.name)}</b> (<code>${esc(t.sni)}</code>) ${jafarGradeBadge(t.grade)}</span>
-            ${top ? `<button class="hashem-btn hashem-btn-secondary sm" onclick="jafarConfirmApply(${Number(String(t.tunnel_id).split(':').pop() || 0)}, '${esc(top.domain)}')">Apply ${esc(top.domain)}</button>` : ''}
+            <button class="hashem-btn hashem-btn-secondary sm" onclick="jafarConfirmApply(${Number(String(t.tunnel_id).split(':').pop() || 0)}, '${esc(top.domain)}')">Apply ${esc(top.domain)}</button>
           </div>
         `).join('')}
       </div>
@@ -15471,15 +15497,20 @@ function renderJafarModal(d) {
           </div>
           <button class="hashem-btn hashem-btn-primary" id="btnInstallJafar" ${canOnline ? '' : 'disabled title="No Jafar release pinned yet"'} onclick="installJafarClick()">Install Jafar</button>
         </div>
-        <div class="u-pt-8" style="border-top:1px solid var(--ln)">
-          <label class="u-fs-12 u-c-mu u-block u-mb-4">Offline install (upload verified bundle .tar.gz):</label>
-          <input type="file" id="jafarOfflineFile" accept=".tar.gz,.tgz" onchange="uploadJafarBundle(this)" class="u-fs-12">
+        <div class="u-pt-8 u-flex u-jc-sb u-ai-c u-wrap u-gap-8" style="border-top:1px solid var(--ln)">
+          <div>
+            <div class="u-fs-12 u-fw-600 u-c-tx">Offline bundle (.tar.gz)</div>
+            <div class="u-fs-12 u-c-mu" id="jafarOfflineLabel">Verified against pinned SHA-256 before unpacking.</div>
+          </div>
+          <input type="file" id="jafarOfflineFile" accept=".tar.gz,.tgz" onchange="uploadJafarBundle(this)" class="hidden">
+          <button type="button" class="hashem-btn hashem-btn-secondary sm" onclick="document.getElementById('jafarOfflineFile').click()">Upload bundle…</button>
         </div>
       </div>`;
     return;
   }
 
   const h = d.health;
+  const hasRealScan = !!(h && h.top_snis && h.top_snis.length > 0);
   body.innerHTML = `
     <div class="u-flex u-col u-gap-12">
       <div class="u-tint-info u-bd-info u-r-10 u-p-16 u-flex u-jc-sb u-ai-c u-wrap u-gap-12">
@@ -15498,14 +15529,14 @@ function renderJafarModal(d) {
           <button class="hashem-btn hashem-btn-danger" onclick="uninstallJafarPrompt()">Uninstall</button>
         </div>
       </div>
-      ${h ? `
+      ${hasRealScan ? `
         <div class="u-bg-sunk u-p-16 u-r-8 u-bdd-ln">
           <div class="u-flex u-jc-sb u-ai-c">
             <span class="u-fs-13 u-fw-600">Top SNIs (${esc(String(h.servers_ready))}/${esc(String(h.servers_total))} servers ready)</span>
             ${h.stale ? '<span class="badge warn sm">Stale</span>' : ''}
           </div>
           <div class="u-mt-8 u-flex u-col u-gap-8">
-            ${(h.top_snis || []).map(s => `
+            ${h.top_snis.map(s => `
               <div class="u-flex u-jc-sb u-ai-c u-fs-12">
                 <code>${esc(s.domain)}</code>
                 <span class="u-flex u-ai-c u-gap-8">${jafarGradeBadge(s.grade)} <span class="u-c-mu">${esc(String(s.latency_ms))} ms</span></span>
@@ -15513,9 +15544,72 @@ function renderJafarModal(d) {
             `).join('')}
           </div>
         </div>
-      ` : `<div class="u-fs-12 u-c-mu">Top SNIs appear here after Jafar finishes its first scan.</div>`}
+      ` : `<div class="u-bg-sunk u-p-16 u-r-8 u-bdd-ln u-fs-12 u-c-mu">No scan yet · Open Jafar to run your first scan.</div>`}
     </div>`;
 }
+
+// Connected Apps card (Settings -> Access)
+function renderConnectedApps() {
+  const el = $('connectedAppsCard');
+  if (!el) return;
+  const d = _connectedAppsData || { apps: [], cert_fp: '' };
+  const apps = d.apps || [];
+  el.innerHTML = `
+    <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-12 u-mb-12">
+      <div>
+        <div class="u-fs-14 u-fw-700 u-c-tx">Connected apps</div>
+        <div class="u-fs-12 u-c-mu">Pair Jafar desktop with a 5-minute single-use code. Every request is Ed25519-signed; no passwords leave the device.</div>
+      </div>
+      <button class="hashem-btn hashem-btn-primary sm" onclick="createAppPairCode()">Connect a new app</button>
+    </div>
+    ${_lastPairCode ? `
+      <div class="u-tint-info u-bd-info u-r-8 u-p-12 u-mb-12">
+        <div class="u-fs-12 u-fw-700 u-c-tx">One-time pairing code (valid 5 minutes)</div>
+        <div class="u-flex u-ai-c u-gap-8 u-mt-4">
+          <code class="u-fs-14 u-fw-700">${esc(_lastPairCode.code)}</code>
+          <span class="badge ok sm">${esc(_lastPairCode.role)}</span>
+        </div>
+        <div class="u-fs-11 u-c-mu u-mt-6">TLS certificate fingerprint (compare in Jafar): <code class="u-fs-11">${esc(_lastPairCode.cert_fp || d.cert_fp || '')}</code></div>
+      </div>
+    ` : ''}
+    ${apps.length ? `
+      <div class="u-flex u-col u-gap-8">
+        ${apps.map(a => `
+          <div class="u-flex u-jc-sb u-ai-c u-wrap u-gap-8 u-bg-sunk u-p-12 u-r-8 u-bdd-ln">
+            <div>
+              <div class="u-fs-13 u-fw-600 u-c-tx">${esc(a.name)} <span class="badge dim sm">${esc(a.role)}</span></div>
+              <div class="u-fs-11 u-c-mu">${esc(a.os || 'desktop')} · ID <code>${esc(a.id)}</code></div>
+            </div>
+            <button class="hashem-btn hashem-btn-danger sm" onclick="revokeConnectedApp('${esc(a.id)}')">Revoke</button>
+          </div>
+        `).join('')}
+      </div>
+    ` : `<div class="u-fs-12 u-c-mu">No connected apps yet.</div>`}
+  `;
+}
+
+async function createAppPairCode() {
+  try {
+    const r = await api('/api/apps/pair-code', { role: 'admin' });
+    _lastPairCode = r;
+    renderConnectedApps();
+    toastMsg('ok', 'Pairing code created (valid 5 minutes)');
+  } catch (err) {
+    toastMsg('err', 'Failed creating pairing code: ' + (err.message || err));
+  }
+}
+window.createAppPairCode = createAppPairCode;
+
+async function revokeConnectedApp(id) {
+  try {
+    await api('/api/apps/revoke', { id });
+    toastMsg('ok', 'App revoked immediately');
+    loadConnectedApps();
+  } catch (err) {
+    toastMsg('err', 'Revoke failed: ' + (err.message || err));
+  }
+}
+window.revokeConnectedApp = revokeConnectedApp;
 
 async function openJafarSSO(tunnelId) {
   try {
@@ -15551,10 +15645,12 @@ window.installJafarClick = installJafarClick;
 async function uploadJafarBundle(input) {
   const file = input && input.files && input.files[0];
   if (!file) return;
+  const lbl = $('jafarOfflineLabel');
+  if (lbl) lbl.textContent = 'Uploading & verifying ' + file.name + '…';
   try {
     const fd = new FormData();
     fd.append('bundle', file);
-    const csrf = document.cookie.match(/csrf=([^;]+)/);
+    const csrf = document.cookie.match(/(?:^|;\s*)(?:hashem_)?csrf=([^;]+)/);
     const res = await fetch('/api/jafar/upload', {
       method: 'POST',
       headers: csrf ? { 'X-CSRF-Token': decodeURIComponent(csrf[1]) } : {},
@@ -15566,6 +15662,7 @@ async function uploadJafarBundle(input) {
     loadJafarState();
   } catch (err) {
     toastMsg('err', 'Offline install failed: ' + (err.message || err));
+    if (lbl) lbl.textContent = 'Upload failed: ' + (err.message || err);
   }
 }
 window.uploadJafarBundle = uploadJafarBundle;
@@ -15587,7 +15684,6 @@ async function uninstallJafarPrompt() {
 }
 window.uninstallJafarPrompt = uninstallJafarPrompt;
 
-// Confirmed Xray Reality SNI apply flow (foreign pre-check -> diff + customer count -> 45s rollback).
 async function jafarConfirmApply(linkId, newSni) {
   try {
     const dry = await api('/api/jafar/xray/apply', { link_id: linkId, new_sni: newSni, dry_run: true });
@@ -15613,5 +15709,8 @@ async function jafarConfirmApply(linkId, newSni) {
 window.jafarConfirmApply = jafarConfirmApply;
 
 document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(loadJafarState, 400);
+  setTimeout(() => {
+    loadJafarState();
+    loadConnectedApps();
+  }, 400);
 });
