@@ -1034,8 +1034,6 @@ func tgTools(c tgBotConfig, usr *tgBotUser, arg string) tgScreen {
 		keys = append(keys,
 			[]tgBtn{{Text: tgT(c, "💡 پیشنهاد حامل", "💡 Carrier advice"), Data: "to:adv"}, {Text: tgT(c, "🚦 محدودیت‌ها", "🚦 Limits"), Data: "to:lim"}},
 			[]tgBtn{{Text: "🛰 Sentinel", Data: "to:sp"}, {Text: "👓 Jafar", Data: "to:jf"}})
-	} else {
-		keys = append(keys, []tgBtn{{Text: "👓 Jafar", Data: "to:jf"}})
 	}
 	keys = append(keys, tgBack(c, "m"))
 	return tgScreen{Text: tgT(c, "🛠 ابزارها:\nبرای هر کار دیگری از /api استفاده کنید (راهنما: /help).", "🛠 Tools:\nFor anything else use /api (see /help)."), Keys: keys}

@@ -76,12 +76,7 @@ func setupHermeticJafarEnv(t *testing.T) string {
 	}
 
 	t.Cleanup(func() {
-		configDir = oldCfg
-		jafarDir, jafarDataDir, jafarUnitPath, jafarTLSDropIn = oldDir, oldData, oldUnit, oldDrop
-		jafarFleetSocketPath = oldSock
-		jafarSystemctlHook, jafarSystemctlActive, jafarRunInstaller = oldSys, oldAct, oldInst
-		jafarUpgradeDelay = oldDelay
-		jafarBundleChecksums = oldSums
+		stopHTTPSListener()
 		jafarFleetMu.Lock()
 		if jafarFleetSrv != nil {
 			_ = jafarFleetSrv.Close()
@@ -90,6 +85,12 @@ func setupHermeticJafarEnv(t *testing.T) string {
 		}
 		jafarFleetTokenCache = ""
 		jafarFleetMu.Unlock()
+		configDir = oldCfg
+		jafarDir, jafarDataDir, jafarUnitPath, jafarTLSDropIn = oldDir, oldData, oldUnit, oldDrop
+		jafarFleetSocketPath = oldSock
+		jafarSystemctlHook, jafarSystemctlActive, jafarRunInstaller = oldSys, oldAct, oldInst
+		jafarUpgradeDelay = oldDelay
+		jafarBundleChecksums = oldSums
 	})
 	return tmp
 }

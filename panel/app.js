@@ -15382,7 +15382,7 @@ async function loadConnectedApps() {
 function jafarGradeBadge(grade) {
   const g = String(grade || '').toUpperCase();
   const cls = g === 'A' || g === 'B' ? 'ok' : g === 'C' ? 'warn' : 'err';
-  return `<span class="badge ${cls} sm" style="font-family:var(--mono)">${esc(g || '—')}</span>`;
+  return `<span class="badge ${cls} sm" style="font-family:var(--font-mono)">${esc(g || '—')}</span>`;
 }
 
 function renderJafar(d) {
