@@ -793,6 +793,15 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/peer/jafar/probe", requirePeerAuth(handlePeerJafarProbe))
 	mux.HandleFunc("POST "+base+"/api/peer/jafar/respond", requirePeerAuth(handlePeerJafarRespond))
 	mux.HandleFunc("POST "+base+"/api/peer/jafar/probe-push", requirePeerAuth(handlePeerJafarProbePush))
+	// Connected desktop apps (pairing + Ed25519 signed API)
+	mux.HandleFunc("GET "+base+"/api/apps", requireAuth(handleAppsList))
+	mux.HandleFunc("POST "+base+"/api/apps/pair-code", requireAuth(requireCSRF(handleAppsPairCode)))
+	mux.HandleFunc("POST "+base+"/api/apps/pair", handleAppsPair)
+	mux.HandleFunc("POST "+base+"/api/apps/revoke", requireAuth(requireCSRF(handleAppsRevoke)))
+	mux.HandleFunc("GET "+base+"/api/app/fleet", requireAppSigned(handleJafarFleetGet))
+	mux.HandleFunc("GET "+base+"/api/app/fleet/events", requireAppSigned(handleJafarFleetSSE))
+	mux.HandleFunc("POST "+base+"/api/app/xray/apply", requireAppSigned(handleJafarXrayApply))
+	mux.HandleFunc("POST "+base+"/api/app/disconnect", requireAppSigned(handleAppDisconnect))
 
 	// Cluster: pools, linked Iran hubs, DNS failover, extra hubs of a foreign server
 	mux.HandleFunc("GET "+base+"/api/cluster/status", requireAuth(handleClusterStatus))

@@ -16,7 +16,7 @@ import (
 // archive whose SHA-256 does not match the pinned digest here.
 const (
 	jafarPinnedVersion = "0.0.1"
-	jafarMinHashemVer  = "2.18.0"
+	jafarMinHashemVer  = "3.4.0"
 	jafarReleaseBase   = "https://github.com/pdnczone/jafar/releases/download/v"
 )
 

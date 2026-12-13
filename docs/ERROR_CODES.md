@@ -281,6 +281,17 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-JAFAR-07` | 409 | install jafar on the central panel | This server is a node; install Jafar on your central panel instead. |
 | `E-JAFAR-08` | 422 | sni apply blocked | The foreign server could not validate this SNI over TLS 1.3 + h2, or the caller is read-only. |
 
+## E-APP-xx — APP
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-APP-01` | 400 | bad connected-app request | Check the request payload and try again. |
+| `E-APP-02` | 401 | invalid or expired pairing code | Generate a fresh 5-minute pairing code in Settings → Access → Connected apps. |
+| `E-APP-03` | 429 | app pairing temporarily locked | Too many wrong pairing codes; wait 15 minutes before trying again. |
+| `E-APP-04` | 403 | 2FA code required | Enter your current 6-digit authenticator code to create a pairing code. |
+| `E-APP-05` | 401 | app authentication failed or device revoked | Re-pair this device from Settings → Access → Connected apps. |
+| `E-APP-06` | 409 | replayed app request nonce | Each signed request must use a fresh nonce within the 60-second window. |
+
 ## E-XRAY-xx — XRAY
 
 | Code | HTTP | Meaning | What to do |
@@ -369,4 +380,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 193 codes.
+Total: 199 codes.
