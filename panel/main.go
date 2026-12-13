@@ -575,6 +575,8 @@ func main() {
 			os.Exit(cliDoctor(os.Args[2:]))
 		case "node":
 			os.Exit(cliNode(os.Args[2:]))
+		case "jafar":
+			os.Exit(jafarCLI(os.Args[2:]))
 		case "g6fwd":
 			os.Exit(cliG6(os.Args[2:]))
 		case "nx":
@@ -783,6 +785,24 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/sshfwd", requireAuth(requireCSRF(handleSSHFwdPost)))
 	mux.HandleFunc("GET "+base+"/api/sentinel", requireAuth(handleSentinelGet))
 	mux.HandleFunc("POST "+base+"/api/sentinel", requireAuth(requireCSRF(handleSentinelPost)))
+	mux.HandleFunc("GET "+base+"/api/jafar", requireAuth(handleJafarGet))
+	mux.HandleFunc("POST "+base+"/api/jafar", requireAuth(requireCSRF(handleJafarPost)))
+	mux.HandleFunc("POST "+base+"/api/jafar/sso", requireAuth(requireCSRF(handleJafarSSO)))
+	mux.HandleFunc("POST "+base+"/api/jafar/upload", requireAuth(requireCSRF(handleJafarUpload)))
+	mux.HandleFunc("POST "+base+"/api/jafar/xray/apply", requireAuth(requireCSRF(handleJafarXrayApply)))
+	mux.HandleFunc("POST "+base+"/api/peer/jafar/probe", requirePeerAuth(handlePeerJafarProbe))
+	mux.HandleFunc("POST "+base+"/api/peer/jafar/respond", requirePeerAuth(handlePeerJafarRespond))
+	mux.HandleFunc("POST "+base+"/api/peer/jafar/probe-push", requirePeerAuth(handlePeerJafarProbePush))
+	// Connected desktop apps (pairing + Ed25519 signed API)
+	mux.HandleFunc("GET "+base+"/api/apps", requireAuth(handleAppsList))
+	mux.HandleFunc("POST "+base+"/api/apps/enable-https", requireAuth(requireCSRF(handleAppsEnableHTTPS)))
+	mux.HandleFunc("POST "+base+"/api/apps/pair-code", requireAuth(requireCSRF(handleAppsPairCode)))
+	mux.HandleFunc("POST "+base+"/api/apps/pair", handleAppsPair)
+	mux.HandleFunc("POST "+base+"/api/apps/revoke", requireAuth(requireCSRF(handleAppsRevoke)))
+	mux.HandleFunc("GET "+base+"/api/app/fleet", requireAppSigned(handleJafarFleetGet))
+	mux.HandleFunc("GET "+base+"/api/app/fleet/events", requireAppSigned(handleJafarFleetSSE))
+	mux.HandleFunc("POST "+base+"/api/app/xray/apply", requireAppSigned(handleJafarXrayApply))
+	mux.HandleFunc("POST "+base+"/api/app/disconnect", requireAppSigned(handleAppDisconnect))
 
 	// Cluster: pools, linked Iran hubs, DNS failover, extra hubs of a foreign server
 	mux.HandleFunc("GET "+base+"/api/cluster/status", requireAuth(handleClusterStatus))
@@ -897,6 +917,10 @@ func main() {
 	go migrateLegacyBackhaul()
 	go upgradeOldFrp()
 	go upgradeSentinelIfStale()
+	go upgradeJafarIfStale()
+	if jafarInstalled() {
+		go func() { _ = startJafarFleetServer() }()
+	}
 	go repairHubFrpc()
 	// systemd stop sends SIGTERM: flush history, then stop serving.
 	sigc := make(chan os.Signal, 1)

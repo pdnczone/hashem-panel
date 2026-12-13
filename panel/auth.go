@@ -388,8 +388,14 @@ func authed(r *http.Request) bool {
 
 func requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if nodeRelayed(r) || botRelayed(r) { // the central's channel (node_relay.go) or the Telegram bot (tgbot.go)
+		if nodeRelayed(r) || botRelayed(r) || appSigned(r) { // the central's channel, Telegram bot, or paired app
 			next(w, r)
+			return
+		}
+		if r.Header.Get("X-App-Device") != "" {
+			if authedReq := verifyAppSignedRequest(w, r); authedReq != nil {
+				next(w, authedReq)
+			}
 			return
 		}
 		c, err := r.Cookie("gre_session")

@@ -278,5 +278,6 @@ func tlsRemoveAll() {
 	clearTLSBackups()
 	if !cliMode {
 		go syncSentinelTLS()
+		go syncJafarTLS()
 	}
 }

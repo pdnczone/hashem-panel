@@ -563,6 +563,7 @@ func startHTTPSListener() {
 	}
 	// Sentinel serves the same certificate (or drops it once it is removed).
 	go syncSentinelTLS()
+	syncJafarTLS()
 	httpsSrvMu.Lock()
 	defer httpsSrvMu.Unlock()
 
