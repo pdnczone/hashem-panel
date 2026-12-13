@@ -2,7 +2,7 @@
   "api": 1,
   "slug": "hashem",
   "name": "Hashem",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "publisher": "pdnczone",
   "license": "proprietary",
   "description": {
@@ -10,6 +10,7 @@
     "fa": "تانل معکوس بین سرور ایران و خارج (GRE، FRP، Backhaul، Xray و بیشتر) با پنل وب خودش: راه‌اندازی، بررسی سلامت، جابه‌جایی خودکار و بکاپ."
   },
   "docs": "https://github.com/pdnczone/hashem-panel",
+  "requires": { "panel": ">=0.0.3" },
   "install": {
     "binary": {
       "linux-amd64": "gre-panel-linux-amd64",

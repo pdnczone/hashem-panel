@@ -82,6 +82,12 @@ install.sh --uninstall [--purge]
 
 `panel-r*` and `dev-r*` releases never become GitHub's "latest", which NX reads.
 
+A release tagged before `NX_ADDON_KEY` was set can get its signature by hand:
+`gh release download vX.Y.Z -p SHA256SUMS`, then
+`nx-addon sign-sums -key addon.key SHA256SUMS > SHA256SUMS.sig` and
+`gh release upload vX.Y.Z SHA256SUMS.sig`. Its built-in manifest stays
+unsigned, so prefer a new release once the key is set.
+
 ## For the author only: key, signature, submission
 
 These steps make an identity for Hashem in the NX directory; an AI session
@@ -90,8 +96,9 @@ does not do them and never sees the key.
 1. On your own machine:
    `go run github.com/nx-panel/addon-kit/cmd/nx-addon@v0.6.0 keygen -out addon.key`
    Keep `addon.key` out of the repository.
-2. Sign the manifest and commit the result in both copies:
-   `nx-addon sign -key addon.key nx-addon.json && cp nx-addon.json panel/nx-addon.json`
+2. Sign the manifest and commit the result in both copies (`sign` prints the
+   signed file, it does not change it):
+   `nx-addon sign -key addon.key nx-addon.json > signed.json && mv signed.json nx-addon.json && cp nx-addon.json panel/nx-addon.json`
    then `nx-addon verify -pub <public key> nx-addon.json`.
 3. Add the private key as the repository secret `NX_ADDON_KEY`
    (Settings, Secrets and variables, Actions) so releases sign `SHA256SUMS`.
@@ -102,6 +109,10 @@ does not do them and never sees the key.
    listing. NX reviews every submission.
 
 ## Open points
+
+- An install that NX runs again with a new claim code while Hashem still
+  holds an earlier registration (it was offline when NX removed it) keeps
+  the earlier one, and NX's setup gets 409: Unlink in Settings, then add it.
 
 - Setup over plain HTTP carries NX's token and webhook secret in the clear.
   With no scopes the token grants nothing yet; require HTTPS before Hashem asks

@@ -5,7 +5,20 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.3.2 — 2026-12-13
+
+**A security and stability pass over the whole panel (29 fixes from an audit), and Hashem can be added to an NX panel as an addon.** Run `hashem update`. In a cluster, update every hub: hubs on v3.3.2 and older ones keep talking during the update.
+
 - **Hashem can be an NX Panel addon** ([docs/NX_ADDON.md](docs/NX_ADDON.md)). An NX panel adds Hashem by its address and claim code (Settings, "NX Panel addon", or `gre-panel nx status`), and can install it with `install.sh --method script ...`; without those flags `install.sh` is unchanged. The license is not involved: NX checks nothing of it and Hashem tells NX nothing about it.
+- **Security: requests are checked more strictly.** A WebSocket upgrade needs `GET` and both upgrade headers, and the 1 MiB body limit can no longer be skipped by asking for an upgrade. Changing the password, the access settings or resetting tunnels counts toward the login lockout. Usernames are compared in constant time, logout is logged only for a real session, and secrets are left out of the logs and of `/api/errors`.
+- **Security: the client's address behind a proxy.** `X-Forwarded-For` is read from the right: the address is the last one that is not a trusted proxy, so a client can no longer pick its own address by sending the header. Behind more than one proxy, list them all in `TRUSTED_PROXY_IPS`. The generated Nginx config uses `map $http_upgrade $connection_upgrade` for WebSockets.
+- **Security: alert and DNS webhooks can no longer point at a private or local address** (`10.x`, `192.168.x`, `127.0.0.1`, …) and do not follow redirects there. This is checked when the webhook is saved: one saved before keeps being sent, but saving that form again asks for a public address.
+- **Security: tunnel bundles and setup values.** A tunnel token may only hold letters, digits and `._:@/+=-` (up to 128), and the transport must be a known one. A bundle that holds several FRP parts or bad ports is refused. The Telegram bot's advanced, limits and spoof menus are for admins only, and the bot no longer shows Sentinel's password.
+- **Cluster: the signature of a request between hubs covers its route,** so a request caught on plain HTTP cannot be sent again to another route. A hub also no longer trusts the address another hub claims for itself, and the cluster no longer holds its lock while it runs `systemctl`, `ip` or `iptables`.
+- **Terminal and TLS.** The warning banner no longer goes into the shell's input, two writers can no longer mix their output, and closing a terminal ends its whole process group. Custom TLS keys are kept with 0600, renewing is serialised, and the HTTPS listener and TLS proxy close cleanly and cap their connections.
+- **Update.** A switch between the panel and node builds can no longer roll back to the wrong one, an update cannot run twice at once, and downloads from the mirror are capped.
+- **Fixes.** Settings, alerts, watchdog, autopilot, carriers, peers, spoof and sessions are written atomically and no longer race. Rolling back a carrier swap reads the peer again first, and limits count IPv4 and IPv6 apart. The dashboard no longer shows a wrong CPU or memory figure (or crashes reading `/proc/uptime`) after the clock moves back. In the shell, `hashem update` no longer overwrites a checksum it still needs, and backups are safer and cover more. On the web, an XSS in Sentinel's page is fixed, the terminal reconnects and keeps UTF-8, and there are more Persian strings.
+- **Fixed in this release before it shipped:** opening Settings, Access froze the whole panel (a lock taken twice), and a node lookup could drop nodes that were not saved yet.
 
 ## v3.3.1 — 2026-12-12
 
