@@ -520,6 +520,8 @@ func TestCloudflareViaTunnelProxy(t *testing.T) {
 }
 
 func TestDNSWebhook(t *testing.T) {
+	webhookPrivateOK = true // the webhook below is a local httptest server
+	t.Cleanup(func() { webhookPrivateOK = false })
 	var got map[string]any
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

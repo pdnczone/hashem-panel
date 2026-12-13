@@ -79,6 +79,9 @@ func isDisallowedWebhookHost(host string) bool {
 	return false
 }
 
+// webhookPrivateOK lets tests point webhooks at a local httptest server.
+var webhookPrivateOK = false
+
 func validWebhookURL(u string) bool {
 	if u == "" {
 		return true
@@ -87,7 +90,7 @@ func validWebhookURL(u string) bool {
 	if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || len(u) > 512 {
 		return false
 	}
-	return !isDisallowedWebhookHost(p.Hostname())
+	return webhookPrivateOK || !isDisallowedWebhookHost(p.Hostname())
 }
 
 // ---- state-change tracker (pure, tested) ----

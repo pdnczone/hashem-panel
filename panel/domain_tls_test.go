@@ -67,14 +67,28 @@ func TestTrustedProxyLoopback(t *testing.T) {
 		t.Errorf("did not expect 8.8.8.8 to be trusted proxy")
 	}
 
-	// When request comes from trusted proxy 127.0.0.1, X-Forwarded-For must be extracted
+	// From trusted proxy 127.0.0.1, X-Forwarded-For is read right to left: the
+	// rightmost untrusted hop is the client (Nginx appends the real address),
+	// so a client-supplied leftmost entry cannot spoof it.
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.RemoteAddr = "127.0.0.1:54321"
 	req.Header.Set("X-Forwarded-For", "203.0.113.195, 10.0.0.1")
-	clientIP := ClientIP(req)
-	if clientIP != "203.0.113.195" {
-		t.Errorf("ClientIP() = %q; want %q", clientIP, "203.0.113.195")
+	if got := ClientIP(req); got != "10.0.0.1" {
+		t.Errorf("ClientIP() = %q; want %q (rightmost untrusted hop)", got, "10.0.0.1")
 	}
+	// Trusted hops are skipped: with 10.0.0.1 trusted too, the next one is the client.
+	t.Setenv("TRUSTED_PROXY_IPS", "127.0.0.1, ::1, 10.0.0.1")
+	if got := ClientIP(req); got != "203.0.113.195" {
+		t.Errorf("ClientIP() past a trusted hop = %q; want %q", got, "203.0.113.195")
+	}
+	// A value that is not an IP stops the walk instead of being returned.
+	bad := httptest.NewRequest("GET", "/test", nil)
+	bad.RemoteAddr = "127.0.0.1:54321"
+	bad.Header.Set("X-Forwarded-For", "evil\nEVENT=x")
+	if got := ClientIP(bad); got != "127.0.0.1" {
+		t.Errorf("ClientIP() with a non-IP X-Forwarded-For = %q; want the peer", got)
+	}
+	t.Setenv("TRUSTED_PROXY_IPS", "127.0.0.1, ::1")
 
 	// When request comes from untrusted remote IP, X-Forwarded-For must be ignored
 	untrustedReq := httptest.NewRequest("GET", "/test", nil)
@@ -264,8 +278,10 @@ func TestReverseProxyConfigGenerator(t *testing.T) {
 	if !strings.Contains(nginx, "proxy_pass http://127.0.0.1:7777") {
 		t.Errorf("nginx config missing backend proxy_pass: %s", nginx)
 	}
-	if !strings.Contains(nginx, "Upgrade $http_upgrade") || !strings.Contains(nginx, "Connection \"upgrade\"") {
-		t.Errorf("nginx config missing WebSocket headers")
+	// Connection comes from a map so plain requests are not all sent as upgrades.
+	if !strings.Contains(nginx, "Upgrade $http_upgrade") || !strings.Contains(nginx, "Connection $connection_upgrade") ||
+		!strings.Contains(nginx, "map $http_upgrade $connection_upgrade") {
+		t.Errorf("nginx config missing WebSocket headers: %s", nginx)
 	}
 	if !strings.Contains(nginx, "X-Forwarded-Host $host") {
 		t.Errorf("nginx config missing X-Forwarded-Host")
