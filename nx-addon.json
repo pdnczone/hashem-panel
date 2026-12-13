@@ -1,0 +1,58 @@
+{
+  "api": 1,
+  "description": {
+    "en": "Reverse tunnels between an Iran server and a foreign one (GRE, FRP, Backhaul, Xray and more) with their own web panel: setup, health checks, failover and backups.",
+    "fa": "تانل معکوس بین سرور ایران و خارج (GRE، FRP، Backhaul، Xray و بیشتر) با پنل وب خودش: راه‌اندازی، بررسی سلامت، جابه‌جایی خودکار و بکاپ."
+  },
+  "docs": "https://github.com/pdnczone/hashem-panel",
+  "events": [
+    "panel.addon_removed"
+  ],
+  "health": "/api/health",
+  "install": {
+    "binary": {
+      "linux-amd64": "gre-panel-linux-amd64",
+      "linux-arm64": "gre-panel-linux-arm64"
+    },
+    "options": [
+      {
+        "default": 7777,
+        "key": "port",
+        "label": {
+          "en": "Panel port",
+          "fa": "پورت پنل"
+        },
+        "type": "port"
+      },
+      {
+        "key": "base_path",
+        "label": {
+          "en": "Secret base path of the panel",
+          "fa": "مسیر مخفی پنل"
+        },
+        "required": true,
+        "type": "path"
+      },
+      {
+        "key": "admin_password",
+        "label": {
+          "en": "Admin password (empty: one is generated)",
+          "fa": "رمز ادمین (خالی: ساخته می‌شود)"
+        },
+        "type": "password"
+      }
+    ]
+  },
+  "license": "proprietary",
+  "name": "Hashem",
+  "publisher": "pdnczone",
+  "requires": {
+    "panel": "\u003e=0.0.3"
+  },
+  "setup": "/nx/setup",
+  "signature": "Av4jIT65sSnGOX4Jmby2ylJ9B+7DXU6fQ2mt1s4it1ALvSCOvfG9rLo8Lu/WINqGI0kDwMBOML8Be213N0YbAQ==",
+  "slug": "hashem",
+  "ui": "/",
+  "version": "3.4.0",
+  "webhook": "/nx/events"
+}
