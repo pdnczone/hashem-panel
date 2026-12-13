@@ -179,6 +179,32 @@ func (a *Addon) Forget() (string, error) {
 	return c, writeAtomic(a.claimPath(), []byte(c+"\n"))
 }
 
+// ErrRegistered is Link's answer while a registration is kept.
+var ErrRegistered = errors.New("already registered: forget it first")
+
+// Link keeps a registration made by hand in the NX panel ("Add your own
+// addon"), whose token and webhook secret the operator copies over: the way
+// for an addon NX does not list as verified yet.
+func (a *Addon) Link(panelURL, webhookSecret, token string) error {
+	if panelURL == "" || (webhookSecret == "" && token == "") {
+		return errors.New("needs the NX panel's address and its webhook secret or token")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.loadLocked()
+	if a.creds != nil {
+		return ErrRegistered
+	}
+	c := &Credentials{PanelURL: panelURL, Token: token, WebhookSecret: webhookSecret, RegisteredAt: a.now().UTC()}
+	cb, _ := json.MarshalIndent(c, "", "  ")
+	if err := writeAtomic(a.credsPath(), cb); err != nil {
+		return err
+	}
+	_ = os.Remove(a.claimPath())
+	a.creds = c
+	return nil
+}
+
 // HandleSetup answers the NX panel's setup call, in addon-kit's order:
 // 400 bad body, 409 already registered, 403 wrong claim code, 204 saved.
 func (a *Addon) HandleSetup(w http.ResponseWriter, r *http.Request) {

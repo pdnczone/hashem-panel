@@ -1,6 +1,7 @@
 package nxaddon
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -243,5 +244,40 @@ func TestSetupNeedsAClaimCode(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(a.Dir, "nx-claim")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("setup drew a claim code itself")
+	}
+}
+
+func TestLinkByHand(t *testing.T) {
+	a := &Addon{Dir: t.TempDir()}
+	if _, err := a.ClaimCode(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Link("", "s", ""); err == nil {
+		t.Fatal("link without the panel's address accepted")
+	}
+	if err := a.Link("https://nx.example", "", ""); err == nil {
+		t.Fatal("link without a secret or token accepted")
+	}
+	if err := a.Link("https://nx.example", "whsec", ""); err != nil {
+		t.Fatal(err)
+	}
+	c := a.Registered()
+	if c == nil || c.PanelURL != "https://nx.example" || c.WebhookSecret != "whsec" {
+		t.Fatalf("kept %+v", c)
+	}
+	if _, err := os.Stat(filepath.Join(a.Dir, "nx-claim")); !os.IsNotExist(err) {
+		t.Fatal("claim code kept after a link")
+	}
+	if err := a.Link("https://other", "x", ""); err != ErrRegistered {
+		t.Fatalf("second link: %v", err)
+	}
+	body := []byte(`{"v":1,"id":9,"event":"panel.addon_removed","time":1,"data":{}}`)
+	r := httptest.NewRequest("POST", "/nx/events", bytes.NewReader(body))
+	r.Header.Set("X-Nx-Delivery", "d1")
+	r.Header.Set("X-Nx-Signature", Sign("whsec", time.Now().Unix(), body))
+	w := httptest.NewRecorder()
+	a.HandleEvent(w, r)
+	if w.Code != 204 || a.Registered() != nil {
+		t.Fatalf("event with the linked secret: %d, still registered %v", w.Code, a.Registered() != nil)
 	}
 }

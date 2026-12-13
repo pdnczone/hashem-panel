@@ -42,6 +42,24 @@ Claim code: `/etc/gre-panel/nx-claim`, written by the NX install
 runs the CLI. Until one exists, no NX panel can register. `gre-panel nx status` shows
 it, `gre-panel nx forget` (or Unlink in the UI) drops the link.
 
+## Before the listing: test on your own NX panel
+
+An NX panel registers by claim code only a manifest signed with a key it
+trusts: NX's, or a developer key the directory vouches for once NX has
+reviewed a verified listing. Until then Hashem is added by hand:
+
+1. In the NX panel: **Services → Addons → Registered → Add your own addon**.
+   Name `Hashem`, Addon id `hashem`, Address `https://HASHEM-IP:PORT/BASE-PATH`
+   (the panel's address with its secret path; plain `http://` only on a private
+   network), Entry link `/`, Health `/api/health`, Webhook on, path
+   `/nx/events`, event `panel.addon_removed` if offered. The API token can stay
+   off: Hashem uses none yet.
+2. Save. The panel shows the webhook's signing secret (and the token) once.
+3. On Hashem's server: `gre-panel nx link https://NX-PANEL-ADDRESS`, then paste
+   the secret (and the token, or Enter).
+4. The NX panel shows Hashem as healthy; **Open** opens Hashem's login.
+   `gre-panel nx status` shows the link, `gre-panel nx forget` drops it.
+
 ## The NX install
 
 The NX panel runs the repository's `install.sh` with its flags; without them

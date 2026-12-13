@@ -5,10 +5,13 @@ package main
 // the CLI. Nothing here touches the license.
 
 import (
+	"bufio"
 	_ "embed"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/pdnczone/hashem-panel/panel/internal/nxaddon"
 )
@@ -109,7 +112,30 @@ func cliNX(args []string) int {
 		log.Printf("nx: credentials dropped by the CLI")
 		fmt.Println("NX: credentials dropped. New claim code:", code)
 		return 0
+	case "link":
+		// NX's "Add your own addon": the operator copies the token and the
+		// webhook's signing secret, shown once, from the NX panel. They are
+		// read from stdin so they stay out of the shell's history.
+		if len(args) != 2 || !strings.HasPrefix(args[1], "http") {
+			fmt.Println("Usage: " + binName() + " nx link https://NX-PANEL-ADDRESS  (then paste the webhook secret and the API token)")
+			return 2
+		}
+		in := bufio.NewReader(os.Stdin)
+		ask := func(q string) string {
+			fmt.Print(q)
+			l, _ := in.ReadString('\n')
+			return strings.TrimSpace(l)
+		}
+		secret := ask("Webhook signing secret (empty if the webhook is off): ")
+		token := ask("API token (empty if the token is off): ")
+		if err := nxAddon.Link(strings.TrimRight(args[1], "/"), secret, token); err != nil {
+			fmt.Println("NX:", err)
+			return 1
+		}
+		log.Printf("nx: linked by hand to %s", args[1])
+		fmt.Println("NX: linked to", args[1])
+		return 0
 	}
-	fmt.Println("Usage: " + binName() + " nx [status|forget]")
+	fmt.Println("Usage: " + binName() + " nx [status|link URL|forget]")
 	return 2
 }
