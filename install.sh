@@ -8,6 +8,107 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+# ---- NX Panel addon mode (docs/NX_ADDON.md) ----
+# An NX panel runs this file with the flags below. Without them nothing in
+# this section runs and the installer behaves exactly as before.
+NX_MODE=0
+nx_die() { echo "Error: $*" >&2; exit 2; }
+# nx_parse_args "$@": sets NX_METHOD NX_VERSION NX_BIN_FILE NX_SHA256
+# NX_PANEL_URL NX_CLAIM NX_UNINSTALL NX_PURGE and NX_OPT_<KEY> variables.
+nx_parse_args() {
+    NX_METHOD=script NX_VERSION="" NX_BIN_FILE="" NX_SHA256="" NX_PANEL_URL="" NX_CLAIM=""
+    NX_UNINSTALL=0 NX_PURGE=0 NX_OPT_PORT="" NX_OPT_BASE_PATH="" NX_OPT_ADMIN_PASSWORD=""
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --method) NX_METHOD="${2:-}"; shift 2 ;;
+            --version) NX_VERSION="${2:-}"; shift 2 ;;
+            --binary-file) NX_BIN_FILE="${2:-}"; shift 2 ;;
+            --sha256) NX_SHA256="${2:-}"; shift 2 ;;
+            --panel-url) NX_PANEL_URL="${2:-}"; shift 2 ;;
+            --claim-code) NX_CLAIM="${2:-}"; shift 2 ;;
+            --uninstall) NX_UNINSTALL=1; shift ;;
+            --purge) NX_PURGE=1; shift ;;
+            --opt)
+                [[ "${2:-}" == *=* ]] || nx_die "--opt takes KEY=VALUE"
+                case "${2%%=*}" in
+                    port) NX_OPT_PORT="${2#*=}" ;;
+                    base_path) NX_OPT_BASE_PATH="${2#*=}" ;;
+                    admin_password) NX_OPT_ADMIN_PASSWORD="${2#*=}" ;;
+                    *) nx_die "unknown option ${2%%=*}" ;;
+                esac
+                shift 2 ;;
+            *) nx_die "unknown argument $1" ;;
+        esac
+    done
+    [[ "$NX_METHOD" == "script" ]] || nx_die "Hashem installs with --method script only (it manages tunnels, firewall rules and systemd units on the host)"
+    [[ -z "$NX_VERSION" || "$NX_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || nx_die "--version wants vX.Y.Z"
+    [[ -z "$NX_VERSION" || "$NX_VERSION" == v* ]] || NX_VERSION="v$NX_VERSION"
+    [[ -z "$NX_SHA256" || "${NX_SHA256,,}" =~ ^[0-9a-f]{64}$ ]] || nx_die "--sha256 wants 64 hex characters"
+    [[ -z "$NX_BIN_FILE" || -f "$NX_BIN_FILE" ]] || nx_die "--binary-file $NX_BIN_FILE does not exist"
+    [[ -z "$NX_CLAIM" || "$NX_CLAIM" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || nx_die "bad --claim-code"
+    [[ -z "$NX_OPT_PORT" || ( "$NX_OPT_PORT" =~ ^[0-9]+$ && "$NX_OPT_PORT" -ge 1 && "$NX_OPT_PORT" -le 65535 && "$NX_OPT_PORT" != 80 && "$NX_OPT_PORT" != 443 ) ]] \
+        || nx_die "port must be 1-65535, not 80 or 443"
+    NX_OPT_BASE_PATH="${NX_OPT_BASE_PATH#/}"; NX_OPT_BASE_PATH="${NX_OPT_BASE_PATH%/}"
+    [[ -z "$NX_OPT_BASE_PATH" || "$NX_OPT_BASE_PATH" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{2,62}[A-Za-z0-9]$ ]] \
+        || nx_die "base_path must be 4-64 letters, digits, _ or - (not starting or ending with -)"
+    [[ -z "$NX_OPT_ADMIN_PASSWORD" || ${#NX_OPT_ADMIN_PASSWORD} -ge 8 ]] || nx_die "admin_password must be at least 8 characters"
+    return 0
+}
+
+# nx_check_binary FILE: the archive NX hands over must match the signed SHA256SUMS.
+nx_check_binary() {
+    [[ -z "$NX_SHA256" ]] && return 0
+    local got; got=$(sha256sum "$1" | awk '{print $1}')
+    [[ "$got" == "${NX_SHA256,,}" ]] || nx_die "the binary's SHA-256 is $got, not the $NX_SHA256 the release signed"
+}
+
+# nx_uninstall: without --purge only the panel stops (tunnels keep running,
+# its settings stay); --purge is Hashem's full wipe.
+nx_uninstall() {
+    local H="${NX_HASHEM:-/usr/local/bin/hashem}" E="${NX_ETC:-/etc/gre-panel}"
+    if [[ "$NX_PURGE" == 1 ]]; then
+        if [[ -x "$H" ]]; then bash "$H" uninstall --force </dev/null; fi
+    else
+        systemctl disable --now gre-panel >/dev/null 2>&1 || true
+        rm -f "$E/nx.json" "$E/nx-claim"
+    fi
+    echo "removed hashem"
+}
+
+# nx_install: check what NX handed over, install (the full first run, as
+# 'hashem' with no arguments does) or update, then apply the operator's
+# answers. Nothing reads a terminal: NX runs this over SSH.
+nx_install() {
+    local H="${NX_HASHEM:-/usr/local/bin/hashem}" E="${NX_ETC:-/etc/gre-panel}"
+    local BIN="${NX_PANEL_BIN:-/usr/local/bin/gre-panel}"
+    [[ -n "$NX_BIN_FILE" ]] && nx_check_binary "$NX_BIN_FILE"   # before anything changes
+    mkdir -p "$E" && chmod 700 "$E"
+    if [[ -n "$NX_CLAIM" && ! -s "$E/nx.json" ]]; then
+        ( umask 077; printf '%s\n' "$NX_CLAIM" > "$E/nx-claim" )
+    fi
+    if [[ -x "$BIN" ]]; then
+        # shellcheck disable=SC2086  # an empty version means the channel's latest
+        bash "$H" update $NX_VERSION </dev/null || nx_die "update failed"
+    else
+        UPD_TAG="$NX_VERSION" bash "$H" </dev/null || nx_die "install failed"
+    fi
+    if [[ -n "$NX_BIN_FILE" ]]; then
+        install -m 0755 "$NX_BIN_FILE" "$BIN.new" && mv -f "$BIN.new" "$BIN"
+    fi
+    if [[ -n "$NX_OPT_PORT" ]]; then bash "$H" panel-port "$NX_OPT_PORT" </dev/null || nx_die "could not set the port"; fi
+    if [[ -n "$NX_OPT_BASE_PATH" ]]; then bash "$H" panel-path "$NX_OPT_BASE_PATH" </dev/null || nx_die "could not set the base path"; fi
+    if [[ -n "$NX_OPT_ADMIN_PASSWORD" ]]; then bash "$H" password "$NX_OPT_ADMIN_PASSWORD" </dev/null >/dev/null || nx_die "could not set the admin password"; fi
+    systemctl restart gre-panel 2>/dev/null || true
+    echo "hashem installed${NX_PANEL_URL:+ for $NX_PANEL_URL}"
+    "$BIN" nx status 2>/dev/null || true
+}
+
+case "${1:-}" in
+    --method|--version|--binary-file|--sha256|--opt|--panel-url|--claim-code|--uninstall|--purge)
+        NX_MODE=1; nx_parse_args "$@"
+        if [[ "$NX_UNINSTALL" == 1 ]]; then nx_uninstall; exit 0; fi ;;
+esac
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -93,6 +194,7 @@ install -m 0755 "$TMP/hashem.sh" /usr/local/bin/hashem.sh.new && mv -f /usr/loca
 install -m 0755 "$TMP/hashem.sh" /usr/local/bin/hashem.new && mv -f /usr/local/bin/hashem.new /usr/local/bin/hashem
 ln -sf /usr/local/bin/hashem.sh /usr/local/bin/gre.sh 2>/dev/null || true
 
+if [[ "$NX_MODE" == 1 ]]; then nx_install; exit 0; fi
 bash /usr/local/bin/hashem "$@"
 
 echo -e "\033[1;32mDNC MADE THIS\033[0m"
