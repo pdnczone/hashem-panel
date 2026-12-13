@@ -1,5 +1,6 @@
 // ---- panel access settings (port / username / base path) ----
 async function accessRefresh() {
+  nxRefresh();
   try {
     const a = await api('/api/access');
     if ($('accUser') && !$('accUser').value) $('accUser').value = a.username || '';
@@ -20,7 +21,9 @@ if (_accSave) _accSave.onclick = async () => {
   if (pt) body.port = parseInt(pt, 10);
   if (bp) body.base_path = bp;
   if (!body.username && !body.port && !body.base_path) { toastWarn('nothing to change', 'Edit the username, port, or path first.'); return; }
-  if (!await entConfirm('Save & Restart Panel?', 'Only the panel web service restarts — tunnels keep running. You will need to reopen the panel at the new address.', 'Save & Restart')) return;
+  let accMsg = 'Only the panel web service restarts — tunnels keep running. You will need to reopen the panel at the new address.';
+  if (nxLinked && (body.port || body.base_path)) accMsg += ' ' + tr('nx_addr_warn', 'This panel is linked to NX: after a new port or path NX cannot reach it until you unlink it here and add it again in NX.');
+  if (!await entConfirm('Save & Restart Panel?', accMsg, 'Save & Restart')) return;
   const b = $('accSave'); b.disabled = true; b.textContent = 'Saving…';
   try {
     const r = await api('/api/access', body);
@@ -29,6 +32,30 @@ if (_accSave) _accSave.onclick = async () => {
     setTimeout(() => { window.location.href = r.http_url || '/'; }, 4000);
   } catch(e) { toastErr('save failed', e.message); }
   b.disabled = false; b.textContent = tr('acc_save', 'Save & Restart Panel');
+};
+
+// ---- NX Panel addon link (panel/nx.go) ----
+let nxLinked = false;
+async function nxRefresh() {
+  const el = $('nxState'), btn = $('nxForget');
+  if (!el) return;
+  try {
+    const r = await api('/api/nx');
+    nxLinked = !!r.registered;
+    if (r.registered) {
+      el.innerHTML = tr('nx_linked', 'Linked to the NX panel at') + ' <b>' + esc(r.panel_url || '') + '</b>';
+    } else {
+      el.innerHTML = tr('nx_claim', 'Not linked. Claim code:') + ' <b class="u-select-all">' + esc(r.claim_code || '') + '</b>';
+    }
+    if (btn) btn.classList.toggle('hidden', !r.registered);
+  } catch(e) { el.textContent = '—'; }
+}
+const _nxForget = $('nxForget');
+if (_nxForget) _nxForget.onclick = async () => {
+  if (!await entConfirm('Unlink from NX?', 'The NX panel loses this addon until it is added again with the new claim code.', 'Unlink')) return;
+  try { await api('/api/nx/forget', {}); toastOk('unlinked from NX'); }
+  catch(e) { toastErr('NX', e.message); }
+  nxRefresh();
 };
 
 async function idleRefresh() { try { const r = await api('/api/session-settings'); $('idleMin').value = r.idle_minutes; } catch(e) {} }

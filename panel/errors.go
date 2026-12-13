@@ -222,6 +222,7 @@ var errCatalog = map[string]errInfo{
 	"E-CLUSTER-11": {500, "hashem could not change the hub links", "Read the message; the full log is in journalctl -u gre-panel."},
 	// panel access settings
 	"E-ACCESS-00": {0, "access settings changed", "Informational: panel port/username/path saved; gre-panel restarts, tunnels unaffected."},
+	"E-NX-01":     {500, "NX addon state could not be kept", "Check that /etc/gre-panel is writable."},
 	"E-ACCESS-01": {400, "bad access-settings request", "Send current_password plus at least one of port, username, base_path."},
 	"E-ACCESS-02": {401, "current password is incorrect", "Verify your current password before changing access settings."},
 	"E-ACCESS-03": {409, "port conflict detected", "The requested port is reserved or used by a tunnel/proxy. Pick a free port."},

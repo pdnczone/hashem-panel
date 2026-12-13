@@ -547,7 +547,7 @@ func main() {
 			fmt.Println(panelVersion)
 			return
 		case "--help", "-h", "help":
-			fmt.Println("Usage: " + binName() + " [password <new-password> | info | version | tls [status|issue|renew|remove|ip|custom] | settings [show|2fa off|terminal on|off|idle N] | doctor [check|fix] | tls-proxy | pathtest | autopilot [status|on|off] | cluster [status|pool|member|join-code|add-hub|events|rules|reset] | license [status|activate|deactivate] | node [status|join CODE|-|leave|move] | g6fwd [status|check|import BUNDLE|start ID|stop ID]]")
+			fmt.Println("Usage: " + binName() + " [password <new-password> | info | version | tls [status|issue|renew|remove|ip|custom] | settings [show|2fa off|terminal on|off|idle N] | doctor [check|fix] | tls-proxy | pathtest | autopilot [status|on|off] | cluster [status|pool|member|join-code|add-hub|events|rules|reset] | license [status|activate|deactivate] | node [status|join CODE|-|leave|move] | g6fwd [status|check|import BUNDLE|start ID|stop ID] | nx [status|forget]]")
 			return
 		case "tls-proxy":
 			os.Exit(tlsProxyCmd(os.Args[2:]))
@@ -577,6 +577,8 @@ func main() {
 			os.Exit(cliNode(os.Args[2:]))
 		case "g6fwd":
 			os.Exit(cliG6(os.Args[2:]))
+		case "nx":
+			os.Exit(cliNX(os.Args[2:]))
 		}
 	}
 	if v := os.Getenv("GRE_PANEL_DIR"); v != "" {
@@ -662,6 +664,7 @@ func main() {
 	mux.HandleFunc("POST "+base+"/api/term/kill", requireAuth(requireCSRF(handleTermKill)))
 	mux.HandleFunc("POST "+base+"/api/term/enable", requireAuth(requireCSRF(handleTermEnable)))
 	mux.HandleFunc("GET "+base+"/api/health", handleHealth)
+	nxMount(mux, base)
 	mux.HandleFunc("GET "+base+"/api/status", requireAuth(handleStatus))
 	mux.HandleFunc("GET "+base+"/api/dashboard", requireAuth(handleDashboard))
 	mux.HandleFunc("POST "+base+"/api/login", handleLogin)

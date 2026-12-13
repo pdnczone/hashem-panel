@@ -340,6 +340,12 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-ACCESS-02` | 401 | current password is incorrect | Verify your current password before changing access settings. |
 | `E-ACCESS-03` | 409 | port conflict detected | The requested port is reserved or used by a tunnel/proxy. Pick a free port. |
 
+## E-NX-xx — NX
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-NX-01` | 500 | NX addon state could not be kept | Check that /etc/gre-panel is writable. |
+
 ## E-TG-xx — TG
 
 | Code | HTTP | Meaning | What to do |
@@ -350,4 +356,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 184 codes.
+Total: 185 codes.

@@ -5,6 +5,8 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+- **Hashem can be an NX Panel addon** ([docs/NX_ADDON.md](docs/NX_ADDON.md)). An NX panel adds Hashem by its address and claim code (Settings, "NX Panel addon", or `gre-panel nx status`), and can install it with `install.sh --method script ...`; without those flags `install.sh` is unchanged. The license is not involved: NX checks nothing of it and Hashem tells NX nothing about it.
+
 ## v3.3.1 — 2026-12-12
 
 **Install and update without GitHub through the pdnczone.com mirror, Sentinel backups without the login secrets, and Sentinel 1.4.2's Configs table fits its card.** Run `hashem update`; on a server that cannot reach GitHub, install with `bash <(curl -fsSL https://pdnczone.com/dl/hashem/install.sh)`. If an old Sentinel backup file was ever shared, change Sentinel's password and the bot token.

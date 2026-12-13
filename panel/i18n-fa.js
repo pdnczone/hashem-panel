@@ -4003,5 +4003,15 @@ window.FA_TEXT = {
   "Renew it within {n} days, or every tunnel stops and the panel locks.": "ظرف {n} روز تمدیدش کنید، وگرنه همه تونل‌ها متوقف و پنل قفل می‌شود.",
   "License locked": "لایسنس قفل شد",
   "License expiring": "لایسنس در حال انقضا",
-  "its own IP": "آی‌پی خودش"
+  "its own IP": "آی‌پی خودش",
+  "NX Panel addon": "افزونهٔ پنل NX",
+  "Link this panel to an NX panel as its addon. In the NX panel open Addons, add Hashem by its address and give it the claim code below.": "این پنل را به‌عنوان افزونه به یک پنل NX وصل کنید. در پنل NX بخش افزونه‌ها را باز کنید، هاشم را با آدرسش اضافه کنید و کد زیر را بدهید.",
+  "Linked to the NX panel at": "وصل به پنل NX در",
+  "Not linked. Claim code:": "وصل نیست. کد اتصال:",
+  "Unlink from NX": "قطع اتصال از NX",
+  "Unlink from NX?": "اتصال از NX قطع شود؟",
+  "The NX panel loses this addon until it is added again with the new claim code.": "پنل NX این افزونه را از دست می‌دهد تا وقتی دوباره با کد جدید اضافه شود.",
+  "Unlink": "قطع اتصال",
+  "unlinked from NX": "اتصال از NX قطع شد",
+  "This panel is linked to NX: after a new port or path NX cannot reach it until you unlink it here and add it again in NX.": "این پنل به NX وصل است: با پورت یا مسیر جدید، NX به آن نمی‌رسد تا اینجا اتصال را قطع کنید و دوباره در NX اضافه‌اش کنید."
 };

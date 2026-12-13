@@ -14,6 +14,10 @@ step "generated files are current"
 run python3 tools/build_sh.py --check
 run python3 tools/build_web.py --check
 
+step "NX addon manifest: panel/nx-addon.json is the repository's copy"
+run cmp -s nx-addon.json panel/nx-addon.json
+run python3 -c 'import json,sys; json.load(open("nx-addon.json"))'
+
 step "syntax"
 run bash -n hashem.sh
 run bash -n install.sh
