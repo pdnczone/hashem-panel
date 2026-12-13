@@ -265,6 +265,17 @@ func meshVerifyFor(secret, scope string, h http.Header, body []byte, now time.Ti
 		return fmt.Errorf("no cluster secret")
 	}
 	ts, nonce, sig := h.Get("X-Hashem-Ts"), h.Get("X-Hashem-Nonce"), h.Get("X-Hashem-Sig")
+	// Transition (v3.3.2): hubs before it sign requests without the route in
+	// X-Hashem-Sig only. A scoped signature in X-Hashem-Sig-Route is checked
+	// when present; without it the unscoped one is, so a cluster keeps
+	// working while its hubs update one at a time.
+	if scope != "" {
+		if s2 := h.Get("X-Hashem-Sig-Route"); s2 != "" {
+			sig = s2
+		} else {
+			scope = ""
+		}
+	}
 	sec, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil || len(nonce) < 16 || sig == "" {
 		return fmt.Errorf("unsigned")
@@ -299,7 +310,10 @@ func meshSetSigFor(h http.Header, secret, scope string, body []byte) {
 	nonce := randHex(12)
 	h.Set("X-Hashem-Ts", ts)
 	h.Set("X-Hashem-Nonce", nonce)
-	h.Set("X-Hashem-Sig", meshSignFor(secret, scope, ts, nonce, body))
+	h.Set("X-Hashem-Sig", meshSignFor(secret, "", ts, nonce, body))
+	if scope != "" {
+		h.Set("X-Hashem-Sig-Route", meshSignFor(secret, scope, ts, nonce, body))
+	}
 }
 
 // meshPost sends a signed beat to another hub and returns its signed answer.

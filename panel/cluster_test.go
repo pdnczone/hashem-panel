@@ -777,6 +777,27 @@ func TestMeshSignVerify(t *testing.T) {
 	}
 }
 
+// A hub before v3.3.2 signs requests without the route and checks only
+// X-Hashem-Sig unscoped: both directions keep working during an update.
+func TestMeshSignMixedVersions(t *testing.T) {
+	body := []byte(`{"id":"x"}`)
+	now := time.Now()
+	old := http.Header{}
+	meshSetSig(old, "k1", body) // what an older hub sends
+	if err := meshVerifyFor("k1", "req:/_hc/beat", old, body, now); err != nil {
+		t.Fatalf("request from an older hub refused: %v", err)
+	}
+	h := http.Header{}
+	meshSetSigFor(h, "k1", "req:/_hc/beat", body)
+	if err := meshVerify("k1", h, body, now); err != nil { // what an older hub checks
+		t.Fatalf("an older hub would refuse this request: %v", err)
+	}
+	h.Set("X-Hashem-Sig-Route", "00")
+	if err := meshVerifyFor("k1", "req:/_hc/beat", h, body, now); err == nil {
+		t.Fatal("a bad route signature accepted")
+	}
+}
+
 func TestMeshJoinCodeRoundTrip(t *testing.T) {
 	newClusterFixture(t, true)
 	c := defaultClusterConfig()
