@@ -5,6 +5,18 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.4.1 — 2026-12-18
+
+**The tunnel picks the faster route by itself (GRE or the public IP), switching to Backhaul reaches both servers, and fewer drops.** Run `hashem update` on both servers; Backhaul tunnels restart once.
+
+- **A tunnel picks the faster route by itself.** Some firewalls slow GRE down without blocking it, and the tunnel stayed on it. Right after a tunnel is made the foreign server measures GRE and the Iran server's public IP (download, upload and round trip) and, with the route on Auto, runs the tunnel on the faster one; when the client does not connect there it goes back. Running tunnels are measured once after the update and then once a day while the server is idle, and move only for a clear gain (1.5x). The Tunnel tab's route card shows the numbers and has a "Test the speed now" button. Both servers need this version; hubs a foreign server joined later keep their own route setting.
+- **A tunnel moved to Backhaul reaches the other server.** A foreign server set up with FRP had no Backhaul, so it refused the switch and the tunnel stayed on FRP. The swap now installs what is missing on both servers first, with the tunnel still up (Backhaul needs a license on both, as before). Setting up the Iran side again also sends the new setup to the foreign server it was linked to, which applies it by itself; a server that was never linked still needs the bundle pasted once. Both servers must run this version.
+- **Backhaul is faster on lossy and throttled paths.** Its core put up to 8 users on one TCP connection, so one lost packet stalled all of them (slow, and a jumping ping), where FRP gives each user a connection. It is 2 now, and the core no longer overwrites hashem's kernel tuning at each start. Running tunnels get this with the update (Backhaul restarts once); a `mux_con` or `skip_optz` you set yourself stays. v2 cores are not changed.
+- **Fewer drops and steadier ping.** Auto Pool restarted the FRP client to resize its pool while users were connected; with about 20-30 users it went up and down every few minutes and cut everyone each time. It now restarts only when nobody is connected, or when users are being refused. The route watchdog looks twice before it leaves GRE, and when GRE dies again soon after a return it stays on the public IP longer each time (30 min, 1 h, up to 6 h). It also leaves a GRE that passes ping but not TCP.
+- **After an engine switch the route watchdog no longer restarts the old client** next to the new one, and the client stays on the route (GRE or public IP) it was using.
+- **A Christmas theme on the dashboard,** from 1 December to 6 January: your two servers as two cabins, with lights that run between them while the tunnel is connected. The snowflake button in the header turns it off.
+- **The carrier switch dialog works again.** "Apply" on the Benchmark page showed `[object Object]` and a piece of code and changed nothing; so did "Restart Tunnel Now" in Watchdog. Picking an FRP or Backhaul carrier there now opens the swap dialog, which switches both servers and goes back when the new one does not connect.
+
 ## v3.4.0 — 2026-12-13
 
 **Jafar SNI Scanner addon, Connected Apps (pinned TLS + Ed25519), and full remote control from Jafar Desktop.** Run `hashem update`.

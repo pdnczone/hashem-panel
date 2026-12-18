@@ -31,7 +31,7 @@ Backhaul is **one engine** in the panel's Setup tab and in `hashem backhaul`: "w
 
 With GRE underneath (GRE + FRP, Backhaul with GRE) the foreign client can reach the hub over the GRE inner address or the hub's public IP (the hub listens on every address). `hashem dial auto|gre|public`, the Tunnel tab's route card and the foreign side of Setup choose it:
 
-- **auto** (default): GRE when it answers, the public IP otherwise. The watchdog (every minute) moves the client to the public IP when GRE is dead and the client is not connected, and back to GRE after GRE has carried the control port for 5 checks in a row. If the client cannot connect over GRE after the move, it returns to the public IP and does not try again for 30 minutes.
+- **auto** (default): the faster of the two by the last speed test; before one, GRE when it answers and the public IP otherwise. The foreign panel tests both routes after setup, once a day on an idle server, and from the route card (at most 128 MB a test); it needs to reach the Iran panel on both addresses, and leaves the route alone when it cannot. The watchdog (every minute) moves the client to the public IP when GRE is dead and the client is not connected, and back to GRE after GRE has carried the control port for 5 checks in a row. If the client cannot connect over GRE after the move, it returns to the public IP and does not try again for 30 minutes. A GRE that dies again within 6 hours of a return keeps the client on the public IP for 30 minutes, then 1 hour, 2 hours, up to 6 hours, so a path that comes and goes does not cut the users each time.
 - **gre** / **public**: fixed; the watchdog leaves the route alone.
 
 ### Backhaul transports and ports

@@ -77,6 +77,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/dashboard` | session | `handleDashboard` |
 | `GET` | `/api/dial` | session | `handleDialGet` |
 | `POST` | `/api/dial` | session + CSRF | `handleDialPost` |
+| `POST` | `/api/dial/speed` | session + CSRF | `handleDialSpeed` |
 | `GET` | `/api/doctor` | session | `handleDoctorGet` |
 | `POST` | `/api/doctor` | session + CSRF | `handleDoctorPost` |
 | `GET` | `/api/doctor/extra` | session | `handleDoctorExtraGet` |
@@ -121,9 +122,11 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/peer/node-offer` | peer secret (or session) | `handlePeerNodeOffer` |
 | `POST` | `/api/peer/pathtest-join` | peer secret (or session) | `handlePeerPathTestJoin` |
 | `POST` | `/api/peer/ping` | peer secret (or session) | `handlePeerPing` |
+| `POST` | `/api/peer/prepare-engine` | peer secret (or session) | `handlePeerPrepareEngine` |
 | `POST` | `/api/peer/rescue-ack` | rescue peer | `handlePeerRescueAck` |
 | `GET` | `/api/peer/rescue-offer` | rescue peer | `handlePeerRescueOffer` |
 | `POST` | `/api/peer/revpath-probe` | peer secret (or session) | `handlePeerRevPathProbe` |
+| `POST` | `/api/peer/setup-foreign` | peer secret (or session) | `handlePeerSetupForeign` |
 | `POST` | `/api/peer/sshfwd-install-key` | peer secret (or session) | `handlePeerSSHFwdInstallKey` |
 | `GET` | `/api/peer/status` | peer secret (or session) | `handlePeerStatus` |
 | `POST` | `/api/peer/swap-carrier` | peer secret (or session) | `handlePeerSwapCarrier` |
@@ -203,4 +206,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 179 routes.
+Total: 182 routes.
