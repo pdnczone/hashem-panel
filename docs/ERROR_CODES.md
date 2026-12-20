@@ -6,6 +6,16 @@ Every backend failure carries a stable code. You see it in the UI toast, in API 
 `GET /api/errors` (a small on-disk journal), and as an annotation on raw FRP / GRE / Backhaul log
 lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP reply.
 
+## E-PQ-xx — paqet
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-PQ-01` | 400 | Invalid Raket settings or bundle | Check the IPv4 addresses, control port (1024–32767), mappings and rk1_/pq1_ bundle. |
+| `E-PQ-02` | 409 | Raket link or port already in use | Check Tunnel and local port owners. Choose unused ports outside the ephemeral range or remove the old link. |
+| `E-PQ-03` | 422 | Raket could not find the gateway MAC | Check ip route get and ip neigh for the peer. Use an Ethernet interface with a reachable next hop. |
+| `E-PQ-04` | 502 | Raket download or verification failed | Check GitHub or mirror access, the CPU architecture and SHA256. Never install a mismatched archive. |
+| `E-PQ-05` | 500 | Raket service operation failed | Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges. |
+
 ## E-AUTH-xx — Login, session, password, 2FA, CSRF
 
 | Code | HTTP | Meaning | What to do |
@@ -233,6 +243,22 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | --- | --- | --- | --- |
 | `E-LIMIT-01` | 400 | bad limits request | The detail names the field; fix it and try again. |
 
+## E-L2-xx — L2
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-L2-01` | 422 | L2TP pass-through was not changed | It needs a GRE tunnel and nftables; run hashem l2tp status on the server. |
+
+## E-RK-xx — RK
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-RK-01` | 400 | Invalid Raket settings or bundle | Check the IPv4 addresses, control port (1024–32767), mappings and rk1_ bundle. |
+| `E-RK-02` | 409 | Raket link or port already in use | Check Tunnel and local port owners. Choose unused ports outside the ephemeral range or remove the old Raket link. |
+| `E-RK-03` | 422 | Raket could not find the gateway MAC | Check ip route get and ip neigh for the peer. Use an Ethernet interface with a reachable next hop. |
+| `E-RK-04` | 502 | Raket download or verification failed | Check GitHub or mirror access, the CPU architecture and SHA256. Never install a mismatched archive. |
+| `E-RK-05` | 500 | Raket service operation failed | Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges. |
+
 ## E-SPOOF-xx — SPOOF
 
 | Code | HTTP | Meaning | What to do |
@@ -380,4 +406,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 199 codes.
+Total: 210 codes.

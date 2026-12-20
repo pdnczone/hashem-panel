@@ -92,6 +92,8 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/jafar/sso` | session + CSRF | `handleJafarSSO` |
 | `POST` | `/api/jafar/upload` | session + CSRF | `handleJafarUpload` |
 | `POST` | `/api/jafar/xray/apply` | session + CSRF | `handleJafarXrayApply` |
+| `GET` | `/api/l2tp` | session | `handleL2TPGet` |
+| `POST` | `/api/l2tp` | session + CSRF | `handleL2TPPost` |
 | `GET` | `/api/license` | session | `handleLicenseGet` |
 | `POST` | `/api/license` | session + CSRF | `handleLicensePost` |
 | `GET` | `/api/limits` | session | `handleLimitsGet` |
@@ -105,6 +107,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/nodes` | session | `handleNodesGet` |
 | `POST` | `/api/nodes` | session + CSRF | `handleNodesPost` |
 | `GET` | `/api/nodes/backup` | session | `handleNodeBackupGet` |
+| `POST` | `/api/paqet` | session + CSRF | `handleRaketPost` |
 | `POST` | `/api/password` | session + CSRF | `handlePassword` |
 | `GET` | `/api/pathtest` | session | `handlePathTestGet` |
 | `POST` | `/api/pathtest` | session + CSRF | `handlePathTestPost` |
@@ -142,6 +145,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/perf` | session | `handlePerfGet` |
 | `POST` | `/api/perf` | session + CSRF | `handlePerfPost` |
 | `POST` | `/api/proxy/probe` | session + CSRF | `handleProxyProbe` |
+| `POST` | `/api/raket` | session + CSRF | `handleRaketPost` |
 | `GET` | `/api/releases` | session | `handleReleases` |
 | `GET` | `/api/rescue` | session | `handleRescueGet` |
 | `POST` | `/api/rescue` | session + CSRF | `handleRescuePost` |
@@ -206,4 +210,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 182 routes.
+Total: 186 routes.

@@ -5,6 +5,21 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.5.0 — 2026-12-20
+
+**L2TP users through the Iran server, the new Raket engine, the Boutique page, and a benchmark of every tunnel you have.** Run `hashem update` on both servers.
+
+- **L2TP/IPsec users can come through the Iran server.** IPsec does not work through FRP or Backhaul (the foreign server cannot encrypt its answers on the loopback). The new "L2TP pass-through" in the Tunnel tab, or `hashem l2tp on`, sends UDP 500, 4500 and 1701 over a GRE tunnel in the kernel, with each user's own address kept. Turn it on at both servers; the L2TP server itself needs no change, in Docker or not. While it is on, 1701 and 4500 are kept out of the ports local programs get for outgoing traffic.
+- **[Raket](docs/RAKET.md) (Pro)** carries TCP and UDP from Iran to services on the foreign server in encrypted raw packets, next to the tunnel you already have. Set it up in the panel (with ready profiles) or with `hashem raket`. Both servers need Pro. Some datacenters and firewalls drop raw packets, so [test the path](docs/RAKET.md#verify-the-path) before you move users.
+- **Boutique:** one page that compares the engines (speed, memory, what each is good for) and opens the setup of the one you pick. Its numbers are reference figures from one pair of servers; yours depend on the datacenter and the route.
+- **Benchmark tests every server and every tunnel side by side** and recommends only a tunnel it measured working. "Switch tunnel" there moves to it.
+- **Setup is shorter:** a first tunnel and a new server each have their own form, and a new server can start on any of the seven engines. Setup says where users connect and where the service runs, for either dial direction.
+- **Tuning for every engine** in the Tunnel tab, with the size of Backhaul's connection pool among the new settings.
+- **License checks are stricter.** An answer from the license service is good for 14 days and is renewed by itself; a server that updates has 14 days for its first one. A server that cannot reach the service asks through its tunnel. A server clock that was wrong once no longer locks a licensed server. What is sent is in [LICENSE_SERVICE.md](docs/LICENSE_SERVICE.md).
+- **Firewall rules on new kernels:** iptables 1.8.10 on Linux 7.0 gave an error when a chain did not exist yet, and some of the panel's rules were not set.
+- **Uninstall** keeps other services whose name starts with `hashem-`, and removes the MSS rule of the GRE interface it deletes. The "tunnel down" alert no longer comes from a server that has no tunnel.
+- Setup bundles carry keys and are now masked in the panel's and the installer's logs.
+
 ## v3.4.1 — 2026-12-18
 
 **The tunnel picks the faster route by itself (GRE or the public IP), switching to Backhaul reaches both servers, and fewer drops.** Run `hashem update` on both servers; Backhaul tunnels restart once.

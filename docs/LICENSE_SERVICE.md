@@ -7,7 +7,7 @@ installs exist next to how many are licensed. This is the whole list of what hap
 
 ## What is sent
 
-Once shortly after start and then about every six hours:
+After startup, licensed panels check every 30–40 minutes when online. Free installs check about every six hours. Failed licensed checks use a backoff of up to four hours plus jitter.
 
 **A panel with a license**, to `https://pdnczone.com/v1/status` (or `https://pdnczone.ir/v1/status`,
 whichever answers):
@@ -17,9 +17,14 @@ whichever answers):
 | `token` | the license key text |
 | `machine_hash` | this server's license machine hash (the same one the panel shows in Settings) |
 | `version` | the panel version |
+| `nonce` | random value binding this reply to this request |
+| `hw_signals` | hashes of available hardware and OS identifiers |
+| `servers`, `tunnels` | locally reported counts |
+| `integrity` | result of the panel integrity check |
 
-The service keeps, per license: the customer name from the key, and per server its machine
-hash, version, first and last time seen. Nothing else (no IP list, no traffic, no settings).
+The service associates these signals with a license and machine, customer, version,
+first/last seen times and network ASN history. It does not need the raw hardware identifiers.
+A change of network or hardware can be legitimate.
 
 **A panel with no license**, to `https://pdnczone.com/v1/ping` (or the `.ir` host):
 
@@ -27,10 +32,14 @@ hash, version, first and last time seen. Nothing else (no IP list, no traffic, n
 |---|---|
 | `machine_hash` | this server's license machine hash |
 | `version` | the panel version |
+| `nonce` | request identifier |
+| `servers`, `tunnels`, `role` | local counts and server role |
+| `integrity`, `pro` | integrity and Pro status flags |
 
-No name, no license, nothing else. The service only keeps a count of recently-seen machine
-hashes (each expires after about a week of silence), so free installs show as a number in the
-license bot, never a list. This ping is best effort: it is never retried and never goes
+The existing ping sends no customer name or license key. The admin service displays
+recent installation hashes, versions, counts, roles, detection reasons, network ASN
+and timestamps. Free records expire after about a week of silence. Explicit machine
+blocks and release decisions persist separately. This ping is best effort: it is never retried and never goes
 through the tunnels, unlike the licensed check above. Only the Iran side of an install pings: a foreign server and the node core
 send nothing, so each install is counted once.
 
@@ -40,8 +49,12 @@ A statement signed by a key the author certified with the master key: `ok`, `rev
 `expired` or `over_limit`, for this license on this machine. The panel checks both signatures
 against the trusted public keys it already has (`license_status.go`).
 
-- A statement can only make a license **stricter**. A missing, old, forged or foreign
-  statement is ignored and the local license check decides exactly as before.
+- A forged or foreign statement is ignored. An `ok` is good for 14 days and is renewed at
+  every check; a server that gets no answer for that long stops counting as licensed. A
+  server that never had an answer has 14 days from its first run.
+- The panel remembers the latest time it has seen and refuses a clock set back by more than
+  a day. A fresh signed answer sets that memory to the real time, so a server whose clock was
+  wrong gets its license back once the clock is right.
 - A refused license keeps its key file; when the author restores it, the next check brings it back.
 - There is no setting for this check.
 
@@ -52,10 +65,12 @@ every Hashem tunnel stops, and the panel answers only its license screen (`E-LIC
 a valid license is activated. A popup says why.
 
 - `revoked`: at once.
-- Expired, or `over_limit`: after three days, with a warning popup in those three days.
-- A server that never had a license is never locked (free: one tunnel). Removing the key does
-  not lift a lock; only a valid license does, and after a revocation or `over_limit` only the
-  service's `ok` or a different license.
+- Expired, `over_limit`, no answer for 14 days, or a clock set back: after three days, with a warning popup in those three days.
+- A manual machine block applies at the next successful signed check, including
+  participating free installs. An explicit release can only remove the corresponding
+  free lock. It grants no Pro access. Removing a paid key cannot lift its lock.
+  A global release does not reverse a separate license revocation or per-license ban.
+  Offline or modified clients that ignore checks cannot be controlled reliably.
 - Nothing is removed: `hashem license lock` gives every Hashem unit but the panel a systemd
   drop-in that keeps it from starting while `/etc/gre-panel/license.locked` exists, and stops it,
   so no watchdog or reboot starts a tunnel again. `hashem license unlock` removes the drop-ins

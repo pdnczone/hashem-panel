@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "panel_version": "v3.4.1",
-  "total_routes": 182,
+  "panel_version": "v3.5.0",
+  "total_routes": 186,
   "routes": [
     {
       "method": "GET",
@@ -251,7 +251,7 @@
       "path": "/api/bagher",
       "auth": "session + CSRF",
       "handler": "handleSSHFwdPost",
-      "pro_feature": "bagher",
+      "pro_feature": null,
       "request_fields": [
         "action",
         "bind_addr",
@@ -283,28 +283,7 @@
       "auth": "session + CSRF",
       "handler": "handleBenchmarkApply",
       "pro_feature": null,
-      "request_fields": [
-        "action",
-        "active",
-        "active_carrier",
-        "candidates",
-        "fou_port1",
-        "fou_port2",
-        "fou_ports",
-        "gre_exists",
-        "last_switch",
-        "local6",
-        "mode",
-        "peer_gre",
-        "ping_rtt",
-        "ping_status",
-        "remote6",
-        "status_text",
-        "switch_count",
-        "target",
-        "wss",
-        "wss_port"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -364,7 +343,7 @@
       "path": "/api/cluster/dns",
       "auth": "session + CSRF",
       "handler": "handleClusterDNS",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "enabled",
         "hub_weights",
@@ -389,7 +368,7 @@
       "path": "/api/cluster/hubs/add",
       "auth": "session + CSRF",
       "handler": "handleClusterHubAdd",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "code",
         "sync_tunnels"
@@ -400,7 +379,7 @@
       "path": "/api/cluster/hubs/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterHubDelete",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "id"
       ]
@@ -418,7 +397,7 @@
       "path": "/api/cluster/hubs/sync",
       "auth": "session + CSRF",
       "handler": "handleClusterHubSync",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "id",
         "one_way"
@@ -429,7 +408,7 @@
       "path": "/api/cluster/join-code",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinCode",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": []
     },
     {
@@ -437,7 +416,7 @@
       "path": "/api/cluster/join-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinHub",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "bundle",
         "name"
@@ -456,7 +435,7 @@
       "path": "/api/cluster/leave-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterLeaveHub",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "id"
       ]
@@ -466,7 +445,7 @@
       "path": "/api/cluster/member",
       "auth": "session + CSRF",
       "handler": "handleClusterMember",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "action",
         "backup",
@@ -484,7 +463,7 @@
       "path": "/api/cluster/pool",
       "auth": "session + CSRF",
       "handler": "handleClusterPool",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "orig_port",
         "orig_proto"
@@ -495,7 +474,7 @@
       "path": "/api/cluster/pool/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolDelete",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "port",
         "proto"
@@ -506,7 +485,7 @@
       "path": "/api/cluster/pool/failback",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolFailback",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "port",
         "proto"
@@ -525,7 +504,7 @@
       "path": "/api/cluster/settings",
       "auth": "session + CSRF",
       "handler": "handleClusterSettings",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "health",
         "hub_forward",
@@ -833,6 +812,30 @@
     },
     {
       "method": "GET",
+      "path": "/api/l2tp",
+      "auth": "session",
+      "handler": "handleL2TPGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/l2tp",
+      "auth": "session + CSRF",
+      "handler": "handleL2TPPost",
+      "pro_feature": null,
+      "request_fields": [
+        "customer",
+        "expires_at",
+        "features",
+        "iface",
+        "issued_at",
+        "machine_hash",
+        "on"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/license",
       "auth": "session",
       "handler": "handleLicenseGet",
@@ -857,12 +860,10 @@
       "handler": "handleLicensePost",
       "pro_feature": null,
       "request_fields": [
-        "id",
+        "bootstrap_at",
+        "hwm",
         "key",
-        "lock_at",
-        "locked",
-        "reason",
-        "since"
+        "mac"
       ]
     },
     {
@@ -986,6 +987,7 @@
         "peer_id",
         "port",
         "ssh_key",
+        "target",
         "tunnel",
         "url",
         "user"
@@ -1030,6 +1032,22 @@
     },
     {
       "method": "POST",
+      "path": "/api/paqet",
+      "auth": "session + CSRF",
+      "handler": "handleRaketPost",
+      "pro_feature": "raket",
+      "request_fields": [
+        "action",
+        "bundle",
+        "foreign",
+        "hub",
+        "port",
+        "ports",
+        "protocol"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/password",
       "auth": "session + CSRF",
       "handler": "handlePassword",
@@ -1066,20 +1084,8 @@
       "pro_feature": null,
       "request_fields": [
         "action",
-        "code",
-        "internal_ip",
-        "internal_port",
-        "is_connected",
-        "last_sync",
-        "latency_ms",
-        "peer_base_path",
-        "peer_frp_version",
-        "peer_ip6",
-        "peer_secret",
-        "peer_url",
-        "public_ip",
-        "role",
-        "tls_fingerprint"
+        "auto_join",
+        "code"
       ]
     },
     {
@@ -1165,11 +1171,13 @@
       "handler": "handlePeerJafarProbePush",
       "pro_feature": null,
       "request_fields": [
-        "customer",
-        "expires_at",
-        "features",
-        "issued_at",
-        "machine_hash"
+        "iface",
+        "live",
+        "on",
+        "packets",
+        "peer",
+        "role",
+        "server"
       ]
     },
     {
@@ -1185,7 +1193,7 @@
       "path": "/api/peer/join-hub",
       "auth": "peer secret (or session)",
       "handler": "handlePeerJoinHub",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "both",
         "bundle",
@@ -1302,9 +1310,7 @@
       "handler": "handlePeerSetupForeign",
       "pro_feature": null,
       "request_fields": [
-        "bundle",
-        "hint",
-        "msg"
+        "bundle"
       ]
     },
     {
@@ -1497,6 +1503,22 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/raket",
+      "auth": "session + CSRF",
+      "handler": "handleRaketPost",
+      "pro_feature": "raket",
+      "request_fields": [
+        "action",
+        "bundle",
+        "foreign",
+        "hub",
+        "port",
+        "ports",
+        "protocol"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/releases",
       "auth": "session",
@@ -1653,26 +1675,7 @@
       "handler": "handleSessionSettingsPost",
       "pro_feature": null,
       "request_fields": [
-        "central_url",
-        "domain",
-        "fleet_socket",
-        "generated_at",
-        "grade",
-        "health",
-        "host",
-        "https",
-        "idle_minutes",
-        "install_source",
-        "installed",
-        "interval",
-        "is_node",
-        "jafar_version",
-        "last_scan_at",
-        "latency_ms",
-        "name",
-        "pairs_ok",
-        "pairs_total",
-        "password"
+        "idle_minutes"
       ]
     },
     {
@@ -1799,7 +1802,7 @@
       "path": "/api/sshfwd",
       "auth": "session + CSRF",
       "handler": "handleSSHFwdPost",
-      "pro_feature": "bagher",
+      "pro_feature": null,
       "request_fields": [
         "action",
         "bind_addr",
@@ -2184,7 +2187,7 @@
       "path": "/api/update/remote",
       "auth": "session + CSRF",
       "handler": "handleRemoteUpdatePost",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
         "action",
         "all",
@@ -2320,6 +2323,61 @@
     }
   ],
   "errors": {
+    "E-L2-01": {
+      "http": 422,
+      "message": "L2TP pass-through was not changed",
+      "fix": "It needs a GRE tunnel and nftables; run hashem l2tp status on the server."
+    },
+    "E-RK-01": {
+      "http": 400,
+      "message": "Invalid Raket settings or bundle",
+      "fix": "Check the IPv4 addresses, control port (1024–32767), mappings and rk1_ bundle."
+    },
+    "E-RK-02": {
+      "http": 409,
+      "message": "Raket link or port already in use",
+      "fix": "Check Tunnel and local port owners. Choose unused ports outside the ephemeral range or remove the old Raket link."
+    },
+    "E-RK-03": {
+      "http": 422,
+      "message": "Raket could not find the gateway MAC",
+      "fix": "Check ip route get and ip neigh for the peer. Use an Ethernet interface with a reachable next hop."
+    },
+    "E-RK-04": {
+      "http": 502,
+      "message": "Raket download or verification failed",
+      "fix": "Check GitHub or mirror access, the CPU architecture and SHA256. Never install a mismatched archive."
+    },
+    "E-RK-05": {
+      "http": 500,
+      "message": "Raket service operation failed",
+      "fix": "Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges."
+    },
+    "E-PQ-01": {
+      "http": 400,
+      "message": "Invalid Raket settings or bundle",
+      "fix": "Check the IPv4 addresses, control port (1024–32767), mappings and rk1_/pq1_ bundle."
+    },
+    "E-PQ-02": {
+      "http": 409,
+      "message": "Raket link or port already in use",
+      "fix": "Check Tunnel and local port owners. Choose unused ports outside the ephemeral range or remove the old link."
+    },
+    "E-PQ-03": {
+      "http": 422,
+      "message": "Raket could not find the gateway MAC",
+      "fix": "Check ip route get and ip neigh for the peer. Use an Ethernet interface with a reachable next hop."
+    },
+    "E-PQ-04": {
+      "http": 502,
+      "message": "Raket download or verification failed",
+      "fix": "Check GitHub or mirror access, the CPU architecture and SHA256. Never install a mismatched archive."
+    },
+    "E-PQ-05": {
+      "http": 500,
+      "message": "Raket service operation failed",
+      "fix": "Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges."
+    },
     "E-AUTH-01": {
       "http": 401,
       "message": "unauthorized (login required)",

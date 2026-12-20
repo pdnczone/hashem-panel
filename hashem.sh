@@ -101,7 +101,7 @@ LOG_DIR="/var/log/hashem"
 mask_sensitive() {
     local text="$1"
     echo "$text" | sed -E \
-        -e 's/(hsh1_[^_]+_[0-9]+_[^_]+_[^_]+_)[A-Za-z0-9_-]{8,128}/\1[MASKED_TOKEN]/g' \
+        -e 's/((hsh1|bh1|gh1|hg6|pq1|rk1)_|BAGHER:)[A-Za-z0-9._:@/+=,-]+/[MASKED_TOKEN]/g' \
         -e 's/(auth\.token[[:space:]]*=[[:space:]]*")[^"]+/\1[MASKED_TOKEN]/g' \
         -e 's/(token[[:space:]]*=[[:space:]]*")[^"]+/\1[MASKED_TOKEN]/g' \
         -e 's/(--token[[:space:]]+)[A-Za-z0-9_-]{16,128}/\1[MASKED_TOKEN]/g' \
@@ -1684,6 +1684,7 @@ carrier_apply() {
                 fi
             fi
             mss_clamp_set POSTROUTING
+            l2tp_apply "$dev" >/dev/null 2>&1 || true
         fi
     done
 
@@ -3826,6 +3827,7 @@ EOF
     sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1
     iptables -t mangle -D POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu >/dev/null 2>&1 || true
     mss_clamp_set POSTROUTING
+    l2tp_apply "$IFNAME" >/dev/null 2>&1 || true
 
     echo -e "${GREEN}[OK] GRE Tunnel service active with IP ${CLEAN_GRE_IP} (MTU $(gre_mtu_for 1380), MSS $(gre_mss)).${NC}"
 }
@@ -5817,6 +5819,7 @@ cli_remove_peer() {
 'import json,os; f=os.environ["PEERS_F"]; d=json.load(open(f)); d["peers"]=[p for p in d.get("peers",[]) if str(p.get("id","")).strip()!=os.environ["PEER_ID"]]; t=f+".tmp"; json.dump(d,open(t,"w"),indent=2); os.chmod(t,0o600); os.replace(t,f)'
     # what the panel learned about that server's panel (address, pinned certificate)
     tunnel_link_forget "$ID"
+    l2tp_sweep
     # its ports: out of the firewall and the kernel's reserved list again
     peer_sweep_orphans
     hashem_ufw_release
@@ -6992,6 +6995,9 @@ purge_hashem_units() {
         [[ -f "$f" && ! -L "$f" ]] || continue
         u="${f##*/}"
         case "$u" in sentinel.service|x-ui.service|xray.service|sing-box.service|wg-quick@*) continue ;; esac
+        # separate services that share the name prefix (the same list the panel
+        # keeps out of a tunnel lock, license_lock.go)
+        case "${u%.*}" in hashem-license-bot|hashem-licensor|hashem-shield|hashem-mirror-sync) continue ;; esac
         if [[ "$u" =~ $name_re ]] || grep -Eqs "^(ExecStart|ExecStartPre|ExecStartPost|ExecStop)=.*${path_re}" "$f"; then
             units+=("$u")
         fi
@@ -7045,6 +7051,11 @@ uninstall_all_force() {
         # sold customer tunnels (panel Customers tab), stopped before the panel
         # binary goes so it cannot restart them
         customers_teardown
+        # ExecStopPost needs the script and the last rule selectors.
+        if [[ -f "${RAKET_SERVICE:-}" || -f "${RAKET_DIR:-}/state.json" ]] || raket_legacy; then
+            cli_raket remove || { echo "Cannot clean up raket. Retry before uninstalling."; return 1; }
+        fi
+        l2tp_sweep all
         purge_hashem_units
         nft delete table inet hashem_rescue >/dev/null 2>&1 || true
         nft delete table inet hashem_dnat >/dev/null 2>&1 || true
@@ -7080,6 +7091,7 @@ uninstall_all_force() {
         if command -v iptables >/dev/null 2>&1; then
             iptables -t mangle -D POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
             mss_clamp_drop POSTROUTING
+            mss_clamp_drop FORWARD -o "$TUNNEL_NAME"
             iptables -t nat -D OUTPUT -p udp --dport 19999 -j DNAT --to-destination 127.0.0.1:19999 2>/dev/null || true
             iptables -D INPUT -p tcp --dport 8443 -j ACCEPT 2>/dev/null || true
             # cluster pools and hub forwarding
@@ -7155,6 +7167,7 @@ remove_tunnel() {
 # Non-interactive core: stop/disable units, drop interface, remove FRP files.
 # Panel files/services are never touched here.
 remove_tunnel_force() {
+    l2tp_sweep all
     rm -f "${PANEL_CONFIG_DIR}/first_tunnel.json" 2>/dev/null # the panel's record of the first tunnel (setup_plan.go)
         echo -e "${CYAN}[*] Removing all tunnel components...${NC}"
         # Stop & disable services
@@ -7198,6 +7211,7 @@ remove_tunnel_force() {
         if command -v iptables >/dev/null 2>&1; then
             iptables -t mangle -D POSTROUTING -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
             mss_clamp_drop POSTROUTING
+            mss_clamp_drop FORWARD -o "$TUNNEL_NAME"
             iptables -t nat -D OUTPUT -p udp --dport 19999 -j DNAT --to-destination 127.0.0.1:19999 2>/dev/null || true
             iptables -D INPUT -p tcp --dport 8443 -j ACCEPT 2>/dev/null || true
             # cluster pools and hub forwarding
@@ -7260,6 +7274,7 @@ remove_base_tunnel() {
           "${BACKHAUL_CONFIG_DIR}/config.toml" "${BACKHAUL_CONFIG_DIR}/server.toml" "${BACKHAUL_CONFIG_DIR}/client.toml" \
           "${PANEL_CONFIG_DIR}/server.toml" "${PANEL_CONFIG_DIR}/client.toml" \
           "${CONFIG_DIR}/dial.env" "${CONFIG_DIR}/dial.streak" "${CONFIG_DIR}/dial.hold" "${CONFIG_DIR}/dial.back" "${CONFIG_DIR}/dial.speed" # the first tunnel's route
+    l2tp_sweep
     hashem_ufw_release
     reserve_service_ports
     echo -e "${GREEN}[OK] First tunnel removed. The other tunnels are untouched.${NC}"
@@ -7444,6 +7459,8 @@ print(" ".join(str(x) for p in d.get("peers",[]) for x in [p.get("frp_port")]+li
     if [[ -f "${PANEL_CONFIG_DIR}/ports.reserved" ]]; then
         ports+=" $(grep -E '^[0-9]+$' "${PANEL_CONFIG_DIR}/ports.reserved" | tr '\n' ' ')"
     fi
+    # L2TP pass-through takes these two whoever they were sent to
+    compgen -G "${PANEL_CONFIG_DIR}/l2tp/gre-*" >/dev/null && ports+=" 1701 4500"
     # keep 1024-65535 only (lower ports are never ephemeral), dedupe, sort
     local list
     list=$(printf '%s
@@ -7516,9 +7533,9 @@ tune_apply() {
     sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1
     # TCP Fast Open: eliminate 1 RTT on new connections (client+server)
     sysctl -w net.ipv4.tcp_fastopen=3 >/dev/null 2>&1 || true
-    # Wider ephemeral port range: default 32768-60999 → 1024-65535
-    # Prevents port exhaustion under high connection load
-    sysctl -w net.ipv4.ip_local_port_range="1024 65535" >/dev/null 2>&1 || true
+    # Wider ephemeral port range: default 32768-60999 → 10000-65535
+    # Prevents port exhaustion (55k+ ports) while keeping 1024-9999 free for tunnel control ports (e.g. raket)
+    sysctl -w net.ipv4.ip_local_port_range="10000 65535" >/dev/null 2>&1 || true
     # ...but keep the service ports out of it, or an outgoing connection can
     # grab 7777 or an frps control port and the restart fails with
     # "address already in use" (M20).
@@ -7536,7 +7553,7 @@ tune_apply() {
     sysctl -w net.netfilter.nf_conntrack_tcp_timeout_close_wait=60 >/dev/null 2>&1 || true
     sysctl -w net.netfilter.nf_conntrack_tcp_timeout_fin_wait=60 >/dev/null 2>&1 || true
     sysctl -w net.netfilter.nf_conntrack_tcp_timeout_time_wait=60 >/dev/null 2>&1 || true
-    echo -e "${GREEN}[OK] TCP keepalive (30s) + Fast Open + TW reuse + Conntrack (${TUNE_CT_MAX}) + port range 1024-65535${NC}"
+    echo -e "${GREEN}[OK] TCP keepalive (30s) + Fast Open + TW reuse + Conntrack (${TUNE_CT_MAX}) + port range 10000-65535${NC}"
 
     # OS limits configuration for high concurrency
     mkdir -p /etc/security/limits.d
@@ -7608,7 +7625,7 @@ fs.file-max = 2097152
 fs.nr_open = 2097152
 net.ipv4.ip_forward = 1
 net.ipv4.tcp_fastopen = 3
-net.ipv4.ip_local_port_range = 1024 65535
+net.ipv4.ip_local_port_range = 10000 65535
 net.netfilter.nf_conntrack_max = ${TUNE_CT_MAX}
 net.netfilter.nf_conntrack_tcp_timeout_established = ${TUNE_CT_EST_TIMEOUT}
 net.netfilter.nf_conntrack_tcp_timeout_close_wait = 60
@@ -9039,7 +9056,31 @@ except Exception:
         DETAIL="${DETAIL:+$DETAIL; }$(IFS="; "; echo "${G6BAD[*]}")"
     fi
 
-    echo "WATCHDOG status=$STATUS fails=$FAILS detail=$DETAIL"
+    # raket_only: every other tunnel works, so the tick must not restart them.
+    local RK_ONLY=""
+    if [[ -f "${RAKET_SERVICE:-}" ]] && raket_owned; then
+        if [[ -z "$FRP_NAME$PEER_GRE$G6MAIN" && ${#G6BAD[@]} == 0 ]]; then
+            STATUS=up; DETAIL="raket only (local service)"
+        fi
+        if systemctl is-enabled --quiet hashem-raket.service; then
+            if ! systemctl is-active --quiet hashem-raket.service; then
+                [[ "$STATUS" == up ]] && RK_ONLY=" raket_only=1"
+                STATUS=down; DETAIL="$DETAIL; raket service down"
+            fi
+        else
+            DETAIL="$DETAIL; raket monitoring paused"
+        fi
+    fi
+    # A server whose tunnel was removed (or that only has a Bagher, Xray or
+    # Spoof link) has nothing to check here: "down" would alert and restart for
+    # nothing. A unit file that is still there means a tunnel that must work.
+    if [[ "$STATUS" == down && -z "$FRP_NAME$PEER_GRE$G6MAIN" && ${#G6BAD[@]} == 0 ]] && ! raket_owned; then
+        local sd="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
+        if ! compgen -G "$sd/backhaul*.service" >/dev/null && ! compgen -G "$sd/gre-t*.service" >/dev/null && [[ ! -e "$sd/${TUNNEL_NAME}.service" ]]; then
+            STATUS=up; DETAIL="no GRE, FRP or Backhaul tunnel is set up on this server"
+        fi
+    fi
+    echo "WATCHDOG status=$STATUS fails=$FAILS$RK_ONLY detail=$DETAIL"
     return 0
 }
 
@@ -9197,6 +9238,12 @@ gre_if_healthy() {
     [[ "$rx1" =~ ^[0-9]+$ && "$rx2" =~ ^[0-9]+$ ]] && (( rx2 > rx1 ))
 }
 
+# raket_start_if_down: starts raket when it is enabled but not running.
+raket_start_if_down() {
+    [[ -f "${RAKET_SERVICE:-}" ]] && raket_owned && systemctl is-enabled --quiet hashem-raket.service || return 0
+    systemctl is-active --quiet hashem-raket.service || systemctl start hashem-raket.service
+}
+
 # restart_all_lite [--broken-only]
 # Without a flag (the Restart Tunnel Now button, `hashem restart-lite`): the
 # GRE interfaces, and on a foreign server its engine too.
@@ -9208,6 +9255,7 @@ restart_all_lite() {
     local u ifc broken=0
     [[ "${1:-}" == "--broken-only" ]] && broken=1
     local dir="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
+    raket_start_if_down
     # On Iran Hub (frps services exist and frpc does not):
     # NEVER blindly restart listening frps server daemons! Listening frps instances
     # do not recover broken client routes by restarting; restarting frps severs all
@@ -9314,6 +9362,7 @@ watchdog_tick() {
     init_watchdog_json
     dial_watch_tick 2>/dev/null || true
     autopool_tick 2>/dev/null || true
+    l2tp_ensure 2>/dev/null || true
 
     local TICK_ACTION
     TICK_ACTION=$(python3 -c '
@@ -9427,7 +9476,13 @@ print(action)
                 fi
             fi
             if [[ "$DO_RESTART" == "True" || "$DO_RESTART" == "true" ]]; then
-                restart_all_lite --broken-only
+                # only raket is down: restarting a foreign server's engine
+                # would cut the users of the tunnels that work
+                if [[ "$CHECK_OUT" == *" raket_only=1 detail="* ]]; then
+                    raket_start_if_down
+                else
+                    restart_all_lite --broken-only
+                fi
             fi
         elif [[ "$DECISION" == RECOVERED* ]]; then
             local DMIN
@@ -9495,6 +9550,9 @@ backup_file_list() {
         "$r"/etc/gre-panel/nodes.json "$r"/etc/gre-panel/node.json "$r"/etc/gre-panel/node.key
         "$r"/etc/gre-panel/customers.json "$r"/etc/gre-panel/customers/*
         "$r"/etc/gre-panel/xray.json "$r"/etc/gre-panel/xray/*
+        "$r"/etc/gre-panel/raket/state.json "$r"/etc/systemd/system/hashem-raket.service \
+        "$r"/etc/gre-panel/paqet/state.json "$r"/etc/systemd/system/hashem-paqet.service
+        "$r"/etc/gre-panel/l2tp/*
         "$r"/etc/gre-panel/g6fwd.json "$r"/etc/gre-panel/g6fwd/*
         "$r"/etc/gre-panel/spoof.json "$r"/etc/gre-panel/telegram_bot.json
         "$r"/etc/gre-panel/autopilot.json "$r"/etc/gre-panel/limits.json
@@ -11895,6 +11953,7 @@ Usage:
   hashem carrier [status|mode auto|direct|fou:P|wss:P|set direct|fou:P|wss:P|next] # multi-carrier failover
   hashem ssh-fwd [status|enable|disable|gen-key|clear-dnat] # SSH port forward carrier
   hashem g6fwd [status | check | import hg6_... | start ID | stop ID | encrypt ID on|off]   # IPv6 GRE Forward: ports over GRE on IPv6 when IPv4 carries no data (encrypt: FRP with TLS inside it)
+  hashem l2tp [status | on [IFACE] | off [IFACE]]   # L2TP/IPsec users of this Iran server reach the foreign L2TP server over GRE (turn it on at both servers)
   hashem dial [status|auto|gre|public]         # foreign side: reach the Iran hub over GRE, its public IP, or auto (GRE if it works)
   hashem perf status|apply|reset|enc on|off|comp on|off|tcpmux on|off|autopool on|off
   hashem perf proxy-protocol off|v1|v2 | bandwidth MB | health-check on|off | backhaul-pool N
@@ -11908,6 +11967,9 @@ Usage:
   hashem update-channel [stable|dev]           # show / set update channel (default stable; dev = test builds)
   hashem download-cores                        # download FRP and Backhaul if missing; upgrade an older FRP
   hashem cores-upgrade                         # move an FRP from an older release to the pinned version (restarts FRP services)
+  hashem raket iran FOREIGN_IP PORT PORTS tcp|udp|both [IRAN_IP]   # Pro, e.g. 8443=443,5353
+  hashem raket foreign                        # paste the rk1_ (or legacy pq1_) bundle when asked
+  hashem raket update | status | bundle | start | stop | logs | remove
   hashem backhaul                              # Backhaul menu: setup, status, logs, bundle
   hashem backhaul-migrate                      # move tunnels from the old Modified Backhaul script into Hashem
   hashem free-ram                              # cap journald + drop cache + 1GB swap
@@ -13132,6 +13194,1043 @@ cli_panel_kind() {
     esac
 }
 
+# ---- L2TP/IPsec pass-through over a GRE tunnel ----
+# A proxy (FRP, Backhaul) hands L2TP/IPsec to 127.0.0.1 on the foreign server.
+# Linux keeps IPsec off on the loopback, so the server's answers leave without
+# encryption and never reach the user; every user would also have the same
+# address, which IPsec cannot tell apart. So these three UDP ports skip the
+# proxy:
+#
+#   Iran     UDP 500, 4500 and 1701 to this server go to the foreign inner
+#            address in the kernel, with the user's own address kept.
+#   foreign  what arrives from the tunnel on them is delivered to the address
+#            the server's L2TP service uses (its main IPv4), and the answers of
+#            those connections are marked and routed back into the tunnel.
+#            L2TP users who connect to this server directly are not touched.
+#
+# One file per GRE interface in $L2TP_DIR holds the role. Everything else is
+# built from the live interface, by the carrier hook of the GRE unit (boot,
+# restart, carrier switch: the route goes away with the interface) and checked
+# by the watchdog. Own nft table per interface, rules tagged hashem-l2tp-N.
+L2TP_DIR="${PANEL_CONFIG_DIR:-/etc/gre-panel}/l2tp"
+L2TP_PORTS="500,4500,1701"
+L2TP_MASK="0x7f000000"
+
+# l2tp_num IF: the number of a Hashem GRE interface (its table, mark and tag).
+l2tp_num() {
+    local n
+    case "$1" in
+        gre-tunnel) echo 1; return 0 ;;
+        gre-t[0-9]*) n="${1#gre-t}"; [[ "$n" =~ ^[0-9]{1,2}$ ]] && ((10#$n <= 60)) && { echo $((10#$n + 1)); return 0; } ;;
+        gre-h[0-9]*) n="${1#gre-h}"; [[ "$n" =~ ^[0-9]{1,2}$ ]] && ((10#$n <= 60)) && { echo $((10#$n + 62)); return 0; } ;;
+    esac
+    return 1
+}
+
+l2tp_ifaces() {
+    ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -E '^gre-(tunnel|t[0-9]+|h[0-9]+)$' | sort -V
+}
+
+# l2tp_role IF: iran | foreign. gre-tN are peers of an Iran hub and gre-hN the
+# extra hubs of a foreign server; the first tunnel goes by its engine.
+l2tp_role() {
+    local d="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
+    case "$1" in
+        gre-t[0-9]*) echo iran; return 0 ;;
+        gre-h[0-9]*) echo foreign; return 0 ;;
+    esac
+    if [[ -f "$d/frpc.service" || -f "$d/backhaul-client.service" ]]; then echo foreign
+    elif [[ -f "$d/frps.service" || -f "$d/backhaul-server.service" ]]; then echo iran
+    else return 1; fi
+}
+
+# l2tp_inner IF: "OWN PEER", the two inner addresses.
+l2tp_inner() {
+    local own peer a
+    own=$(ip -o -4 addr show dev "$1" 2>/dev/null | awk '{print $4; exit}'); own="${own%%/*}"
+    [[ -n "$own" ]] || return 1
+    peer=$(ip -4 route show dev "$1" 2>/dev/null | awk '$1 ~ /^[0-9.]+$/ {print $1; exit}')
+    if [[ -z "$peer" ]]; then
+        a="${own##*.}"; if ((a % 4 == 1)); then a=$((a + 1)); else a=$((a - 1)); fi
+        peer="${own%.*}.$a"
+    fi
+    echo "$own $peer"
+}
+
+# l2tp_main4: the IPv4 an L2TP service of this server uses (its default route's).
+l2tp_main4() { ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) if ($i == "src") {print $(i+1); exit}}'; }
+
+# l2tp_listeners: the programs on this server's own L2TP/IPsec ports.
+l2tp_listeners() {
+    ss -Hlunp 2>/dev/null | awk '$4 ~ /:(500|4500|1701)$/' | grep -oE '"[^"]+"' | tr -d '"' | sort -u
+}
+
+# l2tp_docker: the L2TP server is a container with published ports. Docker then
+# delivers to it, whatever address of this server the packet came for.
+l2tp_docker() {
+    l2tp_listeners | grep -qx docker-proxy && return 0
+    command -v iptables >/dev/null 2>&1 && iptables -w 5 -t nat -S DOCKER 2>/dev/null | grep -qE -- '-p udp .*--dport 4500 .*-j DNAT'
+}
+
+# l2tp_target OWN: where the foreign server delivers: docker, or an address.
+l2tp_target() {
+    local m
+    if l2tp_docker; then echo docker; else m=$(l2tp_main4); echo "${m:-$1}"; fi
+}
+
+l2tp_fw() { # l2tp_fw add|del IF N ROLE
+    local op="$1" dev="$2" tag="hashem-l2tp-$3" r chain
+    local -a rules=("INPUT -i $dev") m
+    [[ "$4" == iran ]] && rules=("FORWARD -i $dev" "FORWARD -o $dev")
+    command -v iptables >/dev/null 2>&1 || return 0
+    for r in "${rules[@]}"; do
+        chain="${r%% *}"
+        read -ra m <<<"${r#* } -p udp -m multiport --ports $L2TP_PORTS -m comment --comment $tag -j ACCEPT"
+        while iptables -w 5 -D "$chain" "${m[@]}" 2>/dev/null; do :; done
+        [[ "$op" == add ]] && iptables -w 5 -I "$chain" 1 "${m[@]}" 2>/dev/null
+    done
+    return 0
+}
+
+# l2tp_rules IF N ROLE OWN PEER TARGET: the nft file of one interface. The
+# connections are tracked in a zone of their own: a user who was trying before
+# it was turned on (or off) would otherwise stay on the way first tracked.
+l2tp_rules() {
+    local t="hashem_l2tp_$2" p="{ ${L2TP_PORTS//,/, } }" keep="0x80ffffff" mark
+    printf -v mark '0x%02x000000' "$2"
+    printf 'table ip %s\ndelete table ip %s\ntable ip %s {\n' "$t" "$t" "$t"
+    local from="iifname \"$1\""
+    [[ "$3" == iran ]] && from="iifname != \"$1\" fib daddr type local"
+    cat <<EOF
+  chain zone {
+    type filter hook prerouting priority raw; policy accept;
+    $from udp dport $p ct original zone set $((28000 + $2))
+  }
+EOF
+    if [[ "$3" == iran ]]; then
+        cat <<EOF
+  chain pre {
+    type nat hook prerouting priority dstnat - 7; policy accept;
+    $from udp dport $p counter dnat to $5
+  }
+  chain post {
+    type nat hook postrouting priority srcnat - 7; policy accept;
+    oifname "$1" ip daddr $5 udp dport $p snat to ip saddr
+  }
+}
+EOF
+    else
+        local to="dnat to $6"
+        [[ "$6" == docker ]] && to='return comment "docker"'
+        cat <<EOF
+  chain mark_in {
+    type filter hook prerouting priority mangle; policy accept;
+    iifname "$1" udp dport $p counter ct mark set ct mark and $keep or $mark
+    iifname != "$1" ct direction reply ct mark and $L2TP_MASK == $mark meta mark set meta mark and $keep or $mark
+  }
+  chain pre {
+    type nat hook prerouting priority dstnat - 7; policy accept;
+    iifname "$1" ip daddr $4 udp dport $p $to
+  }
+  chain back {
+    type route hook output priority mangle; policy accept;
+    ct mark and $L2TP_MASK == $mark meta mark set meta mark and $keep or $mark
+  }
+}
+EOF
+    fi
+}
+
+# l2tp_apply IF: builds everything for an interface that has it on; running it
+# again replaces it. Does nothing for the others.
+l2tp_apply() {
+    local dev="$1" n role own peer main mark err
+    [[ -f "$L2TP_DIR/$dev" ]] || return 0
+    n=$(l2tp_num "$dev") || return 1
+    role=$(cat "$L2TP_DIR/$dev")
+    read -r own peer <<<"$(l2tp_inner "$dev")"
+    [[ -n "$peer" ]] || { echo "the interface $dev has no address yet"; return 1; }
+    main=$(l2tp_target "$own")
+    command -v nft >/dev/null 2>&1 || { echo "nftables (nft) is not installed"; return 1; }
+    err=$(l2tp_rules "$dev" "$n" "$role" "$own" "$peer" "$main" | nft -f - 2>&1) || { echo "nft: $err"; return 1; }
+    if [[ "$role" == iran ]]; then
+        sysctl -qw net.ipv4.ip_forward=1 >/dev/null 2>&1
+    else
+        printf -v mark '0x%02x000000' "$n"
+        # users' packets come in with their own address, whose route is not the tunnel
+        sysctl -qw "net.ipv4.conf.$dev.rp_filter=2" >/dev/null 2>&1
+        ip route replace default dev "$dev" table $((28000 + n)) || { echo "the route into $dev was refused"; return 1; }
+        while ip rule del table $((28000 + n)) 2>/dev/null; do :; done
+        ip rule add fwmark "$mark/$L2TP_MASK" table $((28000 + n)) priority $((28000 + n)) || { echo "the routing rule was refused"; return 1; }
+    fi
+    l2tp_fw add "$dev" "$n" "$role"
+}
+
+# l2tp_drop IF: takes everything of an interface away, also when it is gone.
+l2tp_drop() {
+    local dev="${1:?}" n role
+    n=$(l2tp_num "$dev") || return 1
+    role=$(cat "$L2TP_DIR/$dev" 2>/dev/null)
+    rm -f "${L2TP_DIR:?}/${dev:?}"
+    nft delete table ip "hashem_l2tp_$n" 2>/dev/null
+    while ip rule del table $((28000 + n)) 2>/dev/null; do :; done
+    ip route flush table $((28000 + n)) 2>/dev/null
+    [[ "$role" == foreign ]] || l2tp_fw del "$dev" "$n" iran
+    [[ "$role" == iran ]] || l2tp_fw del "$dev" "$n" foreign
+    rmdir "${L2TP_DIR:?}" 2>/dev/null
+    return 0
+}
+
+# l2tp_sweep [all]: drops it for tunnels that were removed (all: every one).
+l2tp_sweep() {
+    local f d="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
+    for f in "$L2TP_DIR"/gre-*; do
+        [[ -f "$f" ]] || continue
+        [[ "${1:-}" != all && -f "$d/${f##*/}.service" ]] || l2tp_drop "${f##*/}"
+    done
+    return 0
+}
+
+# l2tp_live IF: is everything in place? (a firewall reload or an interface
+# made again can take a part away)
+l2tp_live() {
+    local n role own peer main want
+    n=$(l2tp_num "$1") || return 1
+    role=$(cat "$L2TP_DIR/$1" 2>/dev/null)
+    read -r own peer <<<"$(l2tp_inner "$1")"
+    [[ -n "$peer" ]] || return 1
+    want="dnat to $peer"
+    if [[ "$role" == foreign ]]; then
+        main=$(l2tp_target "$own"); want="dnat to $main"
+        [[ "$main" == docker ]] && want='comment "docker"'
+    fi
+    nft list table ip "hashem_l2tp_$n" 2>/dev/null | grep -qE "$want\$" || return 1
+    if command -v iptables >/dev/null 2>&1; then
+        iptables -w 5 -S 2>/dev/null | grep -qE -- "hashem-l2tp-$n( |\")" || return 1
+    fi
+    [[ "$role" == iran ]] && return 0
+    ip route show table $((28000 + n)) 2>/dev/null | grep -q "dev $1" && ip rule show 2>/dev/null | grep -q "^$((28000 + n)):"
+}
+
+# l2tp_ensure: the watchdog's check; repairs what is missing, silent when fine.
+l2tp_ensure() {
+    local f dev
+    [[ -d "$L2TP_DIR" ]] || return 0
+    l2tp_sweep
+    for f in "$L2TP_DIR"/gre-*; do
+        [[ -f "$f" ]] || continue
+        dev="${f##*/}"
+        ip link show "$dev" >/dev/null 2>&1 || continue
+        l2tp_live "$dev" || l2tp_apply "$dev" >/dev/null
+    done
+    return 0
+}
+
+l2tp_status() {
+    local dev role n on live pk srv peer
+    srv=$(l2tp_listeners | grep -vE '^(frps|frpc|backhaul.*)$' | paste -sd, -)
+    [[ -z "$srv" ]] && l2tp_docker && srv=docker # published without a docker-proxy process
+    for dev in $(l2tp_ifaces); do
+        n=$(l2tp_num "$dev") || continue
+        on=0 live=0 pk=0
+        role=$(cat "$L2TP_DIR/$dev" 2>/dev/null || l2tp_role "$dev") || continue
+        if [[ -f "$L2TP_DIR/$dev" ]]; then
+            on=1; l2tp_live "$dev" && live=1
+            pk=$(nft list table ip "hashem_l2tp_$n" 2>/dev/null | grep -oE 'counter packets [0-9]+' | awk '{s+=$3} END {print s+0}')
+        fi
+        read -r _ peer <<<"$(l2tp_inner "$dev")"
+        echo "if=$dev role=$role on=$on live=$live peer=${peer:--} packets=$pk server=${srv:--}"
+    done
+}
+
+cli_l2tp() {
+    local op="${1:-status}" dev="${2:-}" role other err
+    case "$op" in
+        status) l2tp_status; return 0 ;;
+        ensure) l2tp_ensure; return 0 ;;
+        on|off) ;;
+        *) echo "Usage: hashem l2tp [status | on [IFACE] | off [IFACE]]"; return 1 ;;
+    esac
+    [[ $EUID -eq 0 ]] || { echo "[!] run this as root"; return 1; }
+    if [[ -z "$dev" ]]; then
+        if [[ "$op" == off ]]; then dev=$(ls "$L2TP_DIR" 2>/dev/null); else dev=$(l2tp_ifaces); fi
+        if [[ -z "$dev" ]]; then
+            [[ "$op" == off ]] && return 0
+            echo "[!] there is no GRE tunnel on this server; L2TP pass-through needs one"; return 1
+        fi
+        [[ "$dev" != *$'\n'* ]] || { echo "[!] more than one GRE tunnel, name one of: ${dev//$'\n'/ }"; return 1; }
+    fi
+    l2tp_num "$dev" >/dev/null || { echo "[!] $dev is not a GRE tunnel of Hashem"; return 1; }
+    if [[ "$op" == off ]]; then
+        l2tp_drop "$dev"; reserve_service_ports
+        echo "[OK] L2TP pass-through is off on $dev."; return 0
+    fi
+    ip link show "$dev" >/dev/null 2>&1 || { echo "[!] the interface $dev is not up"; return 1; }
+    role=$(l2tp_role "$dev") || { echo "[!] cannot tell whether this is the Iran or the foreign side of $dev"; return 1; }
+    if [[ "$role" == iran ]]; then
+        # this server's own VPN would lose its users to the tunnel
+        other=$(l2tp_listeners | grep -E '^(charon|pluto|racoon|iked|xl2tpd|vpnserver|vpnbridge|accel-pppd)' | paste -sd, -)
+        [[ -z "$other" ]] || { echo "[!] this server runs an L2TP/IPsec service of its own ($other); its users would be sent into the tunnel. Stop it first"; return 1; }
+        # the ports of one address go to one foreign server
+        for other in "$L2TP_DIR"/gre-*; do
+            [[ -f "$other" && "${other##*/}" != "$dev" ]] && l2tp_drop "${other##*/}"
+        done
+    fi
+    mkdir -p "$L2TP_DIR" && echo "$role" >"$L2TP_DIR/$dev" || return 1
+    if ! err=$(l2tp_apply "$dev" 2>&1); then
+        l2tp_drop "$dev"
+        echo "[!] $err"; return 1
+    fi
+    reserve_service_ports # 1701 and 4500 are never a local program's outgoing port
+    echo "[OK] L2TP pass-through is on for $dev ($role side). It works once it is on at both servers."
+}
+# A standalone link beside the existing tunnels. Only state.json is durable:
+# refresh the route, neighbor and scoped firewall rules on each systemd start.
+RAKET_DIR="$PANEL_CONFIG_DIR/raket"
+RAKET_CORE=/usr/local/lib/hashem/raket/raket
+RAKET_UNIT=hashem-raket.service
+RAKET_SERVICE="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}/$RAKET_UNIT"
+RAKET_VERSION=v1.0.0
+
+raket_install() (
+    local arch want tmp
+    detect_arch
+    case "$FRP_ARCH" in
+        amd64) arch=amd64; want=07cdd65b43156d3b66bfb437643f5a9811693a92bd9bfb5f1bbdfd1a11afdc5d ;;
+        arm64) arch=arm64; want=9ef0281cc03e81c32bae15aaa2655ff9f7ddae2d135afcba9410562da96a0044 ;;
+        arm) arch=arm32; want=326761390df71e672cd39ad975a3ecd521ebd1eb2c5e7bd7ee0ecfa45d2f6390 ;;
+        *) return 1 ;;
+    esac
+    tmp=$(mktemp -d) || return 1
+    trap 'rm -rf "$tmp"' EXIT
+    download_with_fallback "$tmp/core.tgz" "https://github.com/pdnczone/hashem-panel/releases/download/raket-$RAKET_VERSION/raket-linux-$arch-$RAKET_VERSION.tar.gz" 90 >&2 &&
+        printf '%s  %s\n' "$want" "$tmp/core.tgz" | sha256sum -c - >&2 &&
+        tar -xzf "$tmp/core.tgz" -C "$tmp" "raket_linux_$arch" &&
+        mkdir -p "${RAKET_CORE%/*}" &&
+        install -m 0755 "$tmp/raket_linux_$arch" "$RAKET_CORE.new" &&
+        mv -f "$RAKET_CORE.new" "$RAKET_CORE" || { echo "E-RK-04: raket download or verification failed" >&2; return 1; }
+)
+
+# fd 3 keeps the setup bundle and JSON options (incl. SOCKS5 password) out of
+# argv, the journal, env and shell history.
+raket_config() {
+    python3 -I - "$RAKET_DIR" "$@" 3<&0 <<'PY'
+import base64, ipaddress, json, os, re, secrets, subprocess, sys
+from pathlib import Path
+
+os.umask(0o077)
+root, action, *args = sys.argv[1:]
+state, config, rules = (Path(root)/n for n in ('state.json','config.yaml','rules.json'))
+
+BLOCKS = {
+    'aes-128-gcm','aes','aes-128','aes-192','salsa20','blowfish',
+    'twofish','cast5','3des','tea','xtea','xor','sm4','none',
+}
+MODES = {'normal','fast','fast2','fast3','manual'}
+LOG_LEVELS = {'none','debug','info','warn','error','fatal'}
+
+# Live-benchmarked defaults for raket v1.0.0 (zero-CGo AF_PACKET batched recvmmsg/sendmmsg):
+# max_speed (conn=8, handshake=true, dscp=0, 16MB/8MB/16MB) hit 357 Mbps DL / 176 Mbps UL / 310 Mbps @c=60 (0% err).
+PRESETS = {
+    'max_speed': dict(
+        conn=8, mode='manual', nodelay=1, interval=10, resend=2,
+        nocongestion=1, wdelay=True, acknodelay=False, mtu=1400,
+        rcvwnd=4096, sndwnd=4096, block='aes-128-gcm',
+        smuxbuf=16777216, streambuf=8388608, sockbuf=16777216,
+        smuxkalive=2, smuxktimeout=8, dshard=0, pshard=0,
+        local_flag=['PA'], remote_flag=['PA'], dscp=0, handshake=True, log_level='warn',
+    ),
+    'gaming': dict(
+        conn=4, mode='manual', nodelay=1, interval=10, resend=2,
+        nocongestion=1, wdelay=False, acknodelay=True, mtu=1350,
+        rcvwnd=2048, sndwnd=2048, block='aes-128-gcm',
+        smuxbuf=8388608, streambuf=4194304, sockbuf=8388608,
+        smuxkalive=2, smuxktimeout=8, dshard=0, pshard=0,
+        local_flag=['PA'], remote_flag=['PA'], dscp=0, handshake=True, log_level='warn',
+    ),
+    'balanced': dict(
+        conn=4, mode='fast3', nodelay=1, interval=10, resend=2,
+        nocongestion=1, wdelay=False, acknodelay=True, mtu=1400,
+        rcvwnd=2048, sndwnd=2048, block='aes-128-gcm',
+        smuxbuf=8388608, streambuf=4194304, sockbuf=8388608,
+        smuxkalive=2, smuxktimeout=8, dshard=0, pshard=0,
+        local_flag=['PA'], remote_flag=['PA'], dscp=0, handshake=True, log_level='warn',
+    ),
+    'anti_loss': dict(
+        conn=4, mode='manual', nodelay=1, interval=10, resend=2,
+        nocongestion=1, wdelay=True, acknodelay=False, mtu=1350,
+        rcvwnd=2048, sndwnd=2048, block='aes-128-gcm',
+        smuxbuf=8388608, streambuf=4194304, sockbuf=8388608,
+        smuxkalive=2, smuxktimeout=8, dshard=10, pshard=3,
+        local_flag=['PA'], remote_flag=['PA'], dscp=0, handshake=True, log_level='warn',
+    ),
+    'low_ram': dict(
+        conn=2, mode='fast3', nodelay=1, interval=20, resend=2,
+        nocongestion=1, wdelay=True, acknodelay=False, mtu=1350,
+        rcvwnd=1024, sndwnd=1024, block='aes-128-gcm',
+        smuxbuf=4194304, streambuf=2097152, sockbuf=4194304,
+        smuxkalive=2, smuxktimeout=8, dshard=0, pshard=0,
+        local_flag=['PA'], remote_flag=['PA'], dscp=0, handshake=True, log_level='warn',
+    ),
+}
+
+WIRE_KEYS = (
+    'preset','conn','mode','nodelay','interval','resend','nocongestion',
+    'wdelay','acknodelay','mtu','rcvwnd','sndwnd','block',
+    'smuxbuf','streambuf','sockbuf','smuxkalive','smuxktimeout',
+    'dshard','pshard','local_flag','remote_flag','dscp','handshake',
+)
+
+def save(path, data):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(data)
+    tmp.replace(path)
+
+def fail(code, msg):
+    sys.exit('E-RK-0%d: %s' % (code, msg))
+
+def ip4(addr):
+    ip = ipaddress.IPv4Address(addr)
+    if ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_link_local or ip.is_reserved:
+        fail(1, 'invalid IPv4')
+    return str(ip)
+
+def port(s):
+    if not re.fullmatch('[1-9][0-9]{0,4}', str(s)) or int(s) > 65535:
+        fail(1, 'invalid port')
+    return int(s)
+
+def clamp_int(val, lo, hi, name):
+    if isinstance(val, bool) or not isinstance(val, (int, float, str)):
+        fail(1, 'invalid ' + name)
+    s = str(val).strip()
+    if not re.fullmatch('-?[0-9]+', s):
+        fail(1, 'invalid ' + name)
+    n = int(s)
+    if not (lo <= n <= hi):
+        fail(1, '%s must be %d-%d' % (name, lo, hi))
+    return n
+
+def as_bool(val, name):
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int) and val in (0, 1):
+        return bool(val)
+    fail(1, 'invalid ' + name)
+
+def clean_flags(val, name):
+    if isinstance(val, str):
+        items = [x.strip().upper() for x in val.split(',') if x.strip()]
+    elif isinstance(val, list):
+        items = [str(x).strip().upper() for x in val if str(x).strip()]
+    else:
+        fail(1, 'invalid ' + name)
+    if not items or len(items) > 8:
+        fail(1, 'invalid ' + name)
+    for f in items:
+        if not re.fullmatch('[SAPFRUEC]{1,6}', f):
+            fail(1, 'invalid TCP flag in ' + name)
+    return items
+
+def clean_cred(val, name):
+    s = str(val or '')
+    if len(s) > 64 or any(ord(c) < 32 or ord(c) == 127 or c in '"\'\\' for c in s):
+        fail(1, 'invalid ' + name)
+    return s
+
+def clean_socks5_listen(val):
+    s = str(val or '').strip()
+    if not s:
+        return '', 0
+    if ':' not in s:
+        fail(1, 'socks5_listen must be IP:PORT')
+    host, raw_p = s.rsplit(':', 1)
+    ip = ipaddress.IPv4Address(host)
+    if ip.is_multicast or ip.is_reserved:
+        fail(1, 'invalid socks5_listen IP')
+    p = port(raw_p)
+    return '%s:%d' % (str(ip), p), p
+
+def ystr(s):
+    return '"' + str(s).replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+def normalize_opts(raw, base=None):
+    preset = str((raw or {}).get('preset') or (base or {}).get('preset') or 'max_speed').strip().lower()
+    if preset not in PRESETS and preset != 'custom':
+        fail(1, 'invalid preset')
+    out = dict(PRESETS.get(preset, PRESETS['max_speed']))
+    out['preset'] = preset
+    if base:
+        for k in WIRE_KEYS + ('log_level','socks5_listen','socks5_user','socks5_pass'):
+            if k in base and k != 'preset' and (raw is None or k not in raw):
+                out[k] = base[k]
+    if raw:
+        if 'conn' in raw and raw['conn'] not in (None, ''):
+            out['conn'] = clamp_int(raw['conn'], 1, 256, 'conn')
+        if 'mode' in raw and raw['mode'] not in (None, ''):
+            m = str(raw['mode']).strip().lower()
+            if m not in MODES:
+                fail(1, 'invalid KCP mode')
+            out['mode'] = m
+        if 'nodelay' in raw and raw['nodelay'] not in (None, ''):
+            out['nodelay'] = clamp_int(raw['nodelay'], 0, 1, 'nodelay')
+        if 'interval' in raw and raw['interval'] not in (None, ''):
+            out['interval'] = clamp_int(raw['interval'], 10, 5000, 'interval')
+        if 'resend' in raw and raw['resend'] not in (None, ''):
+            out['resend'] = clamp_int(raw['resend'], 0, 2, 'resend')
+        if 'nocongestion' in raw and raw['nocongestion'] not in (None, ''):
+            out['nocongestion'] = clamp_int(raw['nocongestion'], 0, 1, 'nocongestion')
+        if 'wdelay' in raw and raw['wdelay'] is not None:
+            out['wdelay'] = as_bool(raw['wdelay'], 'wdelay')
+        if 'acknodelay' in raw and raw['acknodelay'] is not None:
+            out['acknodelay'] = as_bool(raw['acknodelay'], 'acknodelay')
+        if 'mtu' in raw and raw['mtu'] not in (None, ''):
+            out['mtu'] = clamp_int(raw['mtu'], 500, 1500, 'mtu')
+        if 'rcvwnd' in raw and raw['rcvwnd'] not in (None, ''):
+            out['rcvwnd'] = clamp_int(raw['rcvwnd'], 64, 16384, 'rcvwnd')
+        if 'sndwnd' in raw and raw['sndwnd'] not in (None, ''):
+            out['sndwnd'] = clamp_int(raw['sndwnd'], 64, 16384, 'sndwnd')
+        if 'block' in raw and raw['block'] not in (None, ''):
+            bl = str(raw['block']).strip().lower()
+            if bl not in BLOCKS:
+                fail(1, 'invalid encryption block')
+            out['block'] = bl
+        if 'smuxbuf' in raw and raw['smuxbuf'] not in (None, ''):
+            out['smuxbuf'] = clamp_int(raw['smuxbuf'], 65536, 67108864, 'smuxbuf')
+        if 'streambuf' in raw and raw['streambuf'] not in (None, ''):
+            out['streambuf'] = clamp_int(raw['streambuf'], 65536, 67108864, 'streambuf')
+        if 'sockbuf' in raw and raw['sockbuf'] not in (None, ''):
+            out['sockbuf'] = clamp_int(raw['sockbuf'], 65536, 67108864, 'sockbuf')
+        if 'smuxkalive' in raw and raw['smuxkalive'] not in (None, ''):
+            out['smuxkalive'] = clamp_int(raw['smuxkalive'], 1, 60, 'smuxkalive')
+        if 'smuxktimeout' in raw and raw['smuxktimeout'] not in (None, ''):
+            out['smuxktimeout'] = clamp_int(raw['smuxktimeout'], 2, 120, 'smuxktimeout')
+        if 'dshard' in raw and raw['dshard'] not in (None, ''):
+            out['dshard'] = clamp_int(raw['dshard'], 0, 128, 'dshard')
+        if 'pshard' in raw and raw['pshard'] not in (None, ''):
+            out['pshard'] = clamp_int(raw['pshard'], 0, 128, 'pshard')
+        if 'local_flag' in raw and raw['local_flag'] not in (None, '', []):
+            out['local_flag'] = clean_flags(raw['local_flag'], 'local_flag')
+        if 'remote_flag' in raw and raw['remote_flag'] not in (None, '', []):
+            out['remote_flag'] = clean_flags(raw['remote_flag'], 'remote_flag')
+        if 'dscp' in raw and raw['dscp'] not in (None, ''):
+            out['dscp'] = clamp_int(raw['dscp'], 0, 63, 'dscp')
+        if 'handshake' in raw and raw['handshake'] is not None:
+            out['handshake'] = as_bool(raw['handshake'], 'handshake')
+        if 'log_level' in raw and raw['log_level'] not in (None, ''):
+            ll = str(raw['log_level']).strip().lower()
+            if ll not in LOG_LEVELS:
+                fail(1, 'invalid log_level')
+            out['log_level'] = ll
+        if 'socks5_listen' in raw:
+            sl, _ = clean_socks5_listen(raw['socks5_listen'])
+            out['socks5_listen'] = sl
+        if 'socks5_user' in raw:
+            out['socks5_user'] = clean_cred(raw['socks5_user'], 'socks5_user')
+        if 'socks5_pass' in raw and raw['socks5_pass'] is not None:
+            # On update, empty string keeps existing password unless clear_socks5_pass is true.
+            if raw.get('clear_socks5_pass'):
+                out['socks5_pass'] = ''
+            elif str(raw['socks5_pass']) != '':
+                out['socks5_pass'] = clean_cred(raw['socks5_pass'], 'socks5_pass')
+            elif base and base.get('socks5_pass'):
+                out['socks5_pass'] = base['socks5_pass']
+            else:
+                out['socks5_pass'] = ''
+    if out['smuxktimeout'] <= out['smuxkalive']:
+        fail(1, 'smuxktimeout must be greater than smuxkalive')
+    if out['dshard'] + out['pshard'] > 255:
+        fail(1, 'dshard + pshard must be <= 255')
+    if (out['dshard'] > 0) != (out['pshard'] > 0):
+        fail(1, 'set both dshard and pshard or keep both 0')
+    out.setdefault('socks5_listen', '')
+    out.setdefault('socks5_user', '')
+    out.setdefault('socks5_pass', '')
+    return out
+
+def encode_bundle(d):
+    wire = {k: d[k] for k in WIRE_KEYS if k in d}
+    blob = base64.urlsafe_b64encode(json.dumps(wire, separators=(',', ':')).encode()).decode().rstrip('=')
+    return 'rk1_%s_%d_%s_%s' % (ip4(d['hub']), port(d['port']), d['key'], blob)
+
+def decode_bundle(text):
+    parts = text.strip().split('_')
+    if len(parts) not in (4, 5) or parts[0] not in ('rk1', 'pq1'):
+        fail(1, 'invalid bundle')
+    _, hub, raw, key = parts[:4]
+    opts = {}
+    if len(parts) == 5:
+        pad = '=' * (-len(parts[4]) % 4)
+        try:
+            decoded = base64.urlsafe_b64decode((parts[4] + pad).encode())
+            if len(decoded) > 2048:
+                fail(1, 'bundle options too large')
+            opts = json.loads(decoded.decode())
+            if not isinstance(opts, dict):
+                fail(1, 'invalid bundle options')
+        except Exception:
+            fail(1, 'invalid bundle options')
+    return hub, raw, key, opts
+
+def read_fd3(limit=4096):
+    try:
+        if os.isatty(3):
+            return ''
+    except OSError:
+        return ''
+    try:
+        return os.fdopen(3).read(limit).strip()
+    except OSError:
+        return ''
+
+def free(p, proto, raw=False):
+    # A previous forward may still have TIME_WAIT sockets on quick restarts.
+    flags = '-Hln' if proto=='tcp' and not raw else '-Han'
+    if subprocess.check_output(['ss',flags+proto[0], '( sport = :%d )' % p]).strip():
+        fail(2, '%s/%s is in use' % (p,proto))
+
+def field(line, name):
+    parts = line.split()
+    return parts[parts.index(name)+1] if name in parts else ''
+
+def network(peer):
+    route = subprocess.check_output(['ip','-4','route','get',peer], text=True)
+    dev, src = field(route,'dev'), field(route,'src')
+    if not re.fullmatch('[a-zA-Z0-9_.-]{1,15}', dev) or not src:
+        fail(3,'no IPv4 route')
+    # A routed VPS can have a link-local next hop even with a public IP.
+    gateway = str(ipaddress.IPv4Address(field(route,'via') or peer))
+    for attempt in range(2):
+        neigh = subprocess.check_output(['ip','-4','neigh','show','to',gateway,'dev',dev], text=True)
+        mac = field(neigh,'lladdr')
+        if re.fullmatch('(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}',mac) and mac!='00:00:00:00:00:00' and not int(mac[:2],16)&1 and not {'FAILED','INCOMPLETE'}.intersection(neigh.split()):
+            return dev, ip4(src), mac
+        if not attempt:
+            subprocess.run(['ping','-4','-I',dev,'-c','1','-W','1',gateway], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    fail(3,'cannot resolve gateway MAC on '+dev)
+
+def firewall(fields, add):
+    # rules of the engine's first name, on servers that installed it then
+    tag = 'hashem-paqet' if state.parent.name == 'paqet' else 'hashem-raket'
+    peer, local, dev, p = fields
+    inbound = ['-i',dev,'-s',peer,'-d',local,'--dport',str(p)]
+    outbound = ['-o',dev,'-s',local,'-d',peer,'--sport',str(p)]
+    for table, chain, match, target in [
+        ('raw','PREROUTING',inbound,'NOTRACK'),
+        ('raw','OUTPUT',outbound,'NOTRACK'),
+        ('mangle','OUTPUT',outbound+['--tcp-flags','RST','RST'],'DROP')]:
+        cmd = ['iptables','-w','5','-t',table]
+        spec = [chain,'-p','tcp']+match+['-m','comment','--comment',tag,'-j',target]
+        while True:
+            status = subprocess.run(cmd+['-C']+spec, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            if status not in (0,1):
+                fail(5,'cannot inspect '+table)
+            if add:
+                if status:
+                    subprocess.check_call(cmd+['-A']+spec)
+                break
+            if status:
+                # Exit 1 can also mean that the entire table is inaccessible.
+                subprocess.check_call(cmd+['-S',chain], stdout=subprocess.DEVNULL)
+                break
+            subprocess.check_call(cmd+['-D']+spec)
+
+def cleanup():
+    if rules.exists():
+        firewall(json.loads(rules.read_text()),False)
+        rules.unlink()
+
+def parse_ports(text):
+    out = set()
+    for part in text.replace('\n', ' ').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        if '-' in part:
+            a, b = part.split('-', 1)
+            out.update(range(int(a), int(b) + 1))
+        else:
+            out.add(int(part))
+    return out
+
+def format_ports(nums):
+    if not nums:
+        return ''
+    s = sorted(nums)
+    ranges = []
+    start = prev = s[0]
+    for n in s[1:]:
+        if n == prev + 1:
+            prev = n
+        else:
+            ranges.append(str(start) if start == prev else f'{start}-{prev}')
+            start = prev = n
+    ranges.append(str(start) if start == prev else f'{start}-{prev}')
+    return ','.join(ranges)
+
+def reserve_control_port(p):
+    # If p falls inside ip_local_port_range (e.g. after older Optimize Network set
+    # 1024-65535, or user chose >=10000), reserve it in ip_local_reserved_ports
+    # instead of failing with a confusing E-RK-02.
+    eph = Path('/proc/sys/net/ipv4/ip_local_port_range')
+    if not eph.exists():
+        return
+    low, high = map(int, eph.read_text().split())
+    if not (low <= p <= high):
+        return
+    res_path = Path('/proc/sys/net/ipv4/ip_local_reserved_ports')
+    if not res_path.exists():
+        fail(2, 'choose a port outside the ephemeral range')
+    existing = parse_ports(res_path.read_text())
+    if p in existing:
+        return
+    existing.add(p)
+    formatted = format_ports(existing)
+    try:
+        res_path.write_text(formatted + '\n')
+    except OSError:
+        fail(2, 'cannot reserve port %d outside ephemeral range %d-%d' % (p, low, high))
+    conf_dir = Path('/etc/sysctl.d')
+    if conf_dir.is_dir():
+        try:
+            conf = conf_dir / '99-hashem-raket.conf'
+            save(conf, '# Managed by Hashem raket\nnet.ipv4.ip_local_reserved_ports = %s\n' % format_ports(existing))
+        except OSError:
+            pass
+
+def render_yaml(d, role, peer, p, key, dev, local, mac):
+    lines = [
+        'role: ' + role,
+        'log:',
+        '  level: ' + d['log_level'],
+    ]
+    if role == 'server':
+        lines += ['listen:', '  addr: ":%d"' % p]
+    else:
+        lines += ['server:', '  addr: "%s:%d"' % (peer, p)]
+        if d.get('socks5_listen'):
+            lines += [
+                'socks5:',
+                '  - listen: ' + ystr(d['socks5_listen']),
+                '    username: ' + ystr(d.get('socks5_user', '')),
+                '    password: ' + ystr(d.get('socks5_pass', '')),
+            ]
+        ports_str = (d.get('ports') or '').strip()
+        if ports_str:
+            proto = d['protocol']
+            seen = set()
+            lines.append('forward:')
+            for item in ports_str.split(','):
+                item = item.strip()
+                if not item:
+                    continue
+                parts = item.split('=')
+                src, dst = port(parts[0]), port(parts[-1])
+                if len(parts) > 2 or src in seen or dst == p or len(seen) >= 128:
+                    fail(1, 'duplicate port, invalid mapping or target equals control port')
+                seen.add(src)
+                for protocol in (('tcp', 'udp') if proto == 'both' else (proto,)):
+                    if action != 'update':
+                        free(src, protocol)
+                    lines += [
+                        '  - listen: "0.0.0.0:%d"' % src,
+                        '    target: "127.0.0.1:%d"' % dst,
+                        '    protocol: ' + protocol,
+                    ]
+    lf = '[' + ', '.join(ystr(f) for f in d['local_flag']) + ']'
+    lines += [
+        'network:',
+        '  interface: ' + ystr(dev),
+        '  ipv4:',
+        '    addr: "%s:%d"' % (local, p if role == 'server' else 0),
+        '    router_mac: ' + ystr(mac),
+        '  tcp:',
+        '    local_flag: ' + lf,
+    ]
+    if role == 'client':
+        rf = '[' + ', '.join(ystr(f) for f in d['remote_flag']) + ']'
+        lines.append('    remote_flag: ' + rf)
+    lines += [
+        '    dscp: %d' % int(d.get('dscp', 0)),
+        '    handshake: ' + ('true' if d.get('handshake', True) else 'false'),
+    ]
+    lines += [
+        '  pcap:',
+        '    sockbuf: %d' % d['sockbuf'],
+        'transport:',
+        '  protocol: kcp',
+        '  conn: %d' % d['conn'],
+        '  kcp:',
+        '    mode: ' + ystr(d['mode']),
+    ]
+    if d['mode'] == 'manual':
+        lines += [
+            '    nodelay: %d' % d['nodelay'],
+            '    interval: %d' % d['interval'],
+            '    resend: %d' % d['resend'],
+            '    nocongestion: %d' % d['nocongestion'],
+            '    wdelay: ' + ('true' if d['wdelay'] else 'false'),
+            '    acknodelay: ' + ('true' if d['acknodelay'] else 'false'),
+        ]
+    lines += [
+        '    mtu: %d' % d['mtu'],
+        '    rcvwnd: %d' % d['rcvwnd'],
+        '    sndwnd: %d' % d['sndwnd'],
+        '    block: ' + ystr(d['block']),
+        '    key: ' + ystr(key),
+        '    smuxbuf: %d' % d['smuxbuf'],
+        '    streambuf: %d' % d['streambuf'],
+        '    smuxkalive: %d' % d['smuxkalive'],
+        '    smuxktimeout: %d' % d['smuxktimeout'],
+    ]
+    if d['dshard'] > 0 and d['pshard'] > 0:
+        lines += [
+            '    dshard: %d' % d['dshard'],
+            '    pshard: %d' % d['pshard'],
+        ]
+    return '\n'.join(lines) + '\n'
+
+def run():
+    if action=='cleanup':
+        cleanup()
+        return
+    if action=='iran':
+        foreign, raw, ports, proto, *hub = args
+        if len(hub)>1:
+            fail(1,'unexpected option')
+        raw_in = read_fd3()
+        opts = json.loads(raw_in) if raw_in else {}
+        if not isinstance(opts, dict):
+            fail(1,'invalid options')
+        base = dict(role='client',peer=ip4(foreign),port=raw,ports=ports.strip(),protocol=proto,
+                    hub=hub[0] if hub else '',key=secrets.token_hex(32))
+        norm = normalize_opts(opts)
+        d = {**base, **norm}
+    elif action=='foreign':
+        raw_in = read_fd3(4096)
+        hub, raw, key, opts = decode_bundle(raw_in)
+        base = dict(role='server',peer=ip4(hub),port=raw,key=key)
+        norm = normalize_opts(opts)
+        d = {**base, **norm}
+    elif action=='update':
+        old = json.loads(state.read_text())
+        raw_in = read_fd3()
+        opts = json.loads(raw_in) if raw_in else {}
+        if not isinstance(opts, dict):
+            fail(1,'invalid options')
+        norm = normalize_opts(opts, base=old)
+        d = {**old, **norm}
+        if d['role'] == 'client':
+            if 'ports' in opts and opts['ports'] is not None:
+                d['ports'] = str(opts['ports']).strip()
+            if 'protocol' in opts and opts['protocol'] not in (None, ''):
+                d['protocol'] = str(opts['protocol']).strip().lower()
+    else:
+        old = json.loads(state.read_text())
+        norm = normalize_opts({}, base=old)
+        d = {**old, **norm}
+    role, peer, p, key = d['role'], ip4(d['peer']), port(d['port']), d['key']
+    if role not in ('server','client') or not re.fullmatch('[0-9a-f]{64}',key) or not 1024<=p<=32767:
+        fail(1,'invalid bundle or control port (1024-32767)')
+    if action=='bundle':
+        if role!='client':
+            fail(1,'copy on the Iran hub')
+        print(encode_bundle(d))
+        return
+    if action=='prepare':
+        cleanup()
+    if role=='server':
+        reserve_control_port(p)
+        if action != 'update':
+            free(p,'tcp',raw=True)
+    else:
+        proto = d['protocol']
+        if proto not in ('tcp','udp','both') or len(d.get('ports',''))>2048:
+            fail(1,'expected tcp, udp or both and a port list')
+        if not (d.get('ports') or '').strip() and not d.get('socks5_listen'):
+            fail(1,'specify forwarded ports and/or a SOCKS5 listen address')
+        if action in ('iran','update') and d.get('socks5_listen') and not (d.get('socks5_user') and d.get('socks5_pass')):
+            if not ipaddress.IPv4Address(d['socks5_listen'].rsplit(':',1)[0]).is_loopback:
+                fail(1,'SOCKS5 outside 127.0.0.1 needs a username and a password')
+        if d.get('socks5_listen') and action != 'update':
+            _, sp = clean_socks5_listen(d['socks5_listen'])
+            free(sp, 'tcp')
+    dev, local, mac = network(peer)
+    if role=='client':
+        d['hub'] = ip4(d.get('hub') or local)
+    yaml_text = render_yaml(d, role, peer, p, key, dev, local, mac)
+    save(config, yaml_text)
+    if action in ('iran','foreign','update'):
+        save(state, json.dumps(d))
+    elif role=='server':
+        fields = [peer,local,dev,p]
+        save(rules,json.dumps(fields))
+        try:
+            firewall(fields,True)
+        except BaseException:
+            cleanup()
+            raise
+
+try:
+    run()
+except (ValueError,TypeError,KeyError,IndexError):
+    fail(1,'check IPv4 addresses, ports and setup bundle')
+except (OSError,subprocess.CalledProcessError) as e:
+    fail(5,'check '+str(e.filename if isinstance(e,OSError) else e.cmd[0]))
+PY
+}
+
+raket_owned() {
+    [[ -f "$RAKET_SERVICE" && ! -L "$RAKET_SERVICE" ]] && grep -qx '# Managed by Hashem raket' "$RAKET_SERVICE"
+}
+
+# raket_remove_legacy: the link this engine set up under its first name, paqet.
+# Its unit calls commands that are gone, so it cannot start again.
+raket_remove_legacy() {
+    local svc="${RAKET_SERVICE%/*}/hashem-paqet.service" dir="$PANEL_CONFIG_DIR/paqet"
+    raket_legacy || return 0
+    if [[ -e "$svc" || -L "$svc" ]]; then
+        [[ ! -L "$svc" ]] && grep -qx '# Managed by Hashem paqet' "$svc" || return 1
+        systemctl disable --now hashem-paqet.service >&2 || return 1
+    fi
+    if [[ -f "$dir/rules.json" ]]; then RAKET_DIR="$dir" raket_config cleanup || return 1; fi
+    rm -f "$svc" "$dir"/{config.yaml,state.json} "${RAKET_CORE%/*/*}"/paqet/paqet{,.new} || return 1
+    rmdir "$dir" "${RAKET_CORE%/*/*}/paqet" 2>/dev/null || true
+    systemctl daemon-reload
+}
+
+raket_remove() {
+    [[ -f "$RAKET_SERVICE" || -f "$RAKET_DIR/state.json" || -f "$RAKET_DIR/rules.json" ]] || return 0
+    if [[ -f "$RAKET_SERVICE" ]]; then
+        raket_owned || return 1
+        systemctl disable --now "$RAKET_UNIT" >&2 || return 1
+    fi
+    if [[ -f "$RAKET_DIR/rules.json" ]]; then raket_config cleanup || return 1; fi
+    rm -f "$RAKET_SERVICE" "$RAKET_CORE" "$RAKET_CORE.new" "$RAKET_DIR"/{config.yaml,state.json} /etc/sysctl.d/99-hashem-raket.conf || return 1
+    rmdir "$RAKET_DIR" "${RAKET_CORE%/*}" 2>/dev/null || true
+    systemctl daemon-reload
+}
+
+raket_setup() {
+    if raket_legacy; then
+        echo 'E-RK-02: the old paqet link is still installed, remove it first: hashem raket remove' >&2
+        return 1
+    fi
+    if [[ -L "$RAKET_SERVICE" || -e "$RAKET_SERVICE" || -e "$RAKET_DIR/state.json" || -e "$RAKET_DIR/rules.json" || -e "$RAKET_CORE" ]]; then
+        echo 'E-RK-02: raket already installed, remove it before setup' >&2
+        return 1
+    fi
+    mkdir -p -m 0700 "$RAKET_DIR" || return 1
+    raket_config "$@" || return 1
+    if ! "$PANEL_BIN" raket-check; then
+        rm -f "$RAKET_DIR"/{config.yaml,state.json}
+        return 1
+    fi
+    if ! raket_install; then raket_remove; return 1; fi
+    cat > "$RAKET_SERVICE" <<EOF || { raket_remove; return 1; }
+# Managed by Hashem raket
+[Unit]
+Description=Hashem raket
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+UMask=0077
+ExecStartPre=$HASHEM_BIN paqet prepare
+ExecStart=$RAKET_CORE run -c $RAKET_DIR/config.yaml
+ExecStopPost=$HASHEM_BIN paqet cleanup
+ExecStartPost=/bin/sleep 1
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    if ! systemctl daemon-reload || ! systemctl enable --now "$RAKET_UNIT" >&2 || ! systemctl is-active --quiet "$RAKET_UNIT"; then
+        echo 'E-RK-05: raket failed to start, check journalctl -u hashem-raket' >&2
+        raket_remove
+        return 1
+    fi
+    if [[ "$1" == iran ]]; then raket_config bundle; fi
+}
+
+raket_update() {
+    [[ -f "$RAKET_DIR/state.json" ]] || { echo 'E-RK-05: raket is not installed' >&2; return 1; }
+    raket_owned || { echo 'E-RK-05: raket unit is not managed by Hashem' >&2; return 1; }
+    local bak
+    bak=$(mktemp -d) || return 1
+    cp -a "$RAKET_DIR/state.json" "$bak/state.json"
+    [[ -f "$RAKET_DIR/config.yaml" ]] && cp -a "$RAKET_DIR/config.yaml" "$bak/config.yaml"
+    if ! raket_config update; then
+        cp -a "$bak/state.json" "$RAKET_DIR/state.json"
+        [[ -f "$bak/config.yaml" ]] && cp -a "$bak/config.yaml" "$RAKET_DIR/config.yaml"
+        rm -rf "$bak"
+        return 1
+    fi
+    if ! "$PANEL_BIN" raket-check; then
+        cp -a "$bak/state.json" "$RAKET_DIR/state.json"
+        [[ -f "$bak/config.yaml" ]] && cp -a "$bak/config.yaml" "$RAKET_DIR/config.yaml"
+        rm -rf "$bak"
+        return 1
+    fi
+    if ! systemctl restart "$RAKET_UNIT" >&2 || ! systemctl is-active --quiet "$RAKET_UNIT"; then
+        cp -a "$bak/state.json" "$RAKET_DIR/state.json"
+        [[ -f "$bak/config.yaml" ]] && cp -a "$bak/config.yaml" "$RAKET_DIR/config.yaml"
+        systemctl restart "$RAKET_UNIT" >&2 || true
+        rm -rf "$bak"
+        echo 'E-RK-05: raket failed to restart with new settings, restored previous config' >&2
+        return 1
+    fi
+    rm -rf "$bak"
+}
+
+cli_raket() (
+    local action="${1:-status}"
+    case "$action" in
+        iran|foreign|start|bundle|prepare|update) pro_ok raket raket || return 1 ;;
+        status|stop|remove|logs|cleanup) ;;
+        *) echo "Usage: hashem raket iran FOREIGN_IP PORT PORTS tcp|udp|both [IRAN_IP] | foreign | update | status | bundle | start | stop | logs | remove"; return 1 ;;
+    esac
+    case "$action" in
+        prepare) "$PANEL_BIN" raket-check && raket_config prepare; return $? ;;
+        cleanup) raket_config "$action"; return $? ;;
+        status)
+            if [[ ! -f "$RAKET_DIR/state.json" ]]; then
+                echo "Usage: hashem raket iran FOREIGN_IP PORT PORTS tcp|udp|both [IRAN_IP] | foreign | update | status | bundle | start | stop | logs | remove"
+                return 0
+            fi
+            systemctl status --no-pager "$RAKET_UNIT"; return $? ;;
+        logs) journalctl -u "$RAKET_UNIT" -n 100 --no-pager; return $? ;;
+    esac
+    mkdir -p "$PANEL_CONFIG_DIR" || return 1
+    exec 9>"$PANEL_CONFIG_DIR/raket.lock" || return 1
+    flock -n 9 || { echo 'E-RK-02: raket is busy' >&2; return 1; }
+    case "$action" in
+        iran|foreign)
+            if [[ "$action" == foreign && -t 0 ]]; then
+                local bundle
+                read -rs -p 'Paste the rk1_ bundle: ' bundle || return 1
+                echo >&2
+                raket_setup "$@" <<< "$bundle"
+            else
+                raket_setup "$@"
+            fi ;;
+        update) raket_update ;;
+        bundle) raket_config bundle ;;
+        remove) raket_remove_legacy && raket_remove ;;
+        start|stop) raket_owned || { echo 'E-RK-05: raket is not installed' >&2; return 1; }
+            if [[ "$action" == start ]]; then
+                systemctl enable --now "$RAKET_UNIT" && systemctl is-active --quiet "$RAKET_UNIT"
+            else
+                systemctl disable --now "$RAKET_UNIT" && raket_config cleanup
+            fi ;;
+    esac
+)
+
+cli_paqet() { cli_raket "$@"; }
+raket_legacy() { [[ -e "${RAKET_SERVICE%/*}/hashem-paqet.service" || -f "$PANEL_CONFIG_DIR/paqet/state.json" || -f "$PANEL_CONFIG_DIR/paqet/rules.json" ]]; }
 cli_cluster() {
     local bin="${PANEL_BIN:-/usr/local/bin/gre-panel}"
     if [[ ! -x "$bin" ]]; then
@@ -13429,6 +14528,7 @@ if [[ $# -gt 0 ]]; then
         panel-tls-ip) shift; panel_tls_ip "${1:-}" ;;
         panel-remove-domain|panel-tls-remove) panel_tls_remove ;;
         carrier) shift; cli_carrier "$@" ;;
+        raket|paqet) shift; cli_raket "$@" ;;
         bagher|hashem-bagher|ssh-fwd|sshfwd) shift; cli_bagher "$@" ;;
         license|lic) shift; cli_license "$@" ;;
         cluster|mesh) shift; cli_cluster "$@" ;;
@@ -13465,6 +14565,7 @@ if [[ $# -gt 0 ]]; then
             menu_backhaul ;;
         backhaul-migrate) cli_backhaul_migrate ;;
         spoof|spoof-tunnel) shift; cli_spoof "$@" ;;
+        l2tp) shift; cli_l2tp "$@"; exit $? ;;
         g6fwd|ipv6-gre-forward) shift; cli_g6fwd "$@" ;;
         xray|xray-tunnel) shift; cli_xray "$@" ;;
         remove-tunnel)

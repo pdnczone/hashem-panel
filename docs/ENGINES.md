@@ -2,7 +2,7 @@
 
 Hashem has two independent choices:
 
-1. the **engine** — what relays your traffic (FRP or Backhaul) and whether a GRE link sits underneath;
+1. the **engine** — what relays your traffic (including FRP, Backhaul, Bagher and Raket) and whether a GRE link sits underneath;
 2. the **carrier** — how the GRE packets cross the internet (only for engines that use GRE).
 
 ## Engines
@@ -26,6 +26,8 @@ Backhaul is **one engine** in the panel's Setup tab and in `hashem backhaul`: "w
 **Backhaul without GRE** makes no GRE interface at all. Use it when IP protocol 47 is blocked for good between your two servers: no GRE unit, no GRE warnings in the panel, no watchdog repairs of a GRE that cannot work. Its setup bundles are the `bh1_` strings.
 
 **Bagher** [PRO] is an SSH connection pool from Iran to the foreign server that carries FRP. It is set up from the same Setup tab (Engine: Bagher; the foreign side pastes the `BAGHER:` bundle into the same bundle box) and runs from the Tunnel tab's Bagher card (start, stop, copy bundle, quick edit, remove). It runs next to the main tunnel, so the Setup lock does not apply to it.
+
+**Raket** [PRO] sends TCP and UDP from the Iran client to services on the foreign server over encrypted KCP carried in raw TCP packets. It runs alongside the main tunnel without GRE. Choose paqet in Setup or use `hashem paqet` and paste the private `pq1_` bundle on the foreign server. See [setup and echo test](RAKET.md) or [راهنمای فارسی](RAKET.fa.md).
 
 ### Route to the Iran hub (foreign side)
 
