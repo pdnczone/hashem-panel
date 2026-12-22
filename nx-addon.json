@@ -1,8 +1,8 @@
 {
   "api": 1,
   "description": {
-    "en": "Reverse tunnels between an Iran server and a foreign one (GRE, FRP, Backhaul, Xray and more) with their own web panel: setup, health checks, failover and backups.",
-    "fa": "تانل معکوس بین سرور ایران و خارج (GRE، FRP، Backhaul، Xray و بیشتر) با پنل وب خودش: راه‌اندازی، بررسی سلامت، جابه‌جایی خودکار و بکاپ."
+    "en": "Reverse tunnels between an Iran server and a foreign one (GRE, FRP, Backhaul, Xray and more) with their own web panel. Free, with paid Pro features. Contacts pdnczone.com or .ir every 6 hours (Pro: every 30-40 minutes) with a machine hash, hashed hardware IDs, version, build hash and tunnel counts; Pro adds the licence key. A Pro licence that is revoked, expired or unverified for 14 days stops all tunnels; so does the author blocking a server.",
+    "fa": "تانل معکوس با پنل وب. رایگان، با امکانات پولی Pro. هر 6 ساعت (Pro: هر 30 تا 40 دقیقه) هش سرور و سخت‌افزار، نسخه، هش برنامه و تعداد تانل‌ها را به pdnczone.com یا .ir می‌فرستد؛ Pro کلید لایسنس را هم. لایسنس باطل، منقضی یا 14 روز تأییدنشده، یا مسدودی توسط سازنده، همه تانل‌ها را قطع می‌کند."
   },
   "docs": "https://github.com/pdnczone/hashem-panel",
   "events": [
@@ -45,14 +45,15 @@
   },
   "license": "proprietary",
   "name": "Hashem",
+  "paid": true,
   "publisher": "pdnczone",
   "requires": {
     "panel": "\u003e=0.0.3"
   },
   "setup": "/nx/setup",
-  "signature": "Av4jIT65sSnGOX4Jmby2ylJ9B+7DXU6fQ2mt1s4it1ALvSCOvfG9rLo8Lu/WINqGI0kDwMBOML8Be213N0YbAQ==",
+  "signature": "K6ib6E7QiC+o8O2qZ2R/glOoF1kfc2GzJpb3Wa9kQPYGkbgVzL3rBFMwNmrPmdbrEjg/CAmXbdfWT3dlszTyDA==",
   "slug": "hashem",
   "ui": "/",
-  "version": "3.4.0",
+  "version": "3.6.0",
   "webhook": "/nx/events"
 }

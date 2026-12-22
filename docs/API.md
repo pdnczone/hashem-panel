@@ -32,15 +32,6 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/action` | session + CSRF | `handleAction` |
 | `GET` | `/api/alerts` | session | `handleAlertsGet` |
 | `POST` | `/api/alerts` | session + CSRF | `handleAlertsPost` |
-| `POST` | `/api/app/disconnect` | app signed | `handleAppDisconnect` |
-| `GET` | `/api/app/fleet` | app signed | `handleJafarFleetGet` |
-| `GET` | `/api/app/fleet/events` | app signed | `handleJafarFleetSSE` |
-| `POST` | `/api/app/xray/apply` | app signed | `handleJafarXrayApply` |
-| `GET` | `/api/apps` | session | `handleAppsList` |
-| `POST` | `/api/apps/enable-https` | session + CSRF | `handleAppsEnableHTTPS` |
-| `POST` | `/api/apps/pair` | none | `handleAppsPair` |
-| `POST` | `/api/apps/pair-code` | session + CSRF | `handleAppsPairCode` |
-| `POST` | `/api/apps/revoke` | session + CSRF | `handleAppsRevoke` |
 | `GET` | `/api/audit` | session | `handleAuditGet` |
 | `GET` | `/api/autopilot` | session | `handleAutopilotGet` |
 | `POST` | `/api/autopilot` | session + CSRF | `handleAutopilotPost` |
@@ -52,6 +43,8 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/carrier` | session | `handleCarrierGet` |
 | `POST` | `/api/carrier` | session + CSRF | `handleCarrierPost` |
 | `GET` | `/api/carrier/advice` | session | `handleCarrierAdvice` |
+| `GET` | `/api/cluster/clock` | session | `handleClusterClock` |
+| `POST` | `/api/cluster/clock` | session + CSRF | `handleClusterClockSync` |
 | `POST` | `/api/cluster/dns` | session + CSRF | `handleClusterDNS` |
 | `POST` | `/api/cluster/hubs/add` | session + CSRF | `handleClusterHubAdd` |
 | `POST` | `/api/cluster/hubs/delete` | session + CSRF | `handleClusterHubDelete` |
@@ -87,11 +80,6 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/g6fwd` | session + CSRF | `handleG6Post` |
 | `GET` | `/api/health` | none | `handleHealth` |
 | `GET` | `/api/history` | session | `handleHistoryGet` |
-| `GET` | `/api/jafar` | session | `handleJafarGet` |
-| `POST` | `/api/jafar` | session + CSRF | `handleJafarPost` |
-| `POST` | `/api/jafar/sso` | session + CSRF | `handleJafarSSO` |
-| `POST` | `/api/jafar/upload` | session + CSRF | `handleJafarUpload` |
-| `POST` | `/api/jafar/xray/apply` | session + CSRF | `handleJafarXrayApply` |
 | `GET` | `/api/l2tp` | session | `handleL2TPGet` |
 | `POST` | `/api/l2tp` | session + CSRF | `handleL2TPPost` |
 | `GET` | `/api/license` | session | `handleLicenseGet` |
@@ -118,9 +106,6 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/peer/config` | session + CSRF | `handlePeerConfigPost` |
 | `POST` | `/api/peer/egress` | peer secret (or session) | `handlePeerEgress` |
 | `POST` | `/api/peer/handshake` | peer secret (or session) | `handlePeerHandshake` |
-| `POST` | `/api/peer/jafar/probe` | peer secret (or session) | `handlePeerJafarProbe` |
-| `POST` | `/api/peer/jafar/probe-push` | peer secret (or session) | `handlePeerJafarProbePush` |
-| `POST` | `/api/peer/jafar/respond` | peer secret (or session) | `handlePeerJafarRespond` |
 | `POST` | `/api/peer/join-hub` | peer secret (or session) | `handlePeerJoinHub` |
 | `GET` | `/api/peer/node-offer` | peer secret (or session) | `handlePeerNodeOffer` |
 | `POST` | `/api/peer/pathtest-join` | peer secret (or session) | `handlePeerPathTestJoin` |
@@ -189,6 +174,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/tls/ip/ca` | session | `handleTLSIPCAGet` |
 | `GET` | `/api/tls/proxy-config` | session | `handleReverseProxyConfig` |
 | `POST` | `/api/tls/renew` | session + CSRF | `handleTLSRenew` |
+| `POST` | `/api/traffic/reset` | session + CSRF | `handleVolumePost` |
 | `GET` | `/api/traffic/usage` | session | `handleUsageGet` |
 | `GET` | `/api/tunnel-health` | session | `handleTunnelHealthGet` |
 | `POST` | `/api/tunnel-health/run` | session + CSRF | `handleTunnelHealthRun` |
@@ -210,4 +196,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 186 routes.
+Total: 172 routes.

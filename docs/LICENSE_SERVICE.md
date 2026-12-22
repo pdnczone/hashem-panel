@@ -21,6 +21,8 @@ whichever answers):
 | `hw_signals` | hashes of available hardware and OS identifiers |
 | `servers`, `tunnels` | locally reported counts |
 | `integrity` | result of the panel integrity check |
+| `build_digest` | hash of the installed panel build, on release builds |
+| `via_tunnel` | whether the check went through one of the panel's own tunnels |
 
 The service associates these signals with a license and machine, customer, version,
 first/last seen times and network ASN history. It does not need the raw hardware identifiers.
@@ -33,10 +35,13 @@ A change of network or hardware can be legitimate.
 | `machine_hash` | this server's license machine hash |
 | `version` | the panel version |
 | `nonce` | request identifier |
+| `hw_signals` | hashes of available hardware and OS identifiers, the same ones a licensed panel sends |
 | `servers`, `tunnels`, `role` | local counts and server role |
 | `integrity`, `pro` | integrity and Pro status flags |
+| `build_digest` | hash of the installed panel build, on release builds |
 
-The existing ping sends no customer name or license key. The admin service displays
+The hardware hashes let the service recognise a blocked server that was reinstalled to get
+a new machine hash. The ping sends no customer name, license key or raw hardware identifier. The admin service displays
 recent installation hashes, versions, counts, roles, detection reasons, network ASN
 and timestamps. Free records expire after about a week of silence. Explicit machine
 blocks and release decisions persist separately. This ping is best effort: it is never retried and never goes

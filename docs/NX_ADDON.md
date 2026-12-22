@@ -19,8 +19,8 @@ touched by any of this.
 | Manifest (canonical) | `nx-addon.json`; `panel/nx-addon.json` is a byte-for-byte copy for `go:embed` (`tools/check.sh` fails when they differ) |
 | Contract (claim code, setup, signed events) | `panel/internal/nxaddon` |
 | Routes, CLI, `/api/nx` | `panel/nx.go` |
-| NX install mode | `install.sh` (`nx_parse_args`, `nx_install`, `nx_uninstall`), tested by `tests/test_install_nx.sh` |
-| Release files | `.github/workflows/build-panel.yml`, step "NX addon files" (`v*` tags only) |
+| NX install mode | `install.sh` (`nx_parse_args`, `nx_stage`, `nx_install`, `nx_uninstall`), tested by `tests/test_install_nx.sh` |
+| Release files | `tools/release_files.py`: `checksums.txt`, the pinned `install.sh`, `SHA256SUMS` |
 | Panel UI | Settings, card "NX Panel addon": the claim code, or the NX panel it is linked to, and Unlink |
 
 Routes, all under the panel's secret base path:
@@ -62,8 +62,27 @@ reviewed a verified listing. Until then Hashem is added by hand:
 
 ## The NX install
 
-The NX panel runs the repository's `install.sh` with its flags; without them
+The NX panel runs the release's `install.sh` with its flags; without them
 `install.sh` is the usual one-line installer, unchanged.
+
+**What the signature covers.** NX checks `install.sh` against the signed
+`SHA256SUMS`. The `install.sh` of a release carries the version and the sha256 of
+that release's files (`NX_PINS`), so every step after it is fixed too:
+
+- `nx_stage` downloads `hashem.sh`, `grepanel` and the panel from that release's
+  tag (or a mirror; the hash decides, not the host) and checks each one. Until
+  all of them match, nothing on the server is changed. A file that GitHub serves
+  with another hash stops the install. There is no opt-out.
+- `hashem.sh` gets those files in `HASHEM_PINNED_DIR` and installs them. In this
+  mode it reads no `checksums.txt`, does not use the main branch and does not
+  build from source.
+- FRP and Backhaul come from their own releases; their sha256 is in `hashem.sh`
+  (`verify_pinned_sha256`), and a build without one is refused. So are Xray,
+  Raket and Spoof, which are downloaded only when the admin sets them up.
+- Missing system tools come from the distribution's packages (`apt`), checked by
+  its own signatures.
+
+The copy in the source repository has no checksums and refuses an NX install.
 
 ```
 install.sh --method script [--version vX.Y.Z] [--binary-file F --sha256 HEX]
@@ -79,11 +98,12 @@ install.sh --uninstall [--purge]
 - A first run is Hashem's full first-run install (`hashem` with no arguments:
   dependencies, FRP/Backhaul cores, panel), a later run `hashem update`.
   Nothing reads a terminal (stdin is `/dev/null`).
-- `--binary-file`/`--sha256` are checked before anything changes; the checked
-  binary then replaces the downloaded panel. The install still downloads the
-  rest from GitHub or the pdnczone.com mirror.
-- `--uninstall` stops the panel and drops the NX link; tunnels keep running and
-  the settings stay. `--uninstall --purge` is `hashem uninstall --force`: every
+- `--version` may be left out: the version is the one `install.sh` belongs to,
+  and another one is refused.
+- `--binary-file` is used in place of the download, and `--sha256` may come
+  without it; both must be what `install.sh` carries.
+- `--uninstall` stops the panel and drops the NX link; tunnels keep running, the
+  cores, scripts and settings stay, and it says so. `--uninstall --purge` is `hashem uninstall --force`: every
   tunnel, the panel and Hashem itself.
 
 ## Every release
@@ -92,11 +112,31 @@ install.sh --uninstall [--purge]
    v3.3.2) and copy it to `panel/nx-addon.json`. The release workflow refuses a
    tag whose manifest says another version.
 2. Sign the manifest again (the signature covers the version), see below.
-3. Tag. The workflow checks the manifest with `nx-addon check`, uploads
-   `nx-addon.json`, `install.sh` and `SHA256SUMS`, and `SHA256SUMS.sig` when the
-   `NX_ADDON_KEY` secret is set. Without the signature NX installs the release
-   only by its command, not over SSH. A wrong version or a failed check only
-   leaves the NX files out (a warning in the run): the release itself goes on.
+3. Tag, build and stamp the binaries (they embed the signed manifest), and put
+   every asset in one folder with `nx-addon.json`. Then
+   `python3 tools/release_files.py --version vX.Y.Z FOLDER` writes
+   `checksums.txt`, the pinned `install.sh` and `SHA256SUMS` over all of them.
+   Nothing in the folder may be rebuilt after that.
+4. Sign `SHA256SUMS`. Without the signature NX installs the release only by its
+   command, not over SSH.
+5. Upload the whole folder, and put the same pinned `install.sh` and
+   `nx-addon.json` on the public repository's `main`.
+
+By hand, `bash tools/build_release.sh addon.key FOLDER` does steps 2
+to 4 in one go, run by the author: it signs the manifest in both copies, builds,
+pins, signs `SHA256SUMS` and checks both signatures. Commit the signed manifest and
+tag that commit, then upload the folder. The workflow does 3 to 5 on a tag, with the `NX_ADDON_KEY` secret. A wrong version
+or a failed check only leaves the manifest and the signature out (a warning in the
+run): the release itself goes on.
+
+Check what was published, from a fresh download of the release:
+
+```
+nx-addon check nx-addon.json
+nx-addon verify -pub <public key> nx-addon.json
+nx-addon verify-sums -pub <public key> SHA256SUMS SHA256SUMS.sig
+sha256sum -c SHA256SUMS
+```
 
 `panel-r*` and `dev-r*` releases never become GitHub's "latest", which NX reads.
 
@@ -140,8 +180,9 @@ does not do them and never sees the key.
   With no scopes the token grants nothing yet; require HTTPS before Hashem asks
   NX for scopes.
 
-- `license` is `proprietary` and `paid` is not set: Hashem is free with paid
-  Pro features. Set `"paid": true` if NX should show it as sold.
+- `license` is `proprietary` and `paid` is true: Hashem is free with paid Pro
+  features. The description names the license service and what it can do
+  (docs/LICENSE_SERVICE.md); change both together.
 - A new port or base path (Access settings) breaks the address NX stored; the
   panel warns when it is linked. Unlink and add it again in NX.
 - Unknown: whether NX checks the addon's TLS certificate. Hashem often answers

@@ -5,6 +5,25 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.6.0 — 2026-12-22
+
+**A new look for the panel and Sentinel, clocks and volume in the cluster, and a safer install.** Run `hashem update` on both servers.
+
+- **New look for the whole panel** and for Sentinel: flat colours, a tile sidebar, and tunnels drawn as bands that grow with traffic. The arrow under the dashboard's tunnels folds them into one row. A refresh keeps you on the same page, and speeds show at once.
+- **Cluster clocks:** each server's clock is compared with every other one, with how far each is ahead or behind.
+- **Cluster volume:** how much each Iran server has carried, its share, and an optional monthly limit per server.
+- **Reset a tunnel's traffic** from the Tunnel tab. The chart, the server total and the volume limits do not change.
+- **Raket and Xray can be set up from the Nodes tab.**
+- **Sentinel updates with the panel.** If an update fails, the old version keeps running and the panel tries again by itself. Sentinel is also in Persian. Wrong two-factor codes now count toward the sign-in limit, and its cookie is HTTPS-only when it runs over TLS.
+- **Jafar is removed.** An installed Jafar service is stopped and removed on update; its data is left in place.
+- **Fixes:** L2TP pass-through on a second tunnel no longer cuts the first; editing a stopped Raket no longer starts it; Raket's SOCKS5 password and ports can be cleared; a stopped or half-finished path test no longer blocks the next one; saving a card in Performance keeps unsaved Raket changes; the active carrier is right after a benchmark switch and a restart.
+- **NX addon:** the release's `install.sh` now carries the checksum of every file it installs, and checks them all before it changes anything on the server. It installs exactly the release it belongs to. `SHA256SUMS` lists every file of the release.
+- **NX addon:** the listing says that Hashem has paid features, what it sends to the license service, and that a license that stops counting stops the tunnels.
+- **NX addon:** removing the addon without `--purge` says what stays on the server (tunnels, cores, scripts, settings) and how to remove everything.
+- **FRP on a new server is 0.71.0, always checked.** A new install took the newest FRP of the download mirror, which was 0.61.1, and installed it without a checksum. Only versions with a known checksum are installed now, on every path.
+- **Spoof Tunnel** warns that most hosting providers forbid forged source IPs.
+- The license service document lists everything a free install sends.
+
 ## v3.5.0 — 2026-12-20
 
 **L2TP users through the Iran server, the new Raket engine, the Boutique page, and a benchmark of every tunnel you have.** Run `hashem update` on both servers.

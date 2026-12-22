@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "panel_version": "v3.5.0",
-  "total_routes": 186,
+  "panel_version": "v3.6.0",
+  "total_routes": 172,
   "routes": [
     {
       "method": "GET",
@@ -103,115 +103,11 @@
       "pro_feature": null,
       "request_fields": [
         "action",
-        "apps",
-        "created_at",
         "enabled",
-        "id",
-        "last_seen",
         "min_gap_sec",
-        "name",
         "notify_degraded",
-        "os",
-        "public_key",
-        "revoked",
-        "role",
         "telegram",
         "webhook_url"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/app/disconnect",
-      "auth": "app signed",
-      "handler": "handleAppDisconnect",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "GET",
-      "path": "/api/app/fleet",
-      "auth": "app signed",
-      "handler": "handleJafarFleetGet",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "GET",
-      "path": "/api/app/fleet/events",
-      "auth": "app signed",
-      "handler": "handleJafarFleetSSE",
-      "pro_feature": null,
-      "request_fields": [
-        "cert_valid",
-        "customers",
-        "dry_run",
-        "foreign_ip",
-        "h2",
-        "link_id",
-        "new_sni",
-        "ok",
-        "reason",
-        "status",
-        "tls13",
-        "x25519"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/app/xray/apply",
-      "auth": "app signed",
-      "handler": "handleJafarXrayApply",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "GET",
-      "path": "/api/apps",
-      "auth": "session",
-      "handler": "handleAppsList",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "POST",
-      "path": "/api/apps/enable-https",
-      "auth": "session + CSRF",
-      "handler": "handleAppsEnableHTTPS",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "POST",
-      "path": "/api/apps/pair",
-      "auth": "none",
-      "handler": "handleAppsPair",
-      "pro_feature": null,
-      "request_fields": [
-        "code_hmac",
-        "device_name",
-        "os",
-        "public_key"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/apps/pair-code",
-      "auth": "session + CSRF",
-      "handler": "handleAppsPairCode",
-      "pro_feature": null,
-      "request_fields": [
-        "role",
-        "totp_code"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/apps/revoke",
-      "auth": "session + CSRF",
-      "handler": "handleAppsRevoke",
-      "pro_feature": null,
-      "request_fields": [
-        "id"
       ]
     },
     {
@@ -337,6 +233,22 @@
         "name",
         "no_failback"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cluster/clock",
+      "auth": "session",
+      "handler": "handleClusterClock",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cluster/clock",
+      "auth": "session + CSRF",
+      "handler": "handleClusterClockSync",
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -747,71 +659,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/jafar",
-      "auth": "session",
-      "handler": "handleJafarGet",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "POST",
-      "path": "/api/jafar",
-      "auth": "session + CSRF",
-      "handler": "handleJafarPost",
-      "pro_feature": null,
-      "request_fields": [
-        "action",
-        "file",
-        "purge"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/jafar/sso",
-      "auth": "session + CSRF",
-      "handler": "handleJafarSSO",
-      "pro_feature": null,
-      "request_fields": [
-        "carrier",
-        "engine",
-        "event",
-        "foreign_server_id",
-        "hashem_version",
-        "id",
-        "ipv4",
-        "ipv6",
-        "iran_server_id",
-        "kind",
-        "lang",
-        "last_seen",
-        "link_id",
-        "min_hashem_version",
-        "mode",
-        "name",
-        "needs_update",
-        "online",
-        "panel_id",
-        "panel_url"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/jafar/upload",
-      "auth": "session + CSRF",
-      "handler": "handleJafarUpload",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "POST",
-      "path": "/api/jafar/xray/apply",
-      "auth": "session + CSRF",
-      "handler": "handleJafarXrayApply",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "GET",
       "path": "/api/l2tp",
       "auth": "session",
       "handler": "handleL2TPGet",
@@ -882,6 +729,8 @@
       "pro_feature": null,
       "request_fields": [
         "action",
+        "at",
+        "c",
         "ip",
         "quota_gb",
         "rate_mbit",
@@ -1155,38 +1004,6 @@
         "panel_port",
         "public_ip6"
       ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/peer/jafar/probe",
-      "auth": "peer secret (or session)",
-      "handler": "handlePeerJafarProbe",
-      "pro_feature": null,
-      "request_fields": []
-    },
-    {
-      "method": "POST",
-      "path": "/api/peer/jafar/probe-push",
-      "auth": "peer secret (or session)",
-      "handler": "handlePeerJafarProbePush",
-      "pro_feature": null,
-      "request_fields": [
-        "iface",
-        "live",
-        "on",
-        "packets",
-        "peer",
-        "role",
-        "server"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/peer/jafar/respond",
-      "auth": "peer secret (or session)",
-      "handler": "handlePeerJafarRespond",
-      "pro_feature": null,
-      "request_fields": []
     },
     {
       "method": "POST",
@@ -1482,24 +1299,22 @@
       "handler": "handleProxyProbe",
       "pro_feature": null,
       "request_fields": [
-        "checked",
-        "data",
-        "engine",
+        "before_rx",
+        "before_tx",
+        "days",
         "for",
-        "id",
-        "latency_kind",
-        "latency_ms",
-        "layers",
-        "name",
+        "last_rx",
+        "last_tx",
+        "limit",
         "port",
-        "reason",
-        "role",
-        "service",
-        "session",
-        "snapshot_age_ms",
+        "rx",
+        "seen",
+        "since",
         "tunnel",
         "tunnels",
-        "verdict"
+        "tx",
+        "warned",
+        "who"
       ]
     },
     {
@@ -1657,7 +1472,19 @@
       "pro_feature": null,
       "request_fields": [
         "action",
-        "is_iran"
+        "at",
+        "err_ms",
+        "id",
+        "ip",
+        "is_iran",
+        "kind",
+        "known",
+        "name",
+        "ntp",
+        "servers",
+        "skew_ms",
+        "state",
+        "why"
       ]
     },
     {
@@ -2067,6 +1894,32 @@
       "handler": "handleTLSRenew",
       "pro_feature": null,
       "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/traffic/reset",
+      "auth": "session + CSRF",
+      "handler": "handleVolumePost",
+      "pro_feature": null,
+      "request_fields": [
+        "checked",
+        "data",
+        "engine",
+        "id",
+        "key",
+        "latency_kind",
+        "latency_ms",
+        "layers",
+        "limit_gb",
+        "name",
+        "reason",
+        "role",
+        "service",
+        "session",
+        "snapshot_age_ms",
+        "tunnels",
+        "verdict"
+      ]
     },
     {
       "method": "GET",
@@ -2593,6 +2446,11 @@
       "message": "bad action request (invalid JSON)",
       "fix": "Reload the page and try again."
     },
+    "E-TRAFFIC-01": {
+      "http": 400,
+      "message": "the volume could not be changed",
+      "fix": "Reload the page. A tunnel can be reset once it has counted traffic."
+    },
     "E-ACTION-03": {
       "http": 400,
       "message": "action command failed",
@@ -2732,46 +2590,6 @@
       "http": 400,
       "message": "bad sentinel request",
       "fix": "Reload the page and try again."
-    },
-    "E-JAFAR-01": {
-      "http": 400,
-      "message": "jafar bundle checksum mismatch",
-      "fix": "The downloaded or uploaded bundle failed SHA-256 verification and was refused."
-    },
-    "E-JAFAR-02": {
-      "http": 500,
-      "message": "jafar install failed",
-      "fix": "Check internet/mirror access or upload an offline bundle with matching SHA-256."
-    },
-    "E-JAFAR-03": {
-      "http": 500,
-      "message": "jafar service failed",
-      "fix": "Check: journalctl -u jafar -n 50"
-    },
-    "E-JAFAR-04": {
-      "http": 409,
-      "message": "jafar is not installed",
-      "fix": "Install Jafar first."
-    },
-    "E-JAFAR-05": {
-      "http": 409,
-      "message": "a jafar install is already running",
-      "fix": "Wait for the current install to finish, then refresh."
-    },
-    "E-JAFAR-06": {
-      "http": 400,
-      "message": "bad jafar request",
-      "fix": "Reload the page and try again."
-    },
-    "E-JAFAR-07": {
-      "http": 409,
-      "message": "install jafar on the central panel",
-      "fix": "This server is a node; install Jafar on your central panel instead."
-    },
-    "E-JAFAR-08": {
-      "http": 422,
-      "message": "sni apply blocked",
-      "fix": "The foreign server could not validate this SNI over TLS 1.3 + h2, or the caller is read-only."
     },
     "E-APP-01": {
       "http": 400,
@@ -3267,6 +3085,11 @@
       "http": 502,
       "message": "DNS provider refused the request",
       "fix": "Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record."
+    },
+    "E-CLUSTER-14": {
+      "http": 500,
+      "message": "time sync could not be turned on",
+      "fix": "Run on this server: timedatectl set-ntp true. In a container the host keeps the time."
     },
     "E-CLUSTER-11": {
       "http": 500,

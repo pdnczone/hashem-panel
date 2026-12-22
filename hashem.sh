@@ -2451,22 +2451,6 @@ detect_arch() {
     esac
 }
 
-get_latest_frp_version() {
-    if [[ -n "${FRP_VERSION:-}" && "$FRP_VERSION" != "$DEFAULT_FRP_VERSION" ]]; then
-        return 0
-    fi
-    local MIRROR_REPO="${HASHEM_MIRROR_REPO:-pdnczone/hashem-frp}"
-    LATEST_VER=$(gh_fetch "https://api.github.com/repos/${MIRROR_REPO}/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
-    if [[ -z "$LATEST_VER" ]]; then
-        LATEST_VER=$(gh_fetch "https://api.github.com/repos/fatedier/frp/releases/latest" 6 | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
-    fi
-    if [[ -z "$LATEST_VER" ]]; then
-        FRP_VERSION="$DEFAULT_FRP_VERSION"
-    else
-        FRP_VERSION="$LATEST_VER"
-    fi
-}
-
 is_valid_download() {
     local target="$1"
     [[ -s "$target" ]] || return 1
@@ -2537,18 +2521,24 @@ download_with_fallback() {
 
 # verify_pinned_sha256 FILE KIND VERSION ARCH:
 # Checks the SHA-256 of downloaded FRP / Backhaul release tarballs against pinned
-# digests for the default versions (same hashes as tools/hashem-customer.sh).
-# Returns 0 on match (or if GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 / unpinned version),
-# 1 on mismatch.
+# digests (same hashes as tools/hashem-customer.sh). A build with no digest here
+# is refused: it runs as root and may have come through a public proxy.
+# Returns 0 on match (or with GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1), 1 otherwise.
 verify_pinned_sha256() {
     local file="$1" kind="$2" ver="$3" arch="$4" want="" got=""
     [[ "${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" == "1" ]] && return 0
     case "${kind}:${ver}:${arch}" in
         frp:0.71.0:amd64)      want="84f27e39f11169f7adcef8e8b70c9329de17747b1f14dad9fb95eef5682ea716" ;;
         frp:0.71.0:arm64)      want="f33c293c275d8fc68c654b6fba8f10b2551d6463d09a9fc9cffb7227eae82266" ;;
+        frp:0.71.0:arm)        want="f40a984f83e8d34a9241b0be4a9d5fbcfe513a4a5c022b84a02637ff6d36833b" ;;
+        frp:0.61.1:amd64)      want="bff260b68ca7b1461182a46c4f34e9709ba32764eed30a15dd94ac97f50a2c40" ;;
+        frp:0.61.1:arm64)      want="af6366f2b43920ebfe6235dba6060770399ed1fb18601e5818552bd46a7621f8" ;;
+        frp:0.61.1:arm)        want="8c7ebb07916e69d959d2a90f80900850c41b6dc1decdb87ccba4bc2f3574f855" ;;
         backhaul:v0.7.2:amd64) want="57bf95c2eabeddb1152d2e94ac42f4310883ce0fb909ee2a57bd53503b2dabbc" ;;
         backhaul:v0.7.2:arm64) want="9a424c97ff16fc3f682e8314c418790d2b5bf3136e008edbb6cd402ea00999f6" ;;
-        *) return 0 ;;
+        *)
+            echo -e "${RED}[!] No pinned checksum for ${kind} ${ver} (${arch}); refusing it.${NC}" >&2
+            return 1 ;;
     esac
     if command -v sha256sum >/dev/null 2>&1; then
         got=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
@@ -2574,7 +2564,9 @@ install_frp_binaries() {
         return 0
     fi
     detect_arch
-    get_latest_frp_version
+    # The pinned version, not "the newest": the mirror's newest is an older FRP,
+    # and only a version with a digest in verify_pinned_sha256 may be installed.
+    local FRP_VERSION="$DEFAULT_FRP_VERSION"
     echo -e "${CYAN}[*] Downloading FRP v${FRP_VERSION} (${FRP_ARCH})...${NC}"
 
     mkdir -p "$CONFIG_DIR"
@@ -7891,6 +7883,11 @@ update_tag_ok() { [[ "${1:-}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|dev-r[0-9]+|panel-r[0
 # 0 = verified, 1 = MISMATCH (never fall back after this), 2 = no manifest/entry (legacy release).
 update_verify_asset() {
     local F="$1" TAG="$2" ASSET="$3" SUMS WANT GOT
+    if [[ -n "${HASHEM_PINNED_DIR:-}" ]]; then
+        SUMS=$(cat "$HASHEM_PINNED_DIR/pins" 2>/dev/null) || return 1
+        release_verify "$F" "$ASSET" "$SUMS" && return 0
+        return 1
+    fi
     SUMS=$(gh_fetch "https://github.com/pdnczone/hashem-panel/releases/download/${TAG}/checksums.txt" 15) || return 2
     WANT=$(printf '%s\n' "$SUMS" | awk -v a="$ASSET" '$2==a {print $1; exit}')
     [[ -n "$WANT" ]] || return 2
@@ -8166,13 +8163,32 @@ cli_panel_limits() { # [--apply] [--mem MB]: print (default) or apply panel limi
 # author's own mirror of it (pdnczone.com), never via a third-party mirror (a
 # mirror could serve a forged binary and a matching manifest).
 # Prints the manifest; $1 = release tag, empty for the latest release.
+# HASHEM_PINNED_DIR (set by install.sh for an NX install, docs/NX_ADDON.md) is a
+# folder with that release's files and `pins`, their sha256 as the signed
+# install.sh carries them. Then those files and that list are the only ones used:
+# no checksums.txt from the network, no mirror, no build from source.
 release_manifest_fetch() {
+    if [[ -n "${HASHEM_PINNED_DIR:-}" ]]; then
+        cat "$HASHEM_PINNED_DIR/pins" 2>/dev/null
+        return
+    fi
     local base="https://github.com/pdnczone/hashem-panel/releases/latest/download" n
     [[ -n "$1" ]] && base="https://github.com/pdnczone/hashem-panel/releases/download/$1"
     for n in checksums.txt SHA256SUMS; do
         gh_fetch "${base}/${n}" 30 && return 0
     done
     return 1
+}
+
+# release_asset_get DEST URL ASSET TIMEOUT: a release file, from HASHEM_PINNED_DIR
+# when it is set, else downloaded.
+release_asset_get() {
+    if [[ -n "${HASHEM_PINNED_DIR:-}" ]]; then
+        rm -f "$1"
+        [[ -s "$HASHEM_PINNED_DIR/$3" ]] && cp "$HASHEM_PINNED_DIR/$3" "$1"
+        return
+    fi
+    download_with_fallback "$1" "$2" "$4"
 }
 
 # release_verify FILE ASSET MANIFEST: 0 = match, 1 = mismatch, 2 = no entry.
@@ -8258,6 +8274,7 @@ install_panel() {
     # Without a manifest nothing is installed, unless the admin opts out with
     # GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 (same switch as the panel's updater).
     local MANIFEST="" ALLOW_UNVERIFIED="${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" VRC
+    [[ -n "${HASHEM_PINNED_DIR:-}" ]] && ALLOW_UNVERIFIED=0   # the signed list has no opt-out
     MANIFEST=$(release_manifest_fetch "$UPD_TAG") || MANIFEST=""
     if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" ]]; then
         echo -e "${RED}[!] Cannot fetch the release checksums from github.com or pdnczone.com — refusing to install unverified files.${NC}"
@@ -8279,7 +8296,7 @@ install_panel() {
 
     echo -e "${CYAN}[*] Downloading panel binary (may take a while on slow links)...${NC}"
     rm -f "$TMP_PANEL/gre-panel"
-    if download_with_fallback "$TMP_PANEL/gre-panel" "$DL_URL" 240 && [[ -s "$TMP_PANEL/gre-panel" ]]; then
+    if release_asset_get "$TMP_PANEL/gre-panel" "$DL_URL" "$PANEL_ASSET" 240 && [[ -s "$TMP_PANEL/gre-panel" ]]; then
         if ! verify_asset "$TMP_PANEL/gre-panel" "$PANEL_ASSET"; then
             rm -rf "$TMP_PANEL"
             return 1
@@ -8293,18 +8310,23 @@ install_panel() {
         fi
     fi
 
-    if download_with_fallback "$TMP_PANEL/grepanel" "$GREPANEL_URL" 30 && verify_asset "$TMP_PANEL/grepanel" "grepanel"; then
+    if release_asset_get "$TMP_PANEL/grepanel" "$GREPANEL_URL" grepanel 30 && verify_asset "$TMP_PANEL/grepanel" "grepanel"; then
         install -m 0755 "$TMP_PANEL/grepanel" /usr/local/bin/grepanel 2>/dev/null || true
     fi
 
     local NEW_SCRIPT=0
-    if download_with_fallback "$TMP_PANEL/hashem.sh" "$HASHEMSH_URL" 30 && verify_asset "$TMP_PANEL/hashem.sh" "hashem.sh" \
+    if release_asset_get "$TMP_PANEL/hashem.sh" "$HASHEMSH_URL" hashem.sh 30 && verify_asset "$TMP_PANEL/hashem.sh" "hashem.sh" \
             && bash -n "$TMP_PANEL/hashem.sh" 2>/dev/null; then
         install -m 0755 "$TMP_PANEL/hashem.sh" "$HASHEM_SCRIPT" 2>/dev/null && NEW_SCRIPT=1
         cp "$HASHEM_SCRIPT" "$HASHEM_BIN" 2>/dev/null && chmod +x "$HASHEM_BIN" || true
         ln -sf "$HASHEM_SCRIPT" /usr/local/bin/gre.sh 2>/dev/null || true
     fi
 
+    if [[ "$DL_OK" -ne 1 && -n "${HASHEM_PINNED_DIR:-}" ]]; then
+        echo -e "${RED}[!] The release's ${PANEL_ASSET} is missing or not a program; nothing else is used in its place.${NC}"
+        rm -rf "$TMP_PANEL"
+        return 1
+    fi
     if [[ "$DL_OK" -ne 1 ]]; then
         # fallback: build from source (needs Go)
         echo -e "${YELLOW}[*] No prebuilt panel found — building from source...${NC}"
@@ -10411,7 +10433,7 @@ update_all() {
     UPD_TAG="${WANT_TAG:-$(update_pick_tag)}"
     echo -e "${CYAN}[*] Channel: $(update_get_channel)${UPD_TAG:+ (release ${UPD_TAG})}${NC}"
     if [[ -n "$UPD_TAG" ]]; then
-        download_with_fallback "$TMP_U/hashem.sh" "https://github.com/pdnczone/hashem-panel/releases/download/${UPD_TAG}/hashem.sh" 30 || rm -f "$TMP_U/hashem.sh"
+        release_asset_get "$TMP_U/hashem.sh" "https://github.com/pdnczone/hashem-panel/releases/download/${UPD_TAG}/hashem.sh" hashem.sh 30 || rm -f "$TMP_U/hashem.sh"
         if [[ -s "$TMP_U/hashem.sh" ]]; then
             update_verify_asset "$TMP_U/hashem.sh" "$UPD_TAG" hashem.sh; _VR=$?
             if [[ $_VR -eq 1 ]]; then
@@ -10426,6 +10448,10 @@ update_all() {
     fi
     if [[ ! -s "$TMP_U/hashem.sh" ]] && [[ "$(update_get_channel)" == "dev" ]]; then
         echo -e "${RED}[!] No dev release script available — nothing changed.${NC}"
+        return 1
+    fi
+    if [[ ! -s "$TMP_U/hashem.sh" && -n "${HASHEM_PINNED_DIR:-}" ]]; then
+        echo -e "${RED}[!] The release's hashem.sh is missing — nothing changed.${NC}"
         return 1
     fi
     if [[ ! -s "$TMP_U/hashem.sh" ]]; then
@@ -13444,7 +13470,8 @@ l2tp_status() {
 }
 
 cli_l2tp() {
-    local op="${1:-status}" dev="${2:-}" role other err
+    local op="${1:-status}" dev="${2:-}" role other err i
+    local -a was_dev=() was_role=()
     case "$op" in
         status) l2tp_status; return 0 ;;
         ensure) l2tp_ensure; return 0 ;;
@@ -13471,17 +13498,28 @@ cli_l2tp() {
         # this server's own VPN would lose its users to the tunnel
         other=$(l2tp_listeners | grep -E '^(charon|pluto|racoon|iked|xl2tpd|vpnserver|vpnbridge|accel-pppd)' | paste -sd, -)
         [[ -z "$other" ]] || { echo "[!] this server runs an L2TP/IPsec service of its own ($other); its users would be sent into the tunnel. Stop it first"; return 1; }
-        # the ports of one address go to one foreign server
+        # the ports of one address go to one foreign server: the others give way
         for other in "$L2TP_DIR"/gre-*; do
-            [[ -f "$other" && "${other##*/}" != "$dev" ]] && l2tp_drop "${other##*/}"
+            [[ -f "$other" && "${other##*/}" != "$dev" ]] || continue
+            was_dev+=("${other##*/}"); was_role+=("$(cat "$other")")
+            l2tp_drop "${other##*/}"
         done
     fi
-    mkdir -p "$L2TP_DIR" && echo "$role" >"$L2TP_DIR/$dev" || return 1
-    if ! err=$(l2tp_apply "$dev" 2>&1); then
+    if ! { mkdir -p "$L2TP_DIR" && echo "$role" >"$L2TP_DIR/$dev"; }; then
+        err="cannot write $L2TP_DIR"
+    elif err=$(l2tp_apply "$dev" 2>&1); then
+        err=""
+    fi
+    if [[ -n "$err" ]]; then
         l2tp_drop "$dev"
+        # it did not work: the tunnel that had it gets it back
+        for ((i = 0; i < ${#was_dev[@]}; i++)); do
+            mkdir -p "$L2TP_DIR" && echo "${was_role[$i]}" >"$L2TP_DIR/${was_dev[$i]}" && l2tp_apply "${was_dev[$i]}" >/dev/null 2>&1
+        done
         echo "[!] $err"; return 1
     fi
     reserve_service_ports # 1701 and 4500 are never a local program's outgoing port
+    ((${#was_dev[@]})) && echo "[i] it is now off on ${was_dev[*]}: one Iran address sends L2TP to one foreign server."
     echo "[OK] L2TP pass-through is on for $dev ($role side). It works once it is on at both servers."
 }
 # A standalone link beside the existing tunnels. Only state.json is durable:
@@ -13727,11 +13765,12 @@ def normalize_opts(raw, base=None):
             out['socks5_listen'] = sl
         if 'socks5_user' in raw:
             out['socks5_user'] = clean_cred(raw['socks5_user'], 'socks5_user')
-        if 'socks5_pass' in raw and raw['socks5_pass'] is not None:
-            # On update, empty string keeps existing password unless clear_socks5_pass is true.
-            if raw.get('clear_socks5_pass'):
-                out['socks5_pass'] = ''
-            elif str(raw['socks5_pass']) != '':
+        # On update an empty or missing password keeps the saved one; only
+        # clear_socks5_pass takes it away.
+        if raw.get('clear_socks5_pass') is True:
+            out['socks5_pass'] = ''
+        elif 'socks5_pass' in raw and raw['socks5_pass'] is not None:
+            if str(raw['socks5_pass']) != '':
                 out['socks5_pass'] = clean_cred(raw['socks5_pass'], 'socks5_pass')
             elif base and base.get('socks5_pass'):
                 out['socks5_pass'] = base['socks5_pass']
@@ -14159,7 +14198,10 @@ EOF
 raket_update() {
     [[ -f "$RAKET_DIR/state.json" ]] || { echo 'E-RK-05: raket is not installed' >&2; return 1; }
     raket_owned || { echo 'E-RK-05: raket unit is not managed by Hashem' >&2; return 1; }
-    local bak
+    # "stop" disables the unit: an edit must not start it again. One that is
+    # enabled but failing is restarted, the edit may be its fix.
+    local bak stopped=""
+    systemctl is-enabled --quiet "$RAKET_UNIT" || stopped=1
     bak=$(mktemp -d) || return 1
     cp -a "$RAKET_DIR/state.json" "$bak/state.json"
     [[ -f "$RAKET_DIR/config.yaml" ]] && cp -a "$RAKET_DIR/config.yaml" "$bak/config.yaml"
@@ -14175,6 +14217,7 @@ raket_update() {
         rm -rf "$bak"
         return 1
     fi
+    if [[ -n "$stopped" ]]; then rm -rf "$bak"; return 0; fi
     if ! systemctl restart "$RAKET_UNIT" >&2 || ! systemctl is-active --quiet "$RAKET_UNIT"; then
         cp -a "$bak/state.json" "$RAKET_DIR/state.json"
         [[ -f "$bak/config.yaml" ]] && cp -a "$bak/config.yaml" "$RAKET_DIR/config.yaml"

@@ -274,6 +274,12 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-G6-03` | 404 | no such IPv6 GRE Forward link | Reload the page: the link was removed. |
 | `E-G6-04` | 502 | the other panel did not answer | Both panels must run this version or newer, and the other one must answer over IPv6 or IPv4. |
 
+## E-TRAFFIC-xx — TRAFFIC
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-TRAFFIC-01` | 400 | the volume could not be changed | Reload the page. A tunnel can be reset once it has counted traffic. |
+
 ## E-DANGER-xx — DANGER
 
 | Code | HTTP | Meaning | What to do |
@@ -293,19 +299,6 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-LIC-05` | 400 | license machine id mismatch | This license is bound to a different server. Machine hash does not match. |
 | `E-LIC-06` | 500 | failed saving license | Check that /etc/gre-panel is writable (disk full or read-only?). |
 | `E-LIC-07` | 403 | this server's license is no longer valid: every tunnel is stopped and the panel is locked | Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com |
-
-## E-JAFAR-xx — JAFAR
-
-| Code | HTTP | Meaning | What to do |
-| --- | --- | --- | --- |
-| `E-JAFAR-01` | 400 | jafar bundle checksum mismatch | The downloaded or uploaded bundle failed SHA-256 verification and was refused. |
-| `E-JAFAR-02` | 500 | jafar install failed | Check internet/mirror access or upload an offline bundle with matching SHA-256. |
-| `E-JAFAR-03` | 500 | jafar service failed | Check: journalctl -u jafar -n 50 |
-| `E-JAFAR-04` | 409 | jafar is not installed | Install Jafar first. |
-| `E-JAFAR-05` | 409 | a jafar install is already running | Wait for the current install to finish, then refresh. |
-| `E-JAFAR-06` | 400 | bad jafar request | Reload the page and try again. |
-| `E-JAFAR-07` | 409 | install jafar on the central panel | This server is a node; install Jafar on your central panel instead. |
-| `E-JAFAR-08` | 422 | sni apply blocked | The foreign server could not validate this SNI over TLS 1.3 + h2, or the caller is read-only. |
 
 ## E-APP-xx — APP
 
@@ -380,6 +373,7 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-CLUSTER-08` | 502 | cannot link with the other Iran hub | Both panels need the same version, the panel port open between the hubs, and correct clocks (NTP). |
 | `E-CLUSTER-10` | 502 | DNS provider refused the request | Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record. |
 | `E-CLUSTER-11` | 500 | hashem could not change the hub links | Read the message; the full log is in journalctl -u gre-panel. |
+| `E-CLUSTER-14` | 500 | time sync could not be turned on | Run on this server: timedatectl set-ntp true. In a container the host keeps the time. |
 
 ## E-ACCESS-xx — ACCESS
 
@@ -406,4 +400,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 210 codes.
+Total: 204 codes.
