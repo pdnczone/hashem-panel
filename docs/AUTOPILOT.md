@@ -1,5 +1,7 @@
 # Autopilot
 
+[فارسی](AUTOPILOT.fa.md)
+
 **Autopilot** (Hashem Pro) moves a tunnel that stays down to a carrier that
 gets through, on both servers, without you. It has its own **Autopilot** tab
 on the Iran server, and is off until you turn it on.

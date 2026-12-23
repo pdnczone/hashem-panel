@@ -1,5 +1,7 @@
 # Operations reference
 
+[فارسی](OPERATIONS.fa.md)
+
 How Hashem behaves day to day: the panel tabs, the health model, what runs by itself, updates, the `hashem` command, uninstalling and the security details. For a first install see the [README](../README.md); for problems see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 - [Installing safely](#installing-safely)
@@ -35,10 +37,16 @@ The panel binary comes from the active [update channel](#updates-downgrade-and-c
 The panel is one page with these tabs:
 
 - **Dashboard** — a banner with one big word (Healthy / Degraded / Down) and one line per tunnel; KPIs; the Fleet Health card with hub latency, the topology graph and per-server cards.
-- **Tunnel** — every tunnel on this server, one card each: the foreign servers of an Iran hub, the Iran hubs a foreign server serves, and the Bagher card (start, stop, copy bundle, quick edit, remove); per-tunnel PASS/FAIL checks, the dial-route card, and the GRE carrier (Direct GRE or WSS, its port and SNI).
+- **Boutique** — compares the engines (speed, memory, what each is good for) and opens the setup of the one you pick.
+- **Tunnel** — every tunnel on this server, one card each: the foreign servers of an Iran hub, the Iran hubs a foreign server serves, and the Bagher card (start, stop, copy bundle, quick edit, remove); per-tunnel PASS/FAIL checks, the dial-route card, the L2TP pass-through, and the GRE carrier (Direct GRE, WSS with its port and SNI, 6to4 or 4in6).
 - **Performance** [PRO] — the settings of the engine this server runs: for FRP, Auto Pool, encryption, compression, TCP multiplexing, PROXY protocol (real client IP for Xray), a bandwidth limit per port and a health check; for Backhaul, the connection pool. Plus the kernel network stack (Optimize Network / Restore).
 - **Diagnostics** [PRO] — latency, jitter, MTU and speed tests; the same engine as `hashem doctor`.
-- **Setup** — create any tunnel: GRE + FRP, Backhaul (with or without GRE) or Bagher; bundles and peers.
+- **Nodes** — every server from one panel: add servers, build a tunnel between two of them, update and back up all of them. See [Nodes](NODES.md).
+- **Setup** — create a tunnel: GRE + FRP, Backhaul (with or without GRE), Bagher, Raket or IPv6 GRE + FRP; bundles and peers.
+- **Xray** [PRO] — tunnels over Xray (Reality, XHTTP, gRPC, mKCP). See [Xray tunnel](XRAY_TUNNEL.md).
+- **Autopilot** [PRO] — moves a tunnel that stays down to a carrier that gets through. See [Autopilot](AUTOPILOT.md).
+- **Customers** [PRO] — sell tunnels with plans by days, volume and speed. See [Customers](CUSTOMERS.md).
+- **Spoof** [PRO] — the spoofed-source tunnel, with a test of which source IPs get through.
 - **Watchdog** [PRO] — monitoring, backups and alerts.
 - **Cluster** [PRO] — opens on a live map of the cluster; click anything to change it. Pools (one Iran port served by several foreign servers: failover, balance, sticky per user, lowest latency or least connections; one-second health check, service check, standby servers, connection limits, drain, manual failback), linked Iran hubs that take over each other's ports, DNS failover (Cloudflare or webhook), and on a foreign server, serving several Iran hubs. See [Cluster](CLUSTER.md).
 - **Benchmark** [PRO] — the Path Test (which transports get through between the two servers, before any tunnel: plain TCP/UDP, GRE, SSH, FRP x 5, Backhaul x 7, with latency and speed) and carrier probing.
@@ -66,7 +74,7 @@ The dashboard's overall status uses the same function. Every tunnel counts the s
 
 - **Watchdog** — a systemd timer (`hashem-watchdog.timer`) runs `hashem watchdog tick` every minute. Control it with `hashem watchdog on|off|status|test|tick`. Its alerts go out through the panel's Telegram bot ([guide](TELEGRAM_BOT.md)); `hashem tgsend "msg"` sends a manual message. `auto_restart` defaults to **off** (alert only).
 - **Dial route** — on foreign servers, `hashem dial [status|auto|gre|public]` chooses whether `frpc` / `backhaul-client` dials the hub over the GRE inner IP or the hub public IP. `auto` uses GRE if it answers (ping or TCP to the control port), otherwise public. The watchdog switches to public automatically when GRE is dead and the client is not connected, and back to GRE once GRE has carried the control port for 5 checks in a row (5 minutes). If the client cannot connect over GRE after that move, it goes back to the public IP and waits 30 minutes before trying again. The foreign side of Setup asks for the route when the bundle uses GRE. Foreign servers show a "Route to the Iran hub" card.
-- **Carrier failover** — `hashem carrier` manages and cycles carriers. Switching is manual; the advisor only suggests.
+- **Carrier failover** — `hashem carrier` manages and cycles carriers. Switching here is manual and the advisor only suggests; [Autopilot](AUTOPILOT.md) is what moves a dead tunnel by itself.
 - **Backups** — `hashem backup now|restore|schedule|status` (encrypted archives in `/var/backups/hashem`).
 - **Adaptive capacity** — multiplexing capacity adjusts to load and available RAM.
 
@@ -83,7 +91,7 @@ Install steps: validate tag → download the panel binary and `hashem.sh` of tha
 
 **Auto-rollback:** the new process counts its starts in `pending_update.json`. If it crashes 3 times before it is confirmed healthy (self health check 45 s after start), the old binary and `hashem.sh` are restored and the panel restarts.
 
-**Branches:** `main` is stable (a push that changes `panel/**` or `hashem*.sh` builds release `panel-r<run>`); `dev` is for testing (each push builds prerelease `dev-r<run>`, never offered on stable). Promote by a manual Pull Request `dev → main`. Hotfix: branch from `main`, PR to `main`, then merge `main` back into `dev`. Release history: [CHANGELOG.md](../CHANGELOG.md).
+Release history: [CHANGELOG.md](../CHANGELOG.md).
 
 ## `hashem` CLI
 
@@ -110,6 +118,8 @@ hashem optimize       # BBR / MTU / sysctl tuning
 hashem doctor         # latency, jitter, MTU and speed diagnostics
 hashem doctor fix     # Quick Repair (same as the Diagnostics tab), then diagnose again
 hashem spoof install  # Spoof tunnel core + WireGuard tools (also: status, up, down)
+hashem raket status   # Raket link (also: iran, foreign, update, bundle, start, stop, logs, remove)
+hashem l2tp status    # L2TP pass-through (also: on, off)
 hashem xray install   # Xray tunnel core (also: status, start, stop, restart, logs, uninstall)
 hashem carrier        # carrier management / failover
 hashem dial status    # foreign side: route to the Iran hub
@@ -156,15 +166,15 @@ It does **not** remove `/var/backups/hashem`. But those archives are encrypted w
 
 - **Policy and disclosure:** [SECURITY.md](../SECURITY.md).
 - **Production deployment** (Nginx / Caddy, TLS, firewall, `TRUSTED_PROXY_IPS`): [docs/DEPLOYMENT.md](DEPLOYMENT.md).
-- Passwords are stored only as salted **argon2id** hashes in `/etc/gre-panel/panel.json` (older unsalted SHA-256 hashes are upgraded on the next login). The policy requires 12+ characters with upper, lower, number and symbol.
+- Passwords are stored only as salted **argon2id** hashes in `/etc/gre-panel/panel.json` (older unsalted SHA-256 hashes are upgraded on the next login). A password set in the panel needs 12+ characters with upper, lower, number and symbol; one set as root with `hashem password` needs 8.
 - State-changing requests need a session-bound HMAC-SHA256 `X-CSRF-Token`; `X-Forwarded-For` is trusted only from `TRUSTED_PROXY_IPS`.
-- Updates are pinned to official GitHub domains and verified with SHA-256 from `checksums.txt`; the installer script is checked with `bash -n`.
+- Updates are verified with SHA-256 from `checksums.txt`, which only ever comes from GitHub or the author's mirror of it; the installer script is checked with `bash -n`.
 - The in-browser terminal is **disabled by default** and audited (10-minute idle and 30-minute absolute limits).
 - Security events and **every state-changing API call** (method, path, status; never the body) are written to `/etc/gre-panel/security-audit.log` (rotated at 2 MiB, newest entries via `GET /api/audit`).
 - Login lockout escalates for repeat offenders (15 min, doubling up to 24 h).
 - Optional **TOTP two-factor login** (Settings → Two-factor authentication) with 8 single-use recovery codes; off by default. Recovery if you lose the device: set `GRE_PANEL_PASSWORD` and remove `totp_enabled` from `panel.json`.
 - Optional **idle session timeout** (Settings), driven by real clicks/keys, not background refresh.
 - The terminal asks for your password (and 2FA code) every time it opens, uses a single-use 60 s ticket bound to your session and IP, and can be limited to an **IP allowlist**.
-- `install.sh` only accepts `hashem.sh` from GitHub itself, from two agreeing mirrors, or matching a pinned `HASHEM_SHA256`; otherwise it stops.
+- `install.sh` only accepts `hashem.sh` from GitHub itself or the author's mirror of it, from two agreeing mirrors, or matching a pinned `HASHEM_SHA256`; otherwise it stops.
 - Logs shown in the panel mask tokens and passwords (Backhaul prints rejected tokens verbatim).
 - Backups include every panel config and Backhaul unit; restore refuses archives that reach outside the config directories and first saves a safety copy of the current state.

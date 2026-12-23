@@ -18,6 +18,6 @@ We want Hashem's issue tracker, pull requests and chats to be useful and safe fo
 
 ## Enforcement
 
-Maintainers may edit or remove comments, close issues and block accounts that break these rules. Report a problem privately to the maintainers via [@pdnczone on Telegram](https://t.me/pdnczone) or `security@pdnc.zone`. Reports are handled in confidence.
+Maintainers may edit or remove comments, close issues and block accounts that break these rules. Report a problem privately to the maintainers via [@dncdirect on Telegram](https://t.me/dncdirect). Reports are handled in confidence.
 
 This text is adapted from the spirit of the Contributor Covenant 2.1.

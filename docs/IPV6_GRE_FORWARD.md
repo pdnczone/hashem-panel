@@ -1,5 +1,7 @@
 # IPv6 GRE Forward
 
+[فارسی](IPV6_GRE_FORWARD.fa.md)
+
 A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works.
 
 GRE runs between the two public IPv6 addresses, with a key of its own, and FRP runs inside it with TLS: the panel calls it **IPv6 GRE + FRP**. The chosen ports of the Iran server reach the foreign server through FRP, so what crosses the border is TLS inside GRE, never the users' own packets. Every new link is encrypted; there is nothing to tick. The foreign service sees `127.0.0.1` instead of the user's IP. See [Encryption](#encryption-frp--tls).

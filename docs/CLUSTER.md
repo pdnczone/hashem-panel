@@ -21,7 +21,7 @@ The cluster keeps your users connected when a server dies. It joins several serv
 - [14. Troubleshooting](#14-troubleshooting)
 - [15. Limits](#15-limits)
 
-![Cluster map: one Iran hub, six foreign servers, three pools, two linked Iran hubs and DNS failover](img/cluster-map.png)
+![Cluster map: one Iran hub with two pools, four foreign servers, two linked Iran hubs, and DNS failover switched off](img/cluster-map.png)
 
 ### The cluster map
 

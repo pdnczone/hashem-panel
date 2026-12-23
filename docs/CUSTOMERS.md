@@ -1,5 +1,7 @@
 # Selling tunnels to customers
 
+[فارسی](CUSTOMERS.fa.md)
+
 The **Customers** tab (Hashem Pro) lets the owner of an Iran server sell the
 Iran end of a tunnel. A customer brings one or more foreign servers; you set
 a plan; their users connect to your server and reach the customer's

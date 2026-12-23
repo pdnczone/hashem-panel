@@ -27,7 +27,7 @@ Backhaul is **one engine** in the panel's Setup tab and in `hashem backhaul`: "w
 
 **Bagher** [PRO] is an SSH connection pool from Iran to the foreign server that carries FRP. It is set up from the same Setup tab (Engine: Bagher; the foreign side pastes the `BAGHER:` bundle into the same bundle box) and runs from the Tunnel tab's Bagher card (start, stop, copy bundle, quick edit, remove). It runs next to the main tunnel, so the Setup lock does not apply to it.
 
-**Raket** [PRO] sends TCP and UDP from the Iran client to services on the foreign server over encrypted KCP carried in raw TCP packets. It runs alongside the main tunnel without GRE. Choose paqet in Setup or use `hashem paqet` and paste the private `pq1_` bundle on the foreign server. See [setup and echo test](RAKET.md) or [راهنمای فارسی](RAKET.fa.md).
+**Raket** [PRO] sends TCP and UDP from the Iran client to services on the foreign server over encrypted KCP carried in raw TCP packets. It runs alongside the main tunnel without GRE. Choose Raket in Setup or use `hashem raket` and paste the private `rk1_` bundle on the foreign server. See [setup and echo test](RAKET.md) or [راهنمای فارسی](RAKET.fa.md).
 
 ### Route to the Iran hub (foreign side)
 
@@ -57,7 +57,7 @@ You can switch the engine of an existing tunnel from the panel; the switch check
 
 With 6to4 and 4in6 the tunnel interface keeps its name, its inner IPv4 /30 and its routes, so FRP and Backhaul over GRE work unchanged. Switching from the panel's GRE wrap card changes both servers over the Peer Link and waits up to 45 seconds for the inner address to answer; otherwise both go back to the previous carrier. See [IPV6.md](IPV6.md).
 
-The FOU carrier was removed. The carrier is **never switched automatically**: the *carrier advisor* in the panel can tell you the active carrier keeps failing and suggest another, and `hashem carrier` changes it when you decide to.
+The FOU carrier was removed. The GRE wrap is **not switched by itself**: the *carrier advisor* in the panel can tell you the active one keeps failing and suggest another, and `hashem carrier` changes it when you decide to. What can move a tunnel without you is [Autopilot](AUTOPILOT.md) (Pro, off by default): it takes a tunnel that stays down to another engine and transport, off GRE if need be.
 
 The GRE interface MTU is set to 1380 (1360 for WSS) so tunnelled TCP does not fragment. 1380 also fits 6to4 (64 bytes of headers) and 4in6 (44 bytes).
 

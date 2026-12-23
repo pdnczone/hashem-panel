@@ -4,19 +4,19 @@
 ---
 
 ### 📖 فهرست مطالب / Table of Contents
-1. [معماری استک FRP بر بستر GRE (Architecture)](#1-معماری-استک-frp-بر-بستر-gre)
-2. [بررسی تخصصی ۵ پروتکل ترنسپورت (Transport Protocols Deep Dive)](#2-بررسی-تخصصی-۵-پروتکل-ترنسپورت)
-   - [TCP (استاندارد و مالتی‌پلکس)](#1-tcp-standard-multiplexed)
-   - [KCP (ضد پکت‌لاس / Anti-Packet-Loss)](#2-kcp-arq-over-udp)
-   - [QUIC (مدرن و فوق‌سریع)](#3-quic-ietf-over-udp)
-   - [WebSocket (پروتکل وب‌سوکت)](#4-websocket-http-upgrade)
-   - [WSS (وب‌سوکت امن با TLS 1.3)](#5-wss-tls-obfuscated-websocket)
-3. [قابلیت‌های پیشرفته FRP (Advanced Features)](#3-قابلیت‌های-پیشرفته-frp)
+1. [معماری استک FRP بر بستر GRE (Architecture)](#۱-معماری-استک-frp-بر-بستر-gre)
+2. [بررسی تخصصی ۵ پروتکل ترنسپورت (Transport Protocols Deep Dive)](#۲-بررسی-تخصصی-۵-پروتکل-ترنسپورت)
+   - [TCP (استاندارد و مالتی‌پلکس)](#۱-tcp-standard-multiplexed)
+   - [KCP (ضد پکت‌لاس / Anti-Packet-Loss)](#۲-kcp-arq-over-udp)
+   - [QUIC (مدرن و فوق‌سریع)](#۳-quic-ietf-over-udp)
+   - [WebSocket (پروتکل وب‌سوکت)](#۴-websocket-http-upgrade)
+   - [WSS (وب‌سوکت امن با TLS 1.3)](#۵-wss-tls-obfuscated-websocket)
+3. [قابلیت‌های پیشرفته FRP (Advanced Features)](#۳-قابلیت‌های-پیشرفته-frp)
    - [رمزنگاری لایه ترنسپورت (useEncryption)](#-رمزنگاری-useencryption)
-   - [فشرده‌سازی درجا با Snappy (useCompression)](#-فشرده‌سازی-usecompression)
+   - [فشرده‌سازی درجا با Snappy (useCompression)](#️-فشرده‌سازی-usecompression)
    - [پروتکل پروکسی نسخه ۲ (PROXY Protocol v2)](#-پروتکل-پروکسی-نسخه-۲-proxy-protocol-v2)
-4. [ماتریس انتخاب پروتکل بر اساس اپراتورهای ایران (ISP Matrix)](#4-ماتریس-انتخاب-پروتکل-بر-اساس-اپراتورهای-ایران)
-5. [نحوه تنظیم در وب پنل و ترمینال (Configuration Guide)](#5-نحوه-تنظیم-در-وب-پنل-و-ترمینال)
+4. [ماتریس انتخاب پروتکل بر اساس اپراتورهای ایران (ISP Matrix)](#۴-ماتریس-انتخاب-پروتکل-بر-اساس-اپراتورهای-ایران)
+5. [نحوه تنظیم در وب پنل و ترمینال (Configuration Guide)](#۵-نحوه-تنظیم-در-وب-پنل-و-ترمینال)
 
 ---
 
