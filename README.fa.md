@@ -117,7 +117,16 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/i
 ## نیازمندی‌ها
 
 - لینوکس با systemd، معماری `amd64` یا `arm64` (توسعه روی Ubuntu)، و دسترسی root روی هر دو سرور. نصاب بسته‌های لازم را خودش نصب می‌کند.
-- دسترسی هر دو سرور به GitHub یا `pdnczone.com` برای نصب و آپدیت. سروری که به GitHub دسترسی ندارد (معمولاً سرور ایران) با <code dir="ltr">bash &lt;(curl -fsSL https://pdnczone.com/dl/hashem/install.sh)</code> نصب می‌شود؛ آپدیت‌ها و هسته‌های تونل هم بعد از آن خودشان از همین آینه می‌آیند.
+- دسترسی هر دو سرور به GitHub یا `pdnczone.com` برای نصب و آپدیت. سروری که به GitHub دسترسی ندارد (معمولاً سرور ایران) با دستور زیر نصب می‌شود؛ آپدیت‌ها و هسته‌های تونل هم بعد از آن خودشان از همین آینه می‌آیند.
+
+  <div dir="ltr">
+
+  ```bash
+  bash <(curl -fsSL https://pdnczone.com/dl/hashem/install.sh)
+  ```
+
+  </div>
+
 - بین دو سرور، هر چیزی که تونلتان لازم دارد باز باشد:
 
 | تونل یا پوشش | باز باشد |
