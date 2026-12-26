@@ -101,7 +101,7 @@ LOG_DIR="/var/log/hashem"
 mask_sensitive() {
     local text="$1"
     echo "$text" | sed -E \
-        -e 's/((hsh1|bh1|gh1|hg6|pq1|rk1)_|BAGHER:)[A-Za-z0-9._:@/+=,-]+/[MASKED_TOKEN]/g' \
+        -e 's/((hsh1|bh1|gh1|hg6|pq1|rk1|sb1)_|BAGHER:)[A-Za-z0-9._:@/+=,-]+/[MASKED_TOKEN]/g' \
         -e 's/(auth\.token[[:space:]]*=[[:space:]]*")[^"]+/\1[MASKED_TOKEN]/g' \
         -e 's/(token[[:space:]]*=[[:space:]]*")[^"]+/\1[MASKED_TOKEN]/g' \
         -e 's/(--token[[:space:]]+)[A-Za-z0-9_-]{16,128}/\1[MASKED_TOKEN]/g' \
@@ -1839,7 +1839,8 @@ bundle_parse() {
         [[ ${#d} -ge 1 && ${#d} -le 128 ]] || return 1
         B_IRAN_PUB="$a"
         B_FRP_PORT="$((10#$b))"
-        B_TRANSPORT="${c%%+udp*}"; [[ "$c" == *+udp* ]] && { B_UDP=1; BH_ACCEPT_UDP=1; BH_UDP_PORT=${c##*+udp}; }
+        B_TRANSPORT="${c%%+udp*}"; BH_ACCEPT_UDP=0; BH_UDP_PORT=""
+        [[ "$c" == *+udp* ]] && { B_UDP=1; BH_ACCEPT_UDP=1; BH_UDP_PORT=${c##*+udp}; }
         B_TOKEN="$d"
         B_PORTS="${e:-}"
         return 0
@@ -1858,7 +1859,8 @@ bundle_parse() {
         B_FRP_PORT="$((10#$b))"
         B_IRAN_GRE="$c"
         B_FOREIGN_GRE="$d"
-        B_TRANSPORT="${e%%+udp*}"; [[ "$e" == *+udp* ]] && { B_UDP=1; BH_ACCEPT_UDP=1; BH_UDP_PORT=${e##*+udp}; }
+        B_TRANSPORT="${e%%+udp*}"; BH_ACCEPT_UDP=0; BH_UDP_PORT=""
+        [[ "$e" == *+udp* ]] && { B_UDP=1; BH_ACCEPT_UDP=1; BH_UDP_PORT=${e##*+udp}; }
         B_TOKEN="$f"
         B_PORTS="${g:-}"
         return 0
@@ -1959,7 +1961,10 @@ prompt_ports() { # $1=varname $2=label — at least one valid port
 # validate_setup_common checks non-interactive args with the same rules as
 # the prompts above. Prints a clear error per bad field, returns non-zero.
 # Inner GRE addresses (gre_pair.go in the panel has the same rules). A tunnel's two ends are the two hosts of one /30.
-#   gre_py free                the first free pair: "IRAN FOREIGN"
+#   gre_py free [PUBLIC_IP]    the first free pair: "IRAN FOREIGN". The search
+#                              starts at a place taken from this Iran server's
+#                              address, so two of them do not give one foreign
+#                              server the same pair.
 #   gre_py clash A B [IFACE]   why A/B cannot be used; IFACE's own address and
 #                              the tunnel recorded for it do not count. A line that starts with
 #                              "warn:" is only a network of this server around the pair.
@@ -2003,8 +2008,11 @@ def hit(a):
     n = net(a)
     return sorted((u for u in used if u[0].overlaps(n)), key=lambda u: not u[2])
 if op == "free":
-    c = [(os.environ["IRAN_D"], os.environ["FOREIGN_D"])]
-    c += [("10.1%d.0.2" % k, "10.1%d.0.1" % k) for k in range(1, 90)]
+    seed, at = (args[0].strip() if args else ""), 0
+    for ch in seed:
+        at = (at * 31 + ord(ch)) % 89
+    c = [("10.1%d.0.2" % k, "10.1%d.0.1" % k) for k in ((at + i) % 89 + 1 for i in range(89))]
+    c.insert(len(c) if seed else 0, (os.environ["IRAN_D"], os.environ["FOREIGN_D"]))
     c += [("172.30.%d.2" % k, "172.30.%d.1" % k) for k in range(1, 61)]
     c += [("192.168.%d.2" % k, "192.168.%d.1" % k) for k in range(191, 251)]
     for a, b in c:
@@ -2049,8 +2057,8 @@ gre_other_end() {
     if (( d % 2 == 0 )); then echo "${a%.*}.$((d - 1))"; else echo "${a%.*}.$((d + 1))"; fi
 }
 
-# gre_default_pair: the pair a first tunnel gets when none is given: the one
-# it has now, else a free one. Prints "IRAN FOREIGN".
+# gre_default_pair [PUBLIC_IP]: the pair a first tunnel gets when none is
+# given: the one it has now, else a free one. Prints "IRAN FOREIGN".
 gre_default_pair() {
     local f="" own
     if ip link show "$TUNNEL_NAME" >/dev/null 2>&1; then
@@ -2062,7 +2070,7 @@ gre_default_pair() {
             *) f="$own $(gre_other_end "$own")" ;;
         esac
     else
-        f=$(gre_py free 2>/dev/null)
+        f=$(gre_py free "${1:-}" 2>/dev/null)
     fi
     echo "${f:-$IRAN_GRE_IP $FOREIGN_GRE_IP}"
 }
@@ -2627,56 +2635,120 @@ install_frp_binaries() {
 BACKHAUL_CONFIG_DIR="/etc/backhaul"
 DEFAULT_BACKHAUL_VERSION="v0.7.2"
 
-install_backhaul_binaries() {
-    if [[ -x "${INSTALL_DIR}/backhaul" ]]; then
-        return 0
-    fi
+# backhaul_fetch DIR: the pinned Backhaul, checksum verified, as DIR/backhaul.
+backhaul_fetch() {
+    local dir="$1" found
     detect_arch
-    local BH_ARCH="$FRP_ARCH"
-    local BH_VER="$DEFAULT_BACKHAUL_VERSION"
-    echo -e "${CYAN}[*] Downloading Backhaul ${BH_VER} (${BH_ARCH})...${NC}"
-
-    mkdir -p "$BACKHAUL_CONFIG_DIR"
-    local TMP_DIR
-    TMP_DIR=$(mktemp -d)
-    local TAR_FILE="backhaul_linux_${BH_ARCH}.tar.gz"
-
-    local DOWNLOAD_URL="https://github.com/Musixal/Backhaul/releases/download/${BH_VER}/${TAR_FILE}"
-    if ! download_with_fallback "${TMP_DIR}/${TAR_FILE}" "$DOWNLOAD_URL" 45; then
+    local ver="$DEFAULT_BACKHAUL_VERSION" tar="backhaul_linux_${FRP_ARCH}.tar.gz"
+    echo -e "${CYAN}[*] Downloading Backhaul ${ver} (${FRP_ARCH})...${NC}"
+    if ! download_with_fallback "${dir}/${tar}" "https://github.com/Musixal/Backhaul/releases/download/${ver}/${tar}" 45; then
         echo -e "${RED}[!] Failed to download Backhaul from GitHub or mirrors.${NC}"
-        rm -rf "$TMP_DIR"
         return 1
     fi
-
-    if ! verify_pinned_sha256 "${TMP_DIR}/${TAR_FILE}" "backhaul" "$BH_VER" "$BH_ARCH"; then
-        rm -rf "$TMP_DIR"
-        return 1
-    fi
-
-    if ! tar -xzf "${TMP_DIR}/${TAR_FILE}" -C "$TMP_DIR" 2>/dev/null; then
+    verify_pinned_sha256 "${dir}/${tar}" "backhaul" "$ver" "$FRP_ARCH" || return 1
+    if ! tar -xzf "${dir}/${tar}" -C "$dir" 2>/dev/null; then
         echo -e "${RED}[!] Corrupted Backhaul archive downloaded.${NC}"
-        rm -rf "$TMP_DIR"
         return 1
     fi
-    if [[ -f "${TMP_DIR}/backhaul" ]]; then
-        cp "${TMP_DIR}/backhaul" "$INSTALL_DIR/" 2>/dev/null
-    else
-        local FOUND
-        FOUND=$(find "$TMP_DIR" -type f -name "backhaul" 2>/dev/null | head -n 1)
-        if [[ -n "$FOUND" ]]; then
-            cp "$FOUND" "$INSTALL_DIR/" 2>/dev/null
-        fi
-    fi
-    chmod +x "${INSTALL_DIR}/backhaul" 2>/dev/null
-
-    rm -rf "$TMP_DIR"
-    if [[ -x "${INSTALL_DIR}/backhaul" ]]; then
-        echo -e "${GREEN}[OK] Backhaul ${BH_VER} installed to ${INSTALL_DIR}/backhaul.${NC}"
-        return 0
-    else
+    found=$(find "$dir" -type f -name backhaul 2>/dev/null | head -n 1)
+    if [[ -z "$found" ]]; then
         echo -e "${RED}[!] Backhaul binary extraction failed.${NC}"
         return 1
     fi
+    [[ "$found" == "${dir}/backhaul" ]] || mv -f "$found" "${dir}/backhaul"
+    chmod +x "${dir}/backhaul"
+}
+
+# backhaul_place FILE: FILE becomes the installed backhaul, by a rename (a
+# running binary is never written over).
+backhaul_place() {
+    install -m 0755 "$1" "${INSTALL_DIR}/.backhaul.new" && mv -f "${INSTALL_DIR}/.backhaul.new" "${INSTALL_DIR}/backhaul" && return 0
+    rm -f "${INSTALL_DIR}/.backhaul.new"
+    echo -e "${RED}[!] Could not put Backhaul in ${INSTALL_DIR}.${NC}"
+    return 1
+}
+
+install_backhaul_binaries() {
+    [[ -x "${INSTALL_DIR}/backhaul" ]] && return 0
+    local tmp rc=1
+    mkdir -p "$BACKHAUL_CONFIG_DIR"
+    tmp=$(mktemp -d)
+    if backhaul_fetch "$tmp" && backhaul_place "$tmp/backhaul"; then
+        echo -e "${GREEN}[OK] Backhaul ${DEFAULT_BACKHAUL_VERSION} installed to ${INSTALL_DIR}/backhaul.${NC}"
+        rc=0
+    fi
+    rm -rf "$tmp"
+    return $rc
+}
+
+# backhaul_units prints each unit that runs the installed backhaul.
+backhaul_units() {
+    local f
+    for f in "${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"/*.service; do
+        [[ -f "$f" ]] && grep -qE "^ExecStart=${INSTALL_DIR}/backhaul([[:space:]]|$)" "$f" 2>/dev/null && basename "$f" .service
+    done
+    return 0
+}
+
+# backhaul_restart_ok UNIT...: restart each, and 0 when each is up with no
+# failed session after it.
+backhaul_restart_ok() {
+    local u bad=0
+    for u in "$@"; do systemctl restart "$u" >/dev/null 2>&1 || true; done
+    sleep "${BACKHAUL_SETTLE_S:-10}"
+    for u in "$@"; do
+        if ! systemctl is-active --quiet "$u" 2>/dev/null || ! backhaul_session_ok "$u"; then
+            echo -e "${YELLOW}[!] ${u} has no session.${NC}"; bad=1
+        fi
+    done
+    return $bad
+}
+
+# backhaul_upgrade moves an older 0.x Backhaul (one that was on the server
+# before Hashem) to the pinned one: never a downgrade, and never a 1.x/2.x
+# core an operator put there, which reads another config. The old binary stays
+# as .bak and comes back when a tunnel that had a session loses it.
+backhaul_upgrade() {
+    local bin="${INSTALL_DIR}/backhaul" want="${DEFAULT_BACKHAUL_VERSION#v}" cur tmp u units=()
+    [[ -x "$bin" ]] || return 0
+    cur=$("$bin" -v 2>/dev/null | head -n1 | tr -d 'v[:space:]')
+    if ! [[ "$cur" =~ ^0\.[0-9]+\.[0-9]+$ ]] || ! ver_lt "$cur" "$want"; then
+        return 0
+    fi
+    { exec 208>/run/hashem-backhaul-upgrade.lock; } 2>/dev/null || exec 208>/tmp/hashem-backhaul-upgrade.lock
+    flock -n 208 || return 0
+    echo -e "${CYAN}[*] Backhaul ${cur} is older than ${want}; upgrading it.${NC}"
+    tmp=$(mktemp -d)
+    if ! backhaul_fetch "$tmp" || [[ "$("$tmp/backhaul" -v 2>/dev/null | head -n1 | tr -d 'v[:space:]')" != "$want" ]]; then
+        rm -rf "$tmp"
+        echo -e "${RED}[!] Backhaul ${cur} stays.${NC}"
+        return 1
+    fi
+    for u in $(backhaul_units); do
+        systemctl is-active --quiet "$u" 2>/dev/null && backhaul_session_ok "$u" && units+=("$u")
+    done
+    if ! cp -f "$bin" "$bin.bak" || ! backhaul_place "$tmp/backhaul"; then
+        rm -rf "$tmp"
+        return 1
+    fi
+    rm -rf "$tmp"
+    if (( ${#units[@]} )) && ! backhaul_restart_ok "${units[@]}"; then
+        echo -e "${RED}[!] Going back to Backhaul ${cur}.${NC}"
+        backhaul_place "$bin.bak"
+        backhaul_restart_ok "${units[@]}" || true
+        return 1
+    fi
+    echo -e "${GREEN}[OK] Backhaul ${cur} -> ${want}.${NC}"
+}
+
+# cores_upgrade: every core Hashem pins, at its pinned version (never a
+# downgrade). The settings an older release left out come after it.
+cores_upgrade() {
+    local rc=0
+    frp_upgrade || rc=$?
+    backhaul_upgrade || rc=$?
+    backhaul_tune_existing
+    return $rc
 }
 
 # ---- FRP upgrade on servers set up by an older release ----
@@ -2686,8 +2758,6 @@ install_backhaul_binaries() {
 # every FRP config of a unit is checked with the new binary first, the old
 # binaries are kept as .bak, and the running FRP services are restarted onto
 # it (and put back on the old one when one of them does not come back).
-# Backhaul is not touched: its pin has not changed (v0.7.2), and a v2 core an
-# operator put in place reads another config schema.
 
 # frp_installed_version prints the version of the installed frps (or frpc).
 frp_installed_version() {
@@ -2915,11 +2985,10 @@ spoof_mark_enabled() {
 
 # cli_spoof: terminal entry for the Spoof Tunnel. Mutating actions need Pro,
 # checked through the panel binary (same key/rules as the panel).
-# cli_g6fwd: IPv6 GRE Forward links (the panel binary does the work; new
-# links are made in the panel's Setup, engine IPv6 GRE, on the Iran server).
+# cli_g6fwd: GRE links over IPv6 or IPv4 (the panel binary does the work).
 cli_g6fwd() {
     if [[ ! -x "$PANEL_BIN" ]]; then
-        echo -e "${RED}[!] The panel is not installed on this server; IPv6 GRE Forward needs it.${NC}"
+        echo -e "${RED}[!] The panel is not installed on this server; GRE links need it.${NC}"
         return 1
     fi
     "$PANEL_BIN" g6fwd "$@"
@@ -3306,10 +3375,70 @@ backhaul_is_v2() {
 BACKHAUL_TRANSPORTS="tcp tcpmux ws wss wsmux wssmux udp"
 backhaul_transport_ok() { [[ -n "$1" && " $BACKHAUL_TRANSPORTS " == *" $1 "* ]]; }
 
-# UDP forwarding (BH_ACCEPT_UDP=1, set by --udp, the menu or a bundle). The tcp
-# transport carries it inside the tunnel (accept_udp); the core ignores
-# accept_udp on tcpmux and the ws family, so those get a UDP companion below.
-backhaul_udp_wanted() { [[ "${BH_ACCEPT_UDP:-0}" == "1" && "$1" == "tcp" ]]; }
+# UDP forwarding: every tunnel carries the UDP of its ports too, unasked;
+# BH_ACCEPT_UDP=0 (--no-udp, or a bundle whose Iran side has no UDP) leaves it
+# out. The tcp transport carries it inside the tunnel (accept_udp); the core
+# ignores accept_udp on tcpmux and the ws family, so those get a UDP companion.
+backhaul_udp_wanted() { [[ "${BH_ACCEPT_UDP:-1}" == "1" && "$1" == "tcp" ]]; }
+
+# The core exits when one UDP port is taken by another program (Hysteria,
+# WireGuard...), and on the tcp transport TCP goes down with it. So UDP steps
+# aside: a companion leaves such ports out, a tcp tunnel runs without UDP.
+
+# backhaul_udp_busy: the UDP sockets on this server, one "ADDR PORT" a line.
+backhaul_udp_busy() {
+    ss -Hlun 2>/dev/null | awk '{a = $4; p = a; sub(/.*:/, "", p); sub(/:[^:]*$/, "", a); sub(/%.*/, "", a); gsub(/[][]/, "", a); if (p ~ /^[0-9]+$/) print a, p}'
+}
+
+# backhaul_udp_free CONF BUSY: the server config CONF without the ports BUSY
+# ("ADDR PORT" lines) holds; "#busy PORT..." first when it left any out. Exit 1
+# when no port is left.
+backhaul_udp_free() {
+    BUSY=$2 awk '
+        function taken(ip, p,   i) {
+            for (i = 1; i <= nb; i++)
+                if (bp[i] == p && (ip == "" || ba[i] == ip || ba[i] == "0.0.0.0" || ba[i] == "*" || ba[i] == "::")) return 1
+            return 0
+        }
+        function add(ip, a, b, to) { out[++no] = ip a (b > a ? "-" b : "") to }
+        function entry(e,   ip, to, a, b, p, from, r) {
+            total++
+            if ((p = index(e, "="))) { to = substr(e, p); e = substr(e, 1, p - 1) }
+            if (match(e, /^[0-9.]+:/)) { ip = substr(e, 1, RLENGTH); e = substr(e, RLENGTH + 1) }
+            split(e, r, "-"); a = r[1] + 0; b = (r[2] == "" ? a : r[2] + 0); from = a
+            for (p = a; p <= b; p++)
+                if (taken(substr(ip, 1, length(ip) - 1), p)) {
+                    if (p > from) add(ip, from, p - 1, to)
+                    from = p + 1; skipped = skipped " " p
+                }
+            if (from <= b) add(ip, from, b, to)
+        }
+        BEGIN { n = split(ENVIRON["BUSY"], l, "\n"); for (i = 1; i <= n; i++) if (split(l[i], f, " ") == 2) { ba[++nb] = f[1]; bp[nb] = f[2] + 0 } }
+        !inside && /^[[:space:]]*(ports|mapping)[[:space:]]*=[[:space:]]*\[/ { inside = 1; key = $0; sub(/\[.*/, "[", key); sub(/^[^[]*\[/, "") }
+        inside {
+            last = /\]/; sub(/\].*/, "")
+            while (match($0, /"[^"]*"/)) { e = substr($0, RSTART + 1, RLENGTH - 2); $0 = substr($0, RSTART + RLENGTH); entry(e) }
+            if (last) {
+                inside = 0; text = text key "\n"
+                for (i = 1; i <= no; i++) text = text "  \"" out[i] "\"" (i < no ? "," : "") "\n"
+                text = text "]\n"
+            }
+            next
+        }
+        { text = text $0 "\n" }
+        END { if (skipped != "") print "#busy" skipped; printf "%s", text; exit (total > 0 && no == 0) }' "$1"
+}
+
+# backhaul_udp_guard CONF: before a tcp-transport server starts, turns its
+# accept_udp off when another program holds one of its UDP ports. It stays off
+# until the tunnel is set up again, so a reboot never takes the port away.
+backhaul_udp_guard() {
+    [[ "$(backhaul_conf_transport "$1")" == tcp ]] || return 0
+    grep -Eq '^[[:space:]]*accept_udp[[:space:]]*=[[:space:]]*true' "$1" 2>/dev/null || return 0
+    backhaul_udp_free "$1" "$(backhaul_udp_busy)" | grep -q '^#busy' || return 0
+    sed -i.udp -E 's/^([[:space:]]*accept_udp[[:space:]]*=).*/\1 false/' "$1" && rm -f "$1.udp"
+    chmod 600 "$1" 2>/dev/null || true
+}
 
 # The UDP companion: a second Backhaul with the udp transport next to a
 # TCP-only tunnel, same token and same ports. The v0.7.2 core opens the udp
@@ -3319,7 +3448,7 @@ backhaul_udp_wanted() { [[ "${BH_ACCEPT_UDP:-0}" == "1" && "$1" == "tcp" ]]; }
 # backhaul-udp-<name> is PartOf the main unit, so every start, stop and restart
 # of the tunnel takes it along, and it rebuilds its config from the main one on
 # each start (ExecCondition), so any change of the main config reaches it.
-backhaul_udp_companion_wanted() { [[ "${BH_ACCEPT_UDP:-0}" == "1" && "$1" != "tcp" && "$1" != "udp" ]]; }
+backhaul_udp_companion_wanted() { [[ "${BH_ACCEPT_UDP:-1}" == "1" && "$1" != "tcp" && "$1" != "udp" ]]; }
 backhaul_udp_unit() { echo "backhaul-udp-${1#backhaul-}"; }
 
 # backhaul_conf_transport CONF: the transport of a Backhaul config (v1 or v2).
@@ -3333,10 +3462,12 @@ backhaul_conf_port() {
 }
 
 # backhaul_udp_conf MAIN OUT PORT: writes the companion config from the main
-# one, on control port PORT. Exit 1 (systemd skips the unit, no failure) when
-# the main config is gone or carries UDP itself (transport tcp or udp).
+# one, on control port PORT, without the ports whose UDP another program holds
+# (OUT.busy remembers them until the tunnel is set up again). Exit 1 (systemd
+# skips the unit, no failure) when the main config is gone, carries UDP itself
+# (transport tcp or udp) or no port is left.
 backhaul_udp_conf() {
-    local main=$1 out=$2 port=$3 tr
+    local main=$1 out=$2 port=$3 tr busy rc=0
     [[ -f "$main" && -n "$out" && "$port" =~ ^[0-9]+$ ]] || return 1
     tr=$(backhaul_conf_transport "$main")
     [[ -n "$tr" && "$tr" != tcp && "$tr" != udp ]] || return 1
@@ -3346,8 +3477,26 @@ backhaul_udp_conf() {
         -e '/^[[:space:]]*accept_udp[[:space:]]*=/d' \
         -e 's/^([[:space:]]*web_port[[:space:]]*=).*/\1 0/' \
         -e 's/^([[:space:]]*sniffer[[:space:]]*=).*/\1 false/' "$main" > "$out.tmp" || { rm -f "$out.tmp"; return 1; }
-    chmod 600 "$out.tmp" 2>/dev/null || true  # holds the auth token
-    mv -f "$out.tmp" "$out"
+    busy=$(backhaul_udp_busy; sed 's/^/* /' "$out.busy" 2>/dev/null)
+    backhaul_udp_free "$out.tmp" "$busy" > "$out.new" || rc=1
+    rm -f "$out.tmp"
+    if [[ "$(head -n1 "$out.new")" == '#busy'* ]]; then
+        head -n1 "$out.new" | tr ' ' '\n' | grep -E '^[0-9]+$' > "$out.busy"
+    fi
+    (( rc == 0 )) || { rm -f "$out.new"; return 1; }
+    chmod 600 "$out.new" 2>/dev/null || true  # holds the auth token
+    mv -f "$out.new" "$out"
+}
+
+# backhaul_udp_note UNIT CONF: tells which ports go without UDP, and why.
+backhaul_udp_note() {
+    local list=""
+    if [[ "$(backhaul_conf_transport "$2")" == tcp ]]; then
+        grep -Eq '^[[:space:]]*accept_udp[[:space:]]*=[[:space:]]*false' "$2" 2>/dev/null && list="these ports"
+    elif [[ -s "${BACKHAUL_CONFIG_DIR}/udp/$1.toml.busy" ]]; then
+        list="port $(paste -sd, "${BACKHAUL_CONFIG_DIR}/udp/$1.toml.busy")"
+    fi
+    [[ -z "$list" ]] || echo -e "${YELLOW}[!] UDP is off on ${list}: another program on this server already uses it. TCP works.${NC}"
 }
 
 # backhaul_udp_port UNIT: the control port of UNIT's companion ("" when none).
@@ -3375,9 +3524,9 @@ backhaul_udp_pick_port() {
 backhaul_udp_remove() {
     local d="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}" u
     u=$(backhaul_udp_unit "$1")
-    [[ -f "$d/$u.service" ]] || { rm -f "${BACKHAUL_CONFIG_DIR}/udp/$1.toml"; return 0; }
+    [[ -f "$d/$u.service" ]] || { rm -f "${BACKHAUL_CONFIG_DIR}/udp/$1.toml" "${BACKHAUL_CONFIG_DIR}/udp/$1.toml.busy"; return 0; }
     systemctl disable --now "$u.service" >/dev/null 2>&1 || true
-    rm -f "$d/$u.service" "${BACKHAUL_CONFIG_DIR}/udp/$1.toml"
+    rm -f "$d/$u.service" "${BACKHAUL_CONFIG_DIR}/udp/$1.toml" "${BACKHAUL_CONFIG_DIR}/udp/$1.toml.busy"
     systemctl daemon-reload >/dev/null 2>&1 || true
 }
 
@@ -3390,7 +3539,7 @@ backhaul_udp_on() {
 }
 
 # backhaul_udp_apply UNIT CONF: after the main unit is written, adds the UDP
-# companion when it is wanted (BH_ACCEPT_UDP and a TCP-only transport) and
+# companion when it is wanted (a TCP-only transport, not BH_ACCEPT_UDP=0) and
 # removes it otherwise. The control port is BH_UDP_PORT (from the bundle), the
 # one the companion already has, or the first free one after the tunnel's;
 # BH_UDP_PORT holds it afterwards for the bundle.
@@ -3399,6 +3548,7 @@ backhaul_udp_apply() {
     tr=$(backhaul_conf_transport "$conf")
     if ! backhaul_udp_companion_wanted "$tr"; then
         backhaul_udp_remove "$unit"
+        backhaul_udp_note "$unit" "$conf"
         return 0
     fi
     u=$(backhaul_udp_unit "$unit")
@@ -3413,7 +3563,18 @@ backhaul_udp_apply() {
         fi
     fi
     BH_UDP_PORT=$port
-    backhaul_udp_conf "$conf" "$out" "$port" || return 1
+    # its own old sockets must not count as another program's
+    [[ -f "$d/$u.service" ]] && systemctl stop "$u.service" >/dev/null 2>&1
+    rm -f "$out.busy"
+    if ! backhaul_udp_conf "$conf" "$out" "$port"; then
+        if [[ -s "$out.busy" ]]; then # every port's UDP is another program's
+            echo -e "${YELLOW}[!] UDP is off on port $(paste -sd, "$out.busy"): another program on this server already uses it. TCP works.${NC}"
+            backhaul_udp_remove "$unit"
+            BH_ACCEPT_UDP=0
+            return 0
+        fi
+        return 1
+    fi
     cat > "$d/$u.service" <<UNIT
 [Unit]
 Description=Backhaul UDP for ${unit} (udp transport, control port ${port})
@@ -3439,12 +3600,13 @@ UNIT
         hashem_ufw_allow "${port}/tcp" "${port}/udp"
     fi
     echo -e "${CYAN}[*] UDP: ${u} carries the UDP of the same ports on control port ${port}.${NC}"
+    backhaul_udp_note "$unit" "$conf"
 }
 
 # backhaul_bundle_transport TRANSPORT: the transport field of a bundle;
 # "+udp<PORT>" tells the foreign side to forward UDP too, on that control port.
 backhaul_bundle_transport() {
-    if [[ "${BH_ACCEPT_UDP:-0}" == "1" && "$1" != "udp" ]]; then echo "${1}+udp${BH_UDP_PORT:-}"; else echo "$1"; fi
+    if [[ "${BH_ACCEPT_UDP:-1}" == "1" && "$1" != "udp" ]]; then echo "${1}+udp${BH_UDP_PORT:-}"; else echo "$1"; fi
 }
 
 # backhaul_ports_normalize "443 2083, 10000-10050:443" prints the entries the
@@ -3475,8 +3637,8 @@ backhaul_setup_guard() {
         echo -e "${RED}[!] Backhaul transport '$1' is not supported. Use one of: ${BACKHAUL_TRANSPORTS}${NC}"
         return 1
     fi
-    if [[ "${BH_ACCEPT_UDP:-0}" == "1" && "$1" == "udp" ]]; then
-        echo -e "${YELLOW}[!] The udp transport carries UDP only; pick another transport for TCP and UDP.${NC}"
+    if [[ "$1" == "udp" ]]; then
+        echo -e "${YELLOW}[!] The udp transport carries UDP only; every other transport carries TCP and UDP.${NC}"
     fi
     if [[ -n "$(echo "${2:-}" | tr -d ' ,')" ]]; then
         BH_PORTS_NORM=$(backhaul_ports_normalize "$2" 2>/dev/null) || {
@@ -3568,6 +3730,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
+ExecStartPre=-${HASHEM_BIN} backhaul-udp-guard ${CONF_FILE}
 ExecStart=${INSTALL_DIR}/backhaul -c ${CONF_FILE}
 Restart=always
 RestartSec=3s
@@ -3773,6 +3936,10 @@ EOF
     systemctl daemon-reload
     systemctl reset-failed "${IFNAME}.service" >/dev/null 2>&1 || true
     systemctl enable "${IFNAME}.service" >/dev/null 2>&1
+    if free_tunnel_parked "$IFNAME"; then # never by hand either
+        echo -e "${YELLOW}[*] ${IFNAME} is saved but not started: the free version runs one tunnel (hashem free-tunnel).${NC}"
+        return 0
+    fi
     local GRE_STARTED=0
     if systemctl restart "${IFNAME}.service" >/dev/null 2>&1; then
         if "$IP_BIN" link show "$IFNAME" >/dev/null 2>&1 && "$IP_BIN" -4 addr show dev "$IFNAME" 2>/dev/null | grep -qF "${CLEAN_GRE_IP}"; then
@@ -4603,6 +4770,7 @@ frps_wss_front_remove() {
 }
 
 setup_iran_server_noninteractive() {
+    free_tunnel_room first || return 1 # no license: one tunnel
     local IP_IRAN=$1 IP_FOREIGN=$2 BIND_PORT=$3 TOKEN=$4
     local LOCAL_GRE=${5:-$IRAN_GRE_IP} PEER_GRE=${6:-$FOREIGN_GRE_IP}
     local PORTS_CLEANED
@@ -5012,6 +5180,7 @@ EOF
 }
 
 setup_backhaul_iran_server_noninteractive() {
+    free_tunnel_room first || return 1 # no license: one tunnel
     pro_ok backhaul Backhaul || return 1
     local IP_IRAN=$1 IP_FOREIGN=$2 BIND_PORT=$3 TOKEN=$4 TRANSPORT=${5:-tcpmux} PORTS=${6:-}
     backhaul_setup_guard "$TRANSPORT" "$PORTS" || return 1
@@ -5197,6 +5366,7 @@ setup_backhaul_foreign_server_noninteractive() {
 }
 
 setup_gre_backhaul_iran_server_noninteractive() {
+    free_tunnel_room first || return 1 # no license: one tunnel
     pro_ok backhaul Backhaul || return 1
     local IP_IRAN=$1 IP_FOREIGN=$2 BIND_PORT=$3 TOKEN=$4
     local LOCAL_GRE=${5:-$IRAN_GRE_IP} PEER_GRE=${6:-$FOREIGN_GRE_IP}
@@ -5527,7 +5697,7 @@ release_frps_port() {
         comm=$(cat "/proc/${pid}/comm" 2>/dev/null)
         exe=$(readlink "/proc/${pid}/exe" 2>/dev/null)
         # a sold customer tunnel's frps (panel Customers tab) or an encrypted
-        # IPv6 GRE Forward link's (its own copy) is never a stray
+        # GRE link's (its own copy) is never a stray
         if [[ "$comm" == frps* && "$exe" != /usr/local/lib/hashem-sell/* && "$exe" != /usr/local/lib/hashem-g6/* ]]; then
             kill "$pid" 2>/dev/null || true
         else
@@ -5860,10 +6030,11 @@ cli_add_backhaul_peer() {
             --ports) PORTS="$2"; shift 2 ;;
             --no-gre) NO_GRE=1; shift ;;
             --bundle) BUNDLE="$2"; shift 2 ;;
-            --udp) BH_ACCEPT_UDP=1; shift ;;
+            --udp) BH_ACCEPT_UDP=1; shift ;;  # the default
+            --no-udp) BH_ACCEPT_UDP=0; shift ;;
             --udp-port) BH_ACCEPT_UDP=1; BH_UDP_PORT="$2"; shift 2 ;;
             --force) FORCE=1; shift ;;
-            -h|--help) echo 'Usage: hashem.sh add-backhaul-peer --remote-pub IP --port P --transport T --token K --ports "443, 10000-10050" [--no-gre] [--udp]'; return 0 ;;
+            -h|--help) echo 'Usage: hashem.sh add-backhaul-peer --remote-pub IP --port P --transport T --token K --ports "443, 10000-10050" [--no-gre] [--no-udp]'; return 0 ;;
             *) echo -e "${RED}[!] Unknown flag: $1${NC}"; return 1 ;;
         esac
     done
@@ -6249,7 +6420,7 @@ setup_iran_server() {
     prompt_token TOKEN "Enter Secret Auth Token" "$AUTO_TOKEN"
 
     # single source of truth: GRE + frps + panel all happen inside
-    local GP; GP=$(gre_default_pair)
+    local GP; GP=$(gre_default_pair "$IP_IRAN")
     setup_iran_server_noninteractive "$IP_IRAN" "$IP_FOREIGN" "$BIND_PORT" "$TOKEN" "${GP% *}" "${GP#* }"
 }
 
@@ -6269,7 +6440,7 @@ menu_add_peer() {
     local NEXT_ID SU_FP SU_LG SU_PG
     NEXT_ID=$(peer_next_id 2>/dev/null || echo 2)
     SU_FP=$(gen_random_port)
-    SU_LG=$(gre_py free 2>/dev/null); SU_PG=${SU_LG#* }; SU_LG=${SU_LG% *}
+    SU_LG=$(gre_py free "$LOCAL_IRAN" 2>/dev/null); SU_PG=${SU_LG#* }; SU_LG=${SU_LG% *}
     [[ -n "$SU_LG" ]] || { SU_LG="10.1${NEXT_ID}.0.2"; SU_PG="10.1${NEXT_ID}.0.1"; }
     prompt_port CPORT "Enter FRP Control Port (unique per peer)" "$SU_FP"
     AUTO_TOKEN=$(gen_token32)
@@ -6339,6 +6510,25 @@ menu_edit_peer() {
     cli_edit_peer "${ARGS[@]}"
 }
 
+# setup_next_to IRAN_IP BUNDLE: this server has a tunnel to another Iran server.
+# Asks whether to serve both. 0: joined, 1: stopped or failed, 2: go on with
+# Setup (no tunnel to another one here, or replace it).
+setup_next_to() {
+    local now ans
+    foreign_client_set || return 2
+    now=$(main_hub_ip)
+    [[ -n "$now" && "$now" != "$1" ]] || return 2
+    echo -e "\n${YELLOW}This server already has a tunnel to the Iran server ${now}; $1 is another one.${NC}"
+    echo -e "  a) add it next to the first (both keep working)"
+    echo -e "  r) replace the first with it"
+    read -p "Choose [A/r, c to cancel]: " ans
+    case "$ans" in
+        [Rr]*) return 2 ;;
+        [Cc]*) return 1 ;;
+    esac
+    cli_join_hub --bundle "$2" || return 1
+}
+
 setup_foreign_server() {
     foreign_first_allowed || return 1
     echo -e "\n${YELLOW}====================================================${NC}"
@@ -6362,6 +6552,8 @@ setup_foreign_server() {
                 return 0
             fi
             BUNDLE_USED=1
+            setup_next_to "$B_IRAN_PUB" "$BUNDLE_IN"
+            case $? in 0) return 0 ;; 1) return 1 ;; esac
             prompt_ip IP_FOREIGN "Enter FOREIGN Server Public IP" "$MY_PUBLIC_IP"
             if [[ "$B_ENGINE" == "backhaul" ]]; then
                 setup_backhaul_foreign_server_noninteractive "$IP_FOREIGN" "$B_IRAN_PUB" "$B_FRP_PORT" "$B_TOKEN" "$B_TRANSPORT"
@@ -6391,7 +6583,11 @@ setup_foreign_server() {
         prompt_ip IP_IRAN "Enter IRAN Server Public IP" ""
         prompt_port SERVER_PORT "Enter FRP Server Port (from Iran server)" "$(gen_random_port)"
         prompt_required TOKEN "Enter Secret Auth Token"
+        prompt_ip PEER_GRE_SET "GRE address of the IRAN server (its panel and bundle show it)" "$PEER_GRE_SET"
+        LOCAL_GRE_SET=$(gre_other_end "$PEER_GRE_SET")
         prompt_ports INPUT_PORTS "Enter Ports to Reverse-Tunnel"
+        setup_next_to "$IP_IRAN" "$(bundle_make "$IP_IRAN" "$SERVER_PORT" "$PEER_GRE_SET" "$LOCAL_GRE_SET" "$TOKEN" "$(echo "$INPUT_PORTS" | tr ',' ' ')")"
+        case $? in 0) return 0 ;; 1) return 1 ;; esac
     fi
 
     PORTS_CLEANED=$(echo "$INPUT_PORTS" | tr ',' ' ')
@@ -6402,6 +6598,7 @@ setup_foreign_server() {
 
 check_status() {
     echo -e "\n${YELLOW}=== Checking GRE & FRP / Backhaul Status ===${NC}"
+    if [[ -f "${PANEL_CONFIG_DIR}/free-tunnel.parked" ]]; then echo; cli_free_tunnel status; fi
 
     # 1. GRE Status
     echo -e "\n${CYAN}[1] GRE Tunnel Interface:${NC}"
@@ -6446,6 +6643,7 @@ check_status() {
         local id name svc gif pub st
         while IFS='|' read -r id name svc gif pub; do
             st="${RED}${svc} is not running${NC}"
+            free_tunnel_parked "$svc" && { printf '  %-3s %-16s %-16s ' "$id" "$name" "$pub"; echo -e "${YELLOW}stopped: free version${NC}"; continue; }
             systemctl is-active --quiet "$svc" 2>/dev/null && st="${GREEN}${svc} is running${NC}"
             if [[ -n "$gif" && "$gif" != "none" ]]; then
                 if ip link show "$gif" >/dev/null 2>&1; then st+=", ${gif} is up"; else st+=", ${RED}${gif} is missing${NC}"; fi
@@ -6473,6 +6671,7 @@ restart_all() {
     local u
     for u in /etc/systemd/system/gre-t*.service /etc/systemd/system/gre-h[0-9]*.service /etc/systemd/system/frps*.service /etc/systemd/system/frpc*.service /etc/systemd/system/backhaul*.service; do
         [[ -f "$u" ]] || continue
+        free_tunnel_parked "$(basename "$u")" && { echo -e "${YELLOW}[*] $(basename "$u") stays stopped: the free version runs one tunnel (hashem free-tunnel).${NC}"; continue; }
         systemctl restart "$(basename "$u")" >/dev/null 2>&1 && echo -e "${GREEN}[OK] $(basename "$u") restarted.${NC}"
     done
     echo -e "${GREEN}[OK] All services restarted.${NC}"
@@ -7047,6 +7246,9 @@ uninstall_all_force() {
         if [[ -f "${RAKET_SERVICE:-}" || -f "${RAKET_DIR:-}/state.json" ]] || raket_legacy; then
             cli_raket remove || { echo "Cannot clean up raket. Retry before uninstalling."; return 1; }
         fi
+        if [[ -f "${SARAB_SERVICE:-}" || -f "${SARAB_DIR:-}/state.json" ]]; then
+            cli_sarab remove || { echo "Cannot take Sarab out of the kernel. Retry before uninstalling."; return 1; }
+        fi
         l2tp_sweep all
         purge_hashem_units
         nft delete table inet hashem_rescue >/dev/null 2>&1 || true
@@ -7060,7 +7262,7 @@ uninstall_all_force() {
         pkill -9 -f "backhaul-core/backhaul_premium" >/dev/null 2>&1 || true
         pkill -9 -f "${INSTALL_DIR}/gre-panel" >/dev/null 2>&1 || true
         pkill -9 -f "${INSTALL_DIR}/spoof" >/dev/null 2>&1 || true
-        # encrypted IPv6 GRE Forward links run their own FRP copy (units
+        # encrypted GRE links run their own FRP copy (units
         # hashem-g6frp*, purged above with every hashem-* unit)
         pkill -9 -f "^/usr/local/lib/hashem-g6/" >/dev/null 2>&1 || true
         rm -rf /usr/local/lib/hashem-g6
@@ -9052,7 +9254,7 @@ except Exception:
         DETAIL=$(IFS="; "; echo "${ERR_PARTS[*]}")
     fi
 
-    # IPv6 GRE Forward links: a tunnel carried by one counts as up when its
+    # GRE links: a tunnel carried by one counts as up when its
     # link answers (its own carrier is expected to be down then), and a link
     # that does not answer makes the status down.
     local G6L G6BAD=() G6MAIN=""
@@ -9066,12 +9268,12 @@ except Exception:
         if [[ "$G6U" == active && "$G6P" == ok ]]; then
             [[ "$G6T" == 1 ]] && G6MAIN="$G6ID"
         else
-            G6BAD+=("IPv6 GRE Forward link $G6ID: service $G6U, ping $G6P")
+            G6BAD+=("GRE link $G6ID: service $G6U, ping $G6P")
         fi
     done < <(g6fwd_watch)
     if [[ -n "$G6MAIN" && "$STATUS" != up ]]; then
         STATUS="up"
-        DETAIL="carried by IPv6 GRE Forward link $G6MAIN (ping OK); its own carrier: ${DETAIL:-down}"
+        DETAIL="carried by GRE link $G6MAIN (ping OK); its own carrier: ${DETAIL:-down}"
     fi
     if (( ${#G6BAD[@]} )); then
         STATUS="down"
@@ -9093,10 +9295,20 @@ except Exception:
             DETAIL="$DETAIL; raket monitoring paused"
         fi
     fi
+    # Sarab: the same. It has no process: its unit stays active once started.
+    if [[ -f "${SARAB_SERVICE:-}" ]] && sarab_owned; then
+        if [[ -z "$FRP_NAME$PEER_GRE$G6MAIN" && ${#G6BAD[@]} == 0 && -z "$RK_ONLY" ]] && ! { raket_owned && systemctl is-enabled --quiet hashem-raket.service; }; then
+            STATUS=up; DETAIL="sarab only (local service)"
+        fi
+        if systemctl is-enabled --quiet "$SARAB_UNIT" && ! systemctl is-active --quiet "$SARAB_UNIT"; then
+            [[ "$STATUS" == up || -n "$RK_ONLY" ]] && RK_ONLY=" raket_only=1"
+            STATUS=down; DETAIL="$DETAIL; sarab service down"
+        fi
+    fi
     # A server whose tunnel was removed (or that only has a Bagher, Xray or
     # Spoof link) has nothing to check here: "down" would alert and restart for
     # nothing. A unit file that is still there means a tunnel that must work.
-    if [[ "$STATUS" == down && -z "$FRP_NAME$PEER_GRE$G6MAIN" && ${#G6BAD[@]} == 0 ]] && ! raket_owned; then
+    if [[ "$STATUS" == down && -z "$FRP_NAME$PEER_GRE$G6MAIN" && ${#G6BAD[@]} == 0 ]] && ! raket_owned && ! sarab_owned; then
         local sd="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
         if ! compgen -G "$sd/backhaul*.service" >/dev/null && ! compgen -G "$sd/gre-t*.service" >/dev/null && [[ ! -e "$sd/${TUNNEL_NAME}.service" ]]; then
             STATUS=up; DETAIL="no GRE, FRP or Backhaul tunnel is set up on this server"
@@ -9132,7 +9344,7 @@ tg_bridge_ports() {
 # message goes to every account paired with the bot (telegram_bot.json) that
 # did not mute alerts, and to the extra chat (tg_chat_id) when one is set.
 watchdog_send() {
-    local TEXT="$1"
+    local TEXT="$1" TEXT_FA="${2:-}"   # the second in Persian, for a bot that speaks it
     [[ -z "$TEXT" ]] && return 1
     init_watchdog_json
 
@@ -9158,11 +9370,12 @@ for cid in [d.get("tg_chat_id")] + ([u.get("id") for u in b.get("users") or [] i
         ids.append(cid)
 route = str(d.get("tg_route") or "auto").strip()
 port = str(d.get("tg_tunnel_port") or 0)
-print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
+print("|".join([tok or "-", ",".join(ids) or "-", route, port, "en" if b.get("lang") == "en" else "fa"]))
 ' 2>/dev/null)
 
-    local TG_TOKEN TG_CHATS TG_ROUTE TG_PORT
-    IFS='|' read -r TG_TOKEN TG_CHATS TG_ROUTE TG_PORT <<< "$CFG"
+    local TG_TOKEN TG_CHATS TG_ROUTE TG_PORT TG_LANG
+    IFS='|' read -r TG_TOKEN TG_CHATS TG_ROUTE TG_PORT TG_LANG <<< "$CFG"
+    [[ -n "$TEXT_FA" && "$TG_LANG" == "fa" ]] && TEXT="$TEXT_FA"
 
     if [[ -z "$TG_TOKEN" || "$TG_TOKEN" == "-" || -z "$TG_CHATS" || "$TG_CHATS" == "-" ]]; then
         echo -e "${YELLOW}[!] Telegram is not set up: set a bot token and pair an account (panel: Settings, Telegram bot), or set a chat ID in ${WATCHDOG_FILE}.${NC}" >&2
@@ -9224,7 +9437,7 @@ print("|".join([tok or "-", ",".join(ids) or "-", route, port]))
 
 watchdog_test() {
     echo -e "${CYAN}[*] Testing Telegram alerts...${NC}"
-    if watchdog_send "✅ Hashem watchdog test OK"; then
+    if watchdog_send "✅ Hashem watchdog test OK" "✅ پیام آزمایشی نگهبان هاشم"; then
         echo -e "${GREEN}[OK] Telegram test message sent successfully.${NC}"
         return 0
     else
@@ -9278,6 +9491,7 @@ restart_all_lite() {
     [[ "${1:-}" == "--broken-only" ]] && broken=1
     local dir="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"
     raket_start_if_down
+    sarab_start_if_down
     # On Iran Hub (frps services exist and frpc does not):
     # NEVER blindly restart listening frps server daemons! Listening frps instances
     # do not recover broken client routes by restarting; restarting frps severs all
@@ -9296,6 +9510,7 @@ restart_all_lite() {
         for u in "$dir"/gre-t*.service; do   # gre-tunnel.service too: listing it again restarted it twice
             [[ -f "$u" ]] || continue
             ifc=$(basename "$u" .service)
+            free_tunnel_parked "$ifc" && continue
             if (( broken )) && gre_if_healthy "$ifc"; then
                 echo "watchdog: ${ifc} is carrying traffic, not restarted"
                 continue
@@ -9315,6 +9530,7 @@ restart_all_lite() {
             for u in "$dir"/frps*.service "$dir"/backhaul-server*.service; do
                 [[ -f "$u" ]] || continue
                 u=$(basename "$u" .service)
+                free_tunnel_parked "$u" && continue
                 if systemctl is-failed --quiet "$u.service" 2>/dev/null; then
                     [[ -n "$base_on" && "$base_on" != "$u" && ( "$u" == frps || "$u" == backhaul-server ) ]] && continue
                     systemctl restart "$u.service" >/dev/null 2>&1
@@ -9492,9 +9708,9 @@ print(action)
         if [[ "$DECISION" == DOWN* ]]; then
             if [[ "$DECISION" == "DOWN" ]]; then
                 if [[ "$DO_RESTART" == "True" || "$DO_RESTART" == "true" ]]; then
-                    watchdog_send "🔴 Tunnel DOWN: ${DETAIL} (attempting tunnel restart)" || true
+                    watchdog_send "🔴 Tunnel DOWN: ${DETAIL} (attempting tunnel restart)" "🔴 تونل قطع شد: ${DETAIL} (دارد ری‌استارت می‌شود)" || true
                 else
-                    watchdog_send "🔴 Tunnel DOWN: ${DETAIL} (alert only, auto-restart disabled)" || true
+                    watchdog_send "🔴 Tunnel DOWN: ${DETAIL} (alert only, auto-restart disabled)" "🔴 تونل قطع شد: ${DETAIL} (فقط هشدار؛ ری‌استارت خودکار خاموش است)" || true
                 fi
             fi
             if [[ "$DO_RESTART" == "True" || "$DO_RESTART" == "true" ]]; then
@@ -9502,6 +9718,7 @@ print(action)
                 # would cut the users of the tunnels that work
                 if [[ "$CHECK_OUT" == *" raket_only=1 detail="* ]]; then
                     raket_start_if_down
+                    sarab_start_if_down
                 else
                     restart_all_lite --broken-only
                 fi
@@ -9509,7 +9726,7 @@ print(action)
         elif [[ "$DECISION" == RECOVERED* ]]; then
             local DMIN
             DMIN=$(echo "$DECISION" | awk '{print $2}')
-            watchdog_send "🟢 Tunnel RECOVERED (was down ${DMIN}m)" || true
+            watchdog_send "🟢 Tunnel RECOVERED (was down ${DMIN}m)" "🟢 تونل دوباره وصل شد (${DMIN} دقیقه قطع بود)" || true
         fi
     fi
 
@@ -9574,6 +9791,7 @@ backup_file_list() {
         "$r"/etc/gre-panel/xray.json "$r"/etc/gre-panel/xray/*
         "$r"/etc/gre-panel/raket/state.json "$r"/etc/systemd/system/hashem-raket.service \
         "$r"/etc/gre-panel/paqet/state.json "$r"/etc/systemd/system/hashem-paqet.service
+        "$r"/etc/gre-panel/sarab/state.json "$r"/etc/systemd/system/hashem-sarab.service
         "$r"/etc/gre-panel/l2tp/*
         "$r"/etc/gre-panel/g6fwd.json "$r"/etc/gre-panel/g6fwd/*
         "$r"/etc/gre-panel/spoof.json "$r"/etc/gre-panel/telegram_bot.json
@@ -9764,6 +9982,7 @@ backup_restore() {
     echo -e "${CYAN}[*] Reloading systemd daemon...${NC}"
     systemctl daemon-reload
 
+    free_tunnel_sync # tunnels the free version does not run stay stopped
     echo -e "${CYAN}[*] Restarting tunnel services...${NC}"
     restart_all
 
@@ -10516,8 +10735,8 @@ update_all() {
     if [[ -x "${INSTALL_DIR}/spoof" ]]; then
         "$HASHEM_BIN" spoof install </dev/null >/dev/null 2>&1 || true
     fi
-    # FRP from an older release moves to the pinned version (the new script's
-    # frp_upgrade checks the configs and restarts the FRP services).
+    # An older FRP or Backhaul moves to the pinned version (cores_upgrade in the
+    # new script: checked first, and put back when a tunnel does not return).
     "$HASHEM_BIN" cores-upgrade </dev/null || true
     # The timer runs whether or not alerts are on: scheduled backups,
     # restarts and Auto-Pool depend on it (M6).
@@ -10650,7 +10869,7 @@ prompt_backhaul_transport() { # $1=varname
         __list+=("$__t")
         case "$__t" in
             tcpmux) echo "  $__i) tcpmux  (recommended, TCP)" ;;
-            tcp) echo "  $__i) tcp     (TCP; UDP rides inside the tunnel)" ;;
+            tcp) echo "  $__i) tcp     (UDP rides inside the tunnel)" ;;
             wssmux) echo "  $__i) wssmux  (TLS, looks like HTTPS, TCP)" ;;
             udp) echo "  $__i) udp     (UDP only)" ;;
             *) echo "  $__i) $__t" ;;
@@ -10666,15 +10885,6 @@ prompt_backhaul_transport() { # $1=varname
         backhaul_transport_ok "$__in" && { printf -v "$__var" '%s' "$__in"; return 0; }
         echo -e "${RED}[!] Pick a number from the list.${NC}"
     done
-}
-
-prompt_backhaul_udp() { # $1=transport; sets BH_ACCEPT_UDP
-    BH_ACCEPT_UDP=0
-    [[ "$1" == "udp" ]] && return 0  # carries UDP only
-    local __in
-    read -p "Also forward UDP on these ports (games, QUIC, WireGuard...)? (y/N): " __in
-    [[ "$__in" =~ ^[Yy]$ ]] && BH_ACCEPT_UDP=1
-    return 0
 }
 
 prompt_backhaul_ports() { # $1=varname
@@ -10734,6 +10944,7 @@ cli_backhaul_migrate() {
         return 0
     fi
     local LEGACY_BAK="${BACKHAUL_CONFIG_DIR}/legacy"
+    local BH_ACCEPT_UDP=0 # moved as they were: the other server may not follow
     mkdir -p "$LEGACY_BAK"; chmod 700 "$LEGACY_BAK" 2>/dev/null || true
     for u in $units; do
         name=$(basename "$u" .service); kind=${name#backhaul-}; kind=${kind%%[0-9]*}
@@ -10907,10 +11118,9 @@ setup_backhaul_iran_interactive() {
     AUTO_TOKEN=$(gen_token32)
     prompt_token TOKEN "Enter Secret Auth Token" "$AUTO_TOKEN"
     prompt_backhaul_transport TRANSPORT
-    prompt_backhaul_udp "$TRANSPORT"
     prompt_backhaul_ports PORTS
     if [[ "$use_gre" == "yes" ]]; then
-        local GP; GP=$(gre_default_pair)
+        local GP; GP=$(gre_default_pair "$LOCAL_PUB")
         setup_gre_backhaul_iran_server_noninteractive "$LOCAL_PUB" "$REMOTE_PUB" "$PORT" "$TOKEN" "${GP% *}" "${GP#* }" "$TRANSPORT" "$PORTS"
     else
         setup_backhaul_iran_server_noninteractive "$LOCAL_PUB" "$REMOTE_PUB" "$PORT" "$TOKEN" "$TRANSPORT" "$PORTS"
@@ -11259,8 +11469,8 @@ menu_tunnel() {
             "7|Route to Iran|Foreign side: dial the Iran server over GRE, its public IP, or auto." \
             "8|Restart tunnel services|GRE, FRP and Backhaul; the panel keeps running." \
             "9|Tear down all tunnels|Removes every tunnel on this server; the panel stays." \
-            "-|IPv6" \
-            "10|IPv6 GRE Forward|Ports over GRE on IPv6 when IPv4 between the servers carries no data (Pro)."
+            "-|GRE links" \
+            "10|GRE links|GRE over IPv6 or IPv4: with FRP, with its ports only, or the tunnel alone (Pro)."
         case "$c" in
             1) ui_run "Tunnel status" check_status ;;
             2) ui_run "Peers and bundle" show_iran_bundle ;;
@@ -11277,33 +11487,51 @@ menu_tunnel() {
     done
 }
 
-# ------------------------------------------------------ IPv6 GRE Forward ----
+# ------------------------------------------------------------- GRE links ----
 menu_g6fwd() {
     local c B ID
     while true; do
-        ui_menu c "IPv6 GRE Forward" "$(cli_g6fwd status 2>&1)" \
+        ui_menu c "GRE links" "$(cli_g6fwd status 2>&1)" \
             "1|Status|Links, their services and ports; a manual pdtun tunnel is shown, never changed." \
-            "2|Import a bundle|Foreign server: paste the hg6_ bundle the Iran panel made." \
-            "3|Start a link|Iran server: check both servers and bring the link up on both." \
-            "4|Stop a link|This server only; stop it on the other server too." \
-            "-|New links: the panel's Setup, engine IPv6 GRE, on the Iran server (Hashem Pro)."
+            "2|New link|Iran server: make a link; it prints the bundle for the foreign server (Hashem Pro)." \
+            "3|Import a bundle|Foreign server: paste the hg6_ bundle the Iran server made." \
+            "4|Start a link|Iran server: check both servers and bring the link up on both." \
+            "5|Stop a link|This server only; stop it on the other server too." \
+            "6|Remove a link|Its interface, ports and service on this server."
         case "$c" in
-            1) ui_run "IPv6 GRE Forward" cli_g6fwd status ;;
-            2)
-                ui_page "IPv6 GRE Forward: import a bundle"
+            1) ui_run "GRE links" cli_g6fwd status ;;
+            2) menu_g6fwd_new ;;
+            3)
+                ui_page "GRE links: import a bundle"
                 ui_ask B "Bundle (hg6_...)"
                 [[ -z "$B" ]] && { ui_pause; continue; }
                 ui_run "Import the bundle" cli_g6fwd import "$B"
                 ;;
-            3|4)
-                ui_page "IPv6 GRE Forward"
+            4|5|6)
+                ui_page "GRE links"
                 ui_ask ID "Link number"
                 [[ "$ID" =~ ^[0-9]+$ ]] || { ui_pause; continue; }
-                if [[ "$c" == 3 ]]; then ui_run "Start link $ID" cli_g6fwd start "$ID"; else ui_run "Stop link $ID" cli_g6fwd stop "$ID"; fi
+                case "$c" in
+                    4) ui_run "Start link $ID" cli_g6fwd start "$ID" ;;
+                    5) ui_run "Stop link $ID" cli_g6fwd stop "$ID" ;;
+                    6) ui_confirm "Remove link $ID from this server?" && ui_run "Remove link $ID" cli_g6fwd remove "$ID" ;;
+                esac
                 ;;
             0) return 0 ;;
         esac
     done
+}
+
+# menu_g6fwd_new asks for a new link and makes its Iran end.
+menu_g6fwd_new() {
+    local M F PORTS="" NAME R
+    ui_page "GRE links: new link"
+    ui_ask M "What runs on it: frp (encrypted), direct (ports only), bare (GRE only)" "frp"
+    ui_ask F "The servers connect over IPv6 or IPv4 (6/4)" "6"
+    [[ "$M" == bare ]] || ui_ask PORTS "Ports to forward, like 443 or 8080=80/tcp"
+    ui_ask NAME "Name of the foreign server (optional)"
+    ui_ask R "Foreign server IPv$F (optional, filled in from its bundle import)"
+    ui_run "New GRE link" cli_g6fwd create --mode "$M" --family "$F" ${PORTS:+--ports "$PORTS"} ${NAME:+--name "$NAME"} ${R:+--remote "$R"}
 }
 
 # ---------------------------------------------------------------- Bagher ----
@@ -11331,12 +11559,7 @@ menu_bagher() {
                     cli_bagher enable --remote-host "$R_IP" --ssh-port "$R_PORT" --ports "$R_PORTS" --mode direct
                 else
                     ui_ask R_POOL "Pool size" "5"
-                    ui_ask R_UDP "Also forward UDP? (y/N)" "n"
-                    if [[ "$R_UDP" =~ ^[Yy] ]]; then
-                        cli_bagher enable --remote-host "$R_IP" --ssh-port "$R_PORT" --ports "$R_PORTS" --mode bagher --pool-count "$R_POOL" --udp
-                    else
-                        cli_bagher enable --remote-host "$R_IP" --ssh-port "$R_PORT" --ports "$R_PORTS" --mode bagher --pool-count "$R_POOL"
-                    fi
+                    cli_bagher enable --remote-host "$R_IP" --ssh-port "$R_PORT" --ports "$R_PORTS" --mode bagher --pool-count "$R_POOL"
                 fi
                 ui_pause
                 ;;
@@ -11693,6 +11916,7 @@ menu_update() {
                 install_frp_binaries "both" || true
                 frp_upgrade || true
                 install_backhaul_binaries "both" || true
+                backhaul_upgrade || true
                 echo -e "${GREEN}[OK] Core binaries are ready.${NC}"
                 ui_pause
                 ;;
@@ -11971,6 +12195,7 @@ Usage:
   hashem tls [status | issue DOMAIN [EMAIL] | renew | remove | ip [IP] | custom CERT KEY]   # panel HTTPS (Settings tab)
   hashem settings [show | 2fa off | terminal on|off | terminal-allow [IP ...] | idle MIN]  # panel settings
   hashem license [status | activate KEY | machine-id | deactivate]
+  hashem free-tunnel [status | use NAME]       # no license: which tunnel runs (the others are stopped, not removed)
   hashem cluster [status | pool add PORT [--mode M] | pool rm|mode ... | member add|rm|drain|resume PORT LINK | join-code | add-hub CODE | remove-hub ID | leave | events | rules]
   hashem panel [status | install | remove]   # this server with the web panel, or as a node core (no panel, managed by its central)
   hashem node-join <hn1.code | -> [--name N] [--core] | node [status | leave | move]   # this server as a node of a central panel (move: look for the Iran panel's move offer again)
@@ -11978,7 +12203,8 @@ Usage:
   hashem optimize | restore | tune-status
   hashem carrier [status|mode auto|direct|fou:P|wss:P|set direct|fou:P|wss:P|next] # multi-carrier failover
   hashem ssh-fwd [status|enable|disable|gen-key|clear-dnat] # SSH port forward carrier
-  hashem g6fwd [status | check | import hg6_... | start ID | stop ID | encrypt ID on|off]   # IPv6 GRE Forward: ports over GRE on IPv6 when IPv4 carries no data (encrypt: FRP with TLS inside it)
+  hashem g6fwd [status | check | import hg6_... | start ID | stop ID | remove ID | encrypt ID on|off]   # GRE links over IPv6 or IPv4 (encrypt: FRP with TLS inside it)
+  hashem g6fwd create [--mode frp|direct|bare] [--family 6|4] [--ports 443,8080=80/tcp] [--name NAME] [--remote IP]   # Iran server: a new GRE link; bare = the interface only
   hashem l2tp [status | on [IFACE] | off [IFACE]]   # L2TP/IPsec users of this Iran server reach the foreign L2TP server over GRE (turn it on at both servers)
   hashem dial [status|auto|gre|public]         # foreign side: reach the Iran hub over GRE, its public IP, or auto (GRE if it works)
   hashem perf status|apply|reset|enc on|off|comp on|off|tcpmux on|off|autopool on|off
@@ -11992,10 +12218,13 @@ Usage:
   hashem update | update-all                   # update script + panel to the latest release of the update channel
   hashem update-channel [stable|dev]           # show / set update channel (default stable; dev = test builds)
   hashem download-cores                        # download FRP and Backhaul if missing; upgrade an older FRP
-  hashem cores-upgrade                         # move an FRP from an older release to the pinned version (restarts FRP services)
+  hashem cores-upgrade                         # move an older FRP or Backhaul to the pinned version (restarts their services)
   hashem raket iran FOREIGN_IP PORT PORTS tcp|udp|both [IRAN_IP]   # Pro, e.g. 8443=443,5353
   hashem raket foreign                        # paste the rk1_ (or legacy pq1_) bundle when asked
   hashem raket update | status | bundle | start | stop | logs | remove
+  hashem sarab iran FOREIGN_IP PORTS [tcp|both] [FOREIGN_IPV6]   # Pro, Linux 6.6+, e.g. 443,8443=443
+  hashem sarab foreign                        # paste the sb1_ bundle when asked
+  hashem sarab ports PORTS | status | ports-abroad | bundle | start | stop | logs | remove
   hashem backhaul                              # Backhaul menu: setup, status, logs, bundle
   hashem backhaul-migrate                      # move tunnels from the old Modified Backhaul script into Hashem
   hashem free-ram                              # cap journald + drop cache + 1GB swap
@@ -12029,7 +12258,7 @@ cli_setup_iran() {
     LOCAL_PUB=${LOCAL_PUB:-$(ip route get 1.1.1.1 2>/dev/null | awk '/src/ {for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}')}
     [[ -z "$LOCAL_PUB" ]] && LOCAL_PUB=$(curl -4 -sSL --max-time 5 https://api.ipify.org 2>/dev/null)
     FRP_PORT=${FRP_PORT:-$(gen_random_port)}
-    [[ -n "$LOCAL_GRE" ]] || { GP=$(gre_default_pair); LOCAL_GRE=${GP% *}; PEER_GRE=${PEER_GRE:-${GP#* }}; }
+    [[ -n "$LOCAL_GRE" ]] || { GP=$(gre_default_pair "$LOCAL_PUB"); LOCAL_GRE=${GP% *}; PEER_GRE=${PEER_GRE:-${GP#* }}; }
     PEER_GRE=${PEER_GRE:-$(gre_other_end "$LOCAL_GRE")}
     validate_setup_common "$LOCAL_PUB" "$REMOTE_PUB" "$FRP_PORT" "$LOCAL_GRE" || return 1
     is_valid_ip "$PEER_GRE" || { echo -e "${RED}[!] Invalid peer GRE IP: '$PEER_GRE'${NC}"; return 1; }
@@ -12045,12 +12274,23 @@ cli_setup_iran() {
     setup_iran_server_noninteractive "$LOCAL_PUB" "$REMOTE_PUB" "$FRP_PORT" "$TOKEN" "$LOCAL_GRE" "$PEER_GRE" "$PORTS" "$FRP_TRANSPORT"
 }
 
+# foreign_client_set: this is a foreign server with a first tunnel.
+foreign_client_set() {
+    systemctl is-enabled --quiet frpc 2>/dev/null || systemctl is-enabled --quiet backhaul-client 2>/dev/null
+}
+
+# join_hint IRAN_IP: a foreign server with a tunnel to one Iran server can
+# serve another one too.
+join_hint() {
+    [[ -n "$1" && "$1" != "$(main_hub_ip)" ]] && foreign_client_set || return 0
+    echo -e "${YELLOW}    To serve the Iran server $1 too and keep this tunnel: hashem join-hub --bundle <its bundle>${NC}"
+}
+
 # foreign_first_allowed: Setup on a foreign server that still serves other Iran
 # hubs but no first one any more makes one more hub, as join-hub does.
 foreign_first_allowed() {
     [[ "$(hubs_joined)" -eq 0 ]] && return 0
-    systemctl is-enabled --quiet frpc 2>/dev/null && return 0
-    systemctl is-enabled --quiet backhaul-client 2>/dev/null && return 0
+    foreign_client_set && return 0
     pro_ok cluster "Serving several Iran hubs"
 }
 
@@ -12147,6 +12387,7 @@ cli_setup_foreign() {
 
     if tunnel_present && [[ "$FORCE" -ne 1 ]]; then
         echo -e "${RED}[!] Tunnel already exists — pass --force to overwrite.${NC}"
+        join_hint "$REMOTE_PUB"
         return 1
     fi
     gre_pair_ok "$LOCAL_GRE" "$PEER_GRE" "$TUNNEL_NAME" || return 1
@@ -12163,10 +12404,11 @@ cli_setup_backhaul_iran() {
             --transport) TRANSPORT="$2"; shift 2 ;;
             --token) TOKEN="$2"; shift 2 ;;
             --ports) PORTS="$2"; shift 2 ;;
-            --udp) BH_ACCEPT_UDP=1; shift ;;
+            --udp) BH_ACCEPT_UDP=1; shift ;;  # the default
+            --no-udp) BH_ACCEPT_UDP=0; shift ;;
             --udp-port) BH_ACCEPT_UDP=1; BH_UDP_PORT="$2"; shift 2 ;;
             --force) FORCE=1; shift ;;
-            -h|--help) echo 'Usage: hashem setup-backhaul-iran [--local-pub IP] [--remote-pub IP] --port P [--transport T] [--token K] [--ports "..."] [--udp]'; return 0 ;;
+            -h|--help) echo 'Usage: hashem setup-backhaul-iran [--local-pub IP] [--remote-pub IP] --port P [--transport T] [--token K] [--ports "..."] [--no-udp]'; return 0 ;;
             *) echo -e "${RED}[!] Unknown flag: $1${NC}"; return 1 ;;
         esac
     done
@@ -12197,9 +12439,10 @@ cli_setup_backhaul_foreign() {
             --token) TOKEN="$2"; shift 2 ;;
             --bundle) BUNDLE="$2"; shift 2 ;;
             --force) FORCE=1; shift ;;
-            --udp) BH_ACCEPT_UDP=1; shift ;;
+            --udp) BH_ACCEPT_UDP=1; shift ;;  # the default
+            --no-udp) BH_ACCEPT_UDP=0; shift ;;
             --udp-port) BH_ACCEPT_UDP=1; BH_UDP_PORT="$2"; shift 2 ;;
-            -h|--help) echo 'Usage: hashem setup-backhaul-foreign --remote-pub IP --port P --token K [--transport T] [--udp [--udp-port P]] | --bundle bh1_...'; return 0 ;;
+            -h|--help) echo 'Usage: hashem setup-backhaul-foreign --remote-pub IP --port P --token K [--transport T] [--no-udp | --udp-port P] | --bundle bh1_...'; return 0 ;;
             *) echo -e "${RED}[!] Unknown flag: $1${NC}"; return 1 ;;
         esac
     done
@@ -12219,6 +12462,7 @@ cli_setup_backhaul_foreign() {
     [[ -n "$TOKEN" ]] || { echo -e "${RED}[!] --token or --bundle is required.${NC}"; return 1; }
     if [[ "$FORCE" -ne 1 ]] && systemctl is-active --quiet backhaul-client 2>/dev/null; then
         echo -e "${RED}[!] Backhaul client already active — pass --force to overwrite.${NC}"
+        join_hint "$REMOTE_PUB"
         return 1
     fi
     setup_backhaul_foreign_server_noninteractive "$LOCAL_PUB" "$REMOTE_PUB" "$PORT" "$TOKEN" "$TRANSPORT"
@@ -12236,17 +12480,18 @@ cli_setup_gre_backhaul_iran() {
             --transport) TRANSPORT="$2"; shift 2 ;;
             --token) TOKEN="$2"; shift 2 ;;
             --ports) PORTS="$2"; shift 2 ;;
-            --udp) BH_ACCEPT_UDP=1; shift ;;
+            --udp) BH_ACCEPT_UDP=1; shift ;;  # the default
+            --no-udp) BH_ACCEPT_UDP=0; shift ;;
             --udp-port) BH_ACCEPT_UDP=1; BH_UDP_PORT="$2"; shift 2 ;;
             --force) FORCE=1; shift ;;
-            -h|--help) echo 'Usage: hashem setup-gre-backhaul-iran --remote-pub IP [--port P] [--transport T] [--local-gre IP] [--peer-gre IP] [--ports "..."] [--udp]'; return 0 ;;
+            -h|--help) echo 'Usage: hashem setup-gre-backhaul-iran --remote-pub IP [--port P] [--transport T] [--local-gre IP] [--peer-gre IP] [--ports "..."] [--no-udp]'; return 0 ;;
             *) echo -e "${RED}[!] Unknown flag: $1${NC}"; return 1 ;;
         esac
     done
     LOCAL_PUB=${LOCAL_PUB:-$(ip route get 1.1.1.1 2>/dev/null | awk '/src/ {for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}')}
     [[ -z "$LOCAL_PUB" ]] && LOCAL_PUB=$(curl -4 -sSL --max-time 5 https://api.ipify.org 2>/dev/null)
     PORT=${PORT:-$(gen_random_port)}
-    [[ -n "$LOCAL_GRE" ]] || { GP=$(gre_default_pair); LOCAL_GRE=${GP% *}; PEER_GRE=${PEER_GRE:-${GP#* }}; }
+    [[ -n "$LOCAL_GRE" ]] || { GP=$(gre_default_pair "$LOCAL_PUB"); LOCAL_GRE=${GP% *}; PEER_GRE=${PEER_GRE:-${GP#* }}; }
     PEER_GRE=${PEER_GRE:-$(gre_other_end "$LOCAL_GRE")}
     validate_setup_common "$LOCAL_PUB" "$REMOTE_PUB" "$PORT" "$LOCAL_GRE" || return 1
     is_valid_ip "$PEER_GRE" || { echo -e "${RED}[!] Invalid peer GRE IP: '$PEER_GRE'${NC}"; return 1; }
@@ -12277,9 +12522,10 @@ cli_setup_gre_backhaul_foreign() {
             --bundle) BUNDLE="$2"; shift 2 ;;
             --dial) FRP_DIAL="$2"; shift 2 ;;
             --force) FORCE=1; shift ;;
-            --udp) BH_ACCEPT_UDP=1; shift ;;
+            --udp) BH_ACCEPT_UDP=1; shift ;;  # the default
+            --no-udp) BH_ACCEPT_UDP=0; shift ;;
             --udp-port) BH_ACCEPT_UDP=1; BH_UDP_PORT="$2"; shift 2 ;;
-            -h|--help) echo 'Usage: hashem setup-gre-backhaul-foreign --bundle gh1_... | --remote-pub IP --port P --token K [--udp [--udp-port P]]'; return 0 ;;
+            -h|--help) echo 'Usage: hashem setup-gre-backhaul-foreign --bundle gh1_... | --remote-pub IP --port P --token K [--no-udp | --udp-port P]'; return 0 ;;
             *) echo -e "${RED}[!] Unknown flag: $1${NC}"; return 1 ;;
         esac
     done
@@ -12303,6 +12549,7 @@ cli_setup_gre_backhaul_foreign() {
     [[ -n "$TOKEN" ]] || { echo -e "${RED}[!] --token or --bundle is required.${NC}"; return 1; }
     if tunnel_present && [[ "$FORCE" -ne 1 ]]; then
         echo -e "${RED}[!] Tunnel already exists — pass --force to overwrite.${NC}"
+        join_hint "$REMOTE_PUB"
         return 1
     fi
     gre_pair_ok "$LOCAL_GRE" "$PEER_GRE" "$TUNNEL_NAME" || return 1
@@ -12533,7 +12780,7 @@ cli_bagher() {
             ;;
         enable)
             shift
-            local REMOTE_HOST="" PORTS="443, 8443, 1020, 1030, 1040" SSH_PORT="22" USER="root" MODE="bagher" POOL_COUNT="25" FRP_PORT="55400" UDP=0
+            local REMOTE_HOST="" PORTS="443, 8443, 1020, 1030, 1040" SSH_PORT="22" USER="root" MODE="bagher" POOL_COUNT="25" FRP_PORT="55400" UDP=1
             while [[ $# -gt 0 ]]; do
                 case "$1" in
                     --remote-host|--remote-pub|-r) REMOTE_HOST="$2"; shift 2 ;;
@@ -12543,7 +12790,8 @@ cli_bagher() {
                     --frp-port) FRP_PORT="$2"; shift 2 ;;
                     --ssh-port) SSH_PORT="$2"; shift 2 ;;
                     --user|-u) USER="$2"; shift 2 ;;
-                    --udp) UDP=1; shift ;;
+                    --udp) UDP=1; shift ;;  # the default
+                    --no-udp) UDP=0; shift ;;
                     *) shift ;;
                 esac
             done
@@ -13051,6 +13299,24 @@ license_unlock_units() {
     return 0
 }
 
+# The free version's one tunnel (panel/free_tunnel.go decides and enforces it):
+# the other tunnels are parked, by a drop-in that keeps their units from
+# starting while the flag exists. systemctl says nothing about it and exits 0,
+# so whoever restarts tunnels here asks first.
+free_tunnel_parked() { # unit
+    local u="${1%.service}.service"
+    [[ -f "${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}/${u}.d/hashem-free-tunnel.conf" && -f "${PANEL_CONFIG_DIR}/free-tunnel.parked" ]]
+}
+free_tunnel_sync() { panel_supports "free-tunnel" && "$PANEL_BIN" free-tunnel sync >/dev/null 2>&1; return 0; }
+free_tunnel_room() { # [first]: may this server make one more (or its first) tunnel
+    panel_supports "free-tunnel" || return 0
+    "$PANEL_BIN" free-tunnel room "$@"
+}
+cli_free_tunnel() {
+    panel_supports "free-tunnel" || { echo -e "${RED}[!] Update the panel first: hashem update${NC}"; return 1; }
+    "$PANEL_BIN" free-tunnel "$@"
+}
+
 # --------------------------------------------------------------- Cluster ----
 # The panel owns the cluster: pools (one Iran port served by several foreign
 # servers), linked Iran hubs and DNS failover. The script keeps two things in
@@ -13125,6 +13391,7 @@ node_core_prefetch() {
     ensure_dependencies_smart >> "$log" 2>&1 || true
     install_frp_binaries "all" >> "$log" 2>&1 || install_frp_binaries "all" >> "$log" 2>&1 || miss+=(FRP)
     install_backhaul_binaries >> "$log" 2>&1 || install_backhaul_binaries >> "$log" 2>&1 || miss+=(Backhaul)
+    cores_upgrade >> "$log" 2>&1 || true # cores an earlier setup left on the server
     if [[ ${#miss[@]} -eq 0 ]]; then
         echo -e "${GREEN}[OK] FRP and Backhaul are ready.${NC}"
     else
@@ -13822,10 +14089,13 @@ def read_fd3(limit=4096):
     except OSError:
         return ''
 
-def free(p, proto, raw=False):
+def in_use(p, proto, raw=False):
     # A previous forward may still have TIME_WAIT sockets on quick restarts.
     flags = '-Hln' if proto=='tcp' and not raw else '-Han'
-    if subprocess.check_output(['ss',flags+proto[0], '( sport = :%d )' % p]).strip():
+    return bool(subprocess.check_output(['ss',flags+proto[0], '( sport = :%d )' % p]).strip())
+
+def free(p, proto, raw=False):
+    if in_use(p, proto, raw):
         fail(2, '%s/%s is in use' % (p,proto))
 
 def field(line, name):
@@ -13957,7 +14227,9 @@ def render_yaml(d, role, peer, p, key, dev, local, mac):
         ports_str = (d.get('ports') or '').strip()
         if ports_str:
             proto = d['protocol']
-            seen = set()
+            if action == 'update':
+                d['udp_skip'] = []  # looked at again when the service restarts
+            seen, skip = set(), d.setdefault('udp_skip', [])
             lines.append('forward:')
             for item in ports_str.split(','):
                 item = item.strip()
@@ -13969,7 +14241,15 @@ def render_yaml(d, role, peer, p, key, dev, local, mac):
                     fail(1, 'duplicate port, invalid mapping or target equals control port')
                 seen.add(src)
                 for protocol in (('tcp', 'udp') if proto == 'both' else (proto,)):
-                    if action != 'update':
+                    if protocol == 'udp' and proto == 'both':
+                        # UDP comes along by itself, so another program that
+                        # holds it keeps it (udp_skip) and TCP still runs
+                        if src not in skip and action != 'update' and in_use(src, 'udp'):
+                            skip.append(src)
+                        if src in skip:
+                            print('[!] UDP is off on port %d: another program on this server already uses it. TCP works.' % src, file=sys.stderr)
+                            continue
+                    elif action != 'update':
                         free(src, protocol)
                     lines += [
                         '  - listen: "0.0.0.0:%d"' % src,
@@ -14083,7 +14363,7 @@ def run():
         if action != 'update':
             free(p,'tcp',raw=True)
     else:
-        proto = d['protocol']
+        proto = d['protocol'] = d.get('protocol') or 'both'
         if proto not in ('tcp','udp','both') or len(d.get('ports',''))>2048:
             fail(1,'expected tcp, udp or both and a port list')
         if not (d.get('ports') or '').strip() and not d.get('socks5_listen'):
@@ -14097,9 +14377,10 @@ def run():
     dev, local, mac = network(peer)
     if role=='client':
         d['hub'] = ip4(d.get('hub') or local)
+    known = list(d.get('udp_skip', []))
     yaml_text = render_yaml(d, role, peer, p, key, dev, local, mac)
     save(config, yaml_text)
-    if action in ('iran','foreign','update'):
+    if action in ('iran','foreign','update') or d.get('udp_skip', []) != known:
         save(state, json.dumps(d))
     elif role=='server':
         fields = [peer,local,dev,p]
@@ -14274,6 +14555,42 @@ cli_raket() (
 
 cli_paqet() { cli_raket "$@"; }
 raket_legacy() { [[ -e "${RAKET_SERVICE%/*}/hashem-paqet.service" || -f "$PANEL_CONFIG_DIR/paqet/state.json" || -f "$PANEL_CONFIG_DIR/paqet/rules.json" ]]; }
+# ---- Sarab: a tunnel inside the Linux kernel (panel/sarab.go) ----
+# The panel program carries it and sets it up; this file is its command line.
+SARAB_DIR="$PANEL_CONFIG_DIR/sarab"
+SARAB_UNIT="hashem-sarab.service"
+SARAB_SERVICE="${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}/$SARAB_UNIT"
+
+sarab_owned() {
+    [[ -f "$SARAB_SERVICE" && ! -L "$SARAB_SERVICE" ]] && grep -qx '# Managed by Hashem sarab' "$SARAB_SERVICE"
+}
+
+# sarab_start_if_down: starts Sarab when it is enabled but not running.
+sarab_start_if_down() {
+    [[ -f "${SARAB_SERVICE:-}" ]] && sarab_owned && systemctl is-enabled --quiet "$SARAB_UNIT" || return 0
+    systemctl is-active --quiet "$SARAB_UNIT" || systemctl start "$SARAB_UNIT"
+}
+
+cli_sarab() {
+    local action="${1:-status}"
+    local usage="Usage: hashem sarab iran FOREIGN_IPV4 PORTS [tcp|both] [FOREIGN_IPV6] | foreign | ports PORTS | status | ports-abroad | bundle | start | stop | logs | remove"
+    local bin="${PANEL_BIN:-/usr/local/bin/gre-panel}"
+    case "$action" in
+        iran|foreign|ports|bundle|start) pro_ok sarab Sarab || return 1 ;;
+        status|ports-abroad|stop|remove) ;;
+        logs) journalctl -u "$SARAB_UNIT" -n 100 --no-pager; return $? ;;
+        *) echo "$usage"; return 1 ;;
+    esac
+    [[ -x "$bin" ]] || { echo "Sarab needs the Hashem panel on this server. Install it first: hashem" >&2; return 1; }
+    if [[ "$action" == foreign && -t 0 ]]; then
+        local bundle
+        read -rs -p 'Paste the sb1_ bundle: ' bundle || return 1
+        echo >&2
+        "$bin" sarab foreign <<< "$bundle"
+        return $?
+    fi
+    "$bin" sarab "$@"
+}
 cli_cluster() {
     local bin="${PANEL_BIN:-/usr/local/bin/gre-panel}"
     if [[ ! -x "$bin" ]]; then
@@ -14294,9 +14611,20 @@ hubs_init() {
     chmod 600 "$HUBS_FILE" 2>/dev/null || true
 }
 
-# main_hub_ip: the Iran hub of this server's first tunnel
+# main_hub_ip: the Iran hub of this server's first tunnel. Without a plain GRE
+# interface: what 6to4 / 4in6 keeps, else the address its client dials.
 main_hub_ip() {
-    ip tunnel show "$TUNNEL_NAME" 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "remote") print $(i + 1)}' | head -n1
+    local a f
+    a=$(ip tunnel show "$TUNNEL_NAME" 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "remote") print $(i + 1)}' | head -n1)
+    [[ -n "$a" ]] || a=$(gre6_get "$TUNNEL_NAME" REMOTE4 2>/dev/null)
+    if [[ -z "$a" ]]; then
+        for f in "${CONFIG_DIR}/frpc.toml" "${BACKHAUL_CONFIG_DIR}/client.toml"; do
+            a=$(sed -nE 's/^[[:space:]]*(serverAddr|remote_addr)[[:space:]]*=[[:space:]]*"\[?([^]"]*[0-9a-fA-F])\]?(:[0-9]+)?".*/\2/p' "$f" 2>/dev/null | head -n1)
+            [[ "$a" == *:*:* ]] || a=${a%:*}
+            [[ -n "$a" ]] && break
+        done
+    fi
+    echo "$a"
 }
 
 hub_next_id() {
@@ -14381,7 +14709,7 @@ cli_join_hub() {
     bundle_parse "$BUNDLE" || { echo -e "${RED}[!] Not a valid bundle (hsh1_, bh1_ or gh1_).${NC}"; return 1; }
     case "$DIAL" in auto|gre|public) ;; *) DIAL=auto ;; esac
     is_valid_ip "$RELAY_IP" || { echo -e "${RED}[!] Invalid --relay-ip '${RELAY_IP}'.${NC}"; return 1; }
-    if ! systemctl is-enabled --quiet frpc 2>/dev/null && ! systemctl is-enabled --quiet backhaul-client 2>/dev/null && [[ "$(hubs_joined)" -eq 0 ]]; then
+    if ! foreign_client_set && [[ "$(hubs_joined)" -eq 0 ]]; then
         echo -e "${RED}[!] Set this server up with its first Iran hub first (Setup, or hashem setup-foreign --bundle ...). join-hub adds the second and later hubs.${NC}"
         return 1
     fi
@@ -14482,7 +14810,7 @@ cli_hubs() {
     local main
     main=$(main_hub_ip)
     echo -e "${BOLD}Iran hubs this server serves${NC}"
-    if systemctl is-enabled --quiet frpc 2>/dev/null || systemctl is-enabled --quiet backhaul-client 2>/dev/null; then
+    if foreign_client_set; then
         echo -e "  1  first hub      ${main:-?}"
     elif [[ "$(hubs_joined)" -gt 0 ]]; then
         : # its first hub was removed; the others are listed below
@@ -14524,9 +14852,9 @@ if [[ $# -gt 0 ]]; then
         setup-backhaul-foreign) shift; cli_setup_backhaul_foreign "$@" ;;
         setup-gre-backhaul-iran) shift; cli_setup_gre_backhaul_iran "$@" ;;
         setup-gre-backhaul-foreign) shift; cli_setup_gre_backhaul_foreign "$@" ;;
-        add-peer) shift; cli_add_peer "$@" ;;
-        add-backhaul-peer) shift; cli_add_backhaul_peer "$@" ;;
-        remove-peer) shift; cli_remove_peer "$@" ;;
+        add-peer) shift; cli_add_peer "$@"; __rc=$?; free_tunnel_sync; exit $__rc ;;
+        add-backhaul-peer) shift; cli_add_backhaul_peer "$@"; __rc=$?; free_tunnel_sync; exit $__rc ;;
+        remove-peer) shift; cli_remove_peer "$@"; __rc=$?; free_tunnel_sync; exit $__rc ;;
         edit-peer) shift; cli_edit_peer "$@" ;;
         edit-peer-ports) shift; cli_edit_peer_ports "$@" ;;
         peer-list) peer_list ;;
@@ -14572,8 +14900,10 @@ if [[ $# -gt 0 ]]; then
         panel-remove-domain|panel-tls-remove) panel_tls_remove ;;
         carrier) shift; cli_carrier "$@" ;;
         raket|paqet) shift; cli_raket "$@" ;;
+        sarab) shift; cli_sarab "$@" ;;
         bagher|hashem-bagher|ssh-fwd|sshfwd) shift; cli_bagher "$@" ;;
         license|lic) shift; cli_license "$@" ;;
+        free-tunnel|free-tunnels) shift; cli_free_tunnel "$@"; exit $? ;;
         cluster|mesh) shift; cli_cluster "$@" ;;
         join-hub) shift; cli_join_hub "$@" ;;
         node) shift; cli_node "$@" ;;
@@ -14584,6 +14914,8 @@ if [[ $# -gt 0 ]]; then
         carrier-kernel-init) carrier_init_kernel ;;
         dial) shift; cli_dial "$@" ;;
         dial-select) dial_reselect >/dev/null 2>&1; exit 0 ;;
+        backhaul-udp-guard) shift; backhaul_udp_guard "$@"; exit 0 ;;  # ExecStartPre of a Backhaul server
+        backhaul-udp-apply) shift; BH_UDP_PORT=${3:-}; backhaul_udp_apply "$1" "$2"; exit $? ;;  # the panel, after an engine switch
         backhaul-udp-conf) shift; backhaul_udp_conf "$@"; exit $? ;;  # ExecCondition of a backhaul-udp-* unit
         carrier-apply-active) shift; carrier_apply_active "$1" ;;
         optimize) tune_apply ;;
@@ -14601,9 +14933,10 @@ if [[ $# -gt 0 ]]; then
             install_frp_binaries "all" || { echo -e "${RED}[!] Failed to install FRP binaries.${NC}"; exit 1; }
             frp_upgrade || true
             install_backhaul_binaries || { echo -e "${RED}[!] Failed to install Backhaul binary.${NC}"; exit 1; }
+            backhaul_upgrade || true
             echo -e "${GREEN}[OK] All core binaries (frps, frpc, backhaul) are cached in ${INSTALL_DIR}.${NC}"
             ;;
-        cores-upgrade) frp_upgrade; _rc=$?; backhaul_tune_existing; exit "$_rc" ;;
+        cores-upgrade) cores_upgrade; exit $? ;;
         backhaul|bh|modified-backhaul|backhaul-premium|mbh)
             menu_backhaul ;;
         backhaul-migrate) cli_backhaul_migrate ;;
@@ -14616,7 +14949,8 @@ if [[ $# -gt 0 ]]; then
                 --force) remove_tunnel_force ;;
                 --base) remove_base_tunnel ;;
                 *) remove_tunnel ;;
-            esac ;;
+            esac
+            __rc=$?; free_tunnel_sync; exit $__rc ;;
         uninstall)
             if [[ "${2:-}" == "--force" ]]; then uninstall_all_force; else uninstall_all; fi ;;
         show-panel-url) show_panel_url ;;

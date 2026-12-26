@@ -1,18 +1,29 @@
-# IPv6 GRE Forward
+# GRE links (IPv6 or IPv4)
 
 [فارسی](IPV6_GRE_FORWARD.fa.md)
 
-A tunnel for two servers whose IPv4 path lets the TCP handshake through but carries no data, while IPv6 between them works.
+A kernel GRE tunnel between two servers, next to the tunnels already there. You choose two things when you make one.
 
-GRE runs between the two public IPv6 addresses, with a key of its own, and FRP runs inside it with TLS: the panel calls it **IPv6 GRE + FRP**. The chosen ports of the Iran server reach the foreign server through FRP, so what crosses the border is TLS inside GRE, never the users' own packets. Every new link is encrypted; there is nothing to tick. The foreign service sees `127.0.0.1` instead of the user's IP. See [Encryption](#encryption-frp--tls).
+**What the servers connect over**
 
-Links made before encryption existed, and tunnels moved onto IPv6 with **Swap carrier**, are plain GRE: the ports are forwarded in the kernel (nftables DNAT), the foreign server sees the user's real IP, and the users' packets cross the border as they are. Their card says **Not encrypted**.
+- **IPv6** (`ip6gre`): both servers need a public IPv6. Often the way through when the IPv4 path lets the TCP handshake through but carries no data.
+- **IPv4** (`gre`): both servers need a public IPv4, and GRE (protocol 47) must be open between them.
+
+**What runs on the link**
+
+| | Ports | Encrypted | The foreign service sees |
+| --- | --- | --- | --- |
+| **With FRP** (default) | through FRP with TLS inside the link | yes | `127.0.0.1` |
+| **Ports without FRP** | forwarded by the kernel (nftables DNAT) | no | the user's real IP |
+| **GRE only** | none: just the interface and its two inner addresses, to route or use as you like | no | - |
+
+A link without FRP says **Not encrypted** on its card: the packets cross the border as they are, so use it for services that encrypt their own traffic. A stopped link can be changed from one to the other with **Edit**. Tunnels moved onto IPv6 with **Swap carrier** are links without FRP. See [Encryption](#encryption-frp--tls).
 
 The link shows like every other tunnel: on the Dashboard (state, latency, speed, the tunnel map), in the Tunnel tab (a card like the other tunnels' cards), on the Cluster page (list and map; it never joins a pool, its ports are its own), in the traffic history and in the Telegram bot.
 
-It is made like every other tunnel: **Setup** on the Iran server, engine **IPv6 GRE + FRP**. **IPv6 GRE + FRP** in the **Add another foreign server** card opens the same form, with the name and ports already typed there. More than one link can be made, each to its own foreign server or on its own ports. The links show and run in the **Tunnel** tab next to the other tunnels. A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
+It is made like every other tunnel: **Setup** on the Iran server, engine **GRE link**, or **New tunnel** on the Nodes page, which makes both ends at once. **GRE link** in the **Add another foreign server** card opens the same form, with the name and ports already typed there. More than one link can be made, each to its own foreign server or on its own ports. The links show and run in the **Tunnel** tab next to the other tunnels. A tunnel of another kind can also be moved onto it with **Swap carrier** when its IPv4 path stops carrying data. See [Swapping a tunnel onto it](#swapping-a-tunnel-onto-it).
 
-It is a **Hashem Pro** feature, on both servers: making, importing, starting, editing and testing a link, and swapping a tunnel onto one, need a license. Links that already run keep running without one, and can always be stopped or removed.
+It is a **Hashem Pro** feature, on both servers: making, importing, starting, editing and testing a link, and swapping a tunnel onto one, need a license. A link can always be stopped or removed. Without one, an Iran server runs one tunnel and the others are stopped, not removed.
 
 ## What each link uses
 
@@ -20,7 +31,7 @@ Every link has its own of each, so it never touches the panel's GRE (10.10.10.x)
 
 | | Value |
 | --- | --- |
-| Device | `h6f<ID>` (ip6gre, `encaplimit none`, `hoplimit 64`) |
+| Device | `h6f<ID>` (IPv6: ip6gre, `encaplimit none`, `hoplimit 64`; IPv4: gre, `ttl 64`) |
 | GRE key | a free key in 30000–60000 |
 | Inner pair | a free /30 in `10.79.0.0/16` (Iran `.1`, foreign `.2`) |
 | Routing table, rule priority | `27900 + ID` (foreign side) |
@@ -32,13 +43,13 @@ Every link has its own of each, so it never touches the panel's GRE (10.10.10.x)
 
 **This server's IPv6** is found by trying each public address (static ones first) and taking the first that gets an answer. A server can have two, one of which its provider does not route (a SLAAC address next to the assigned static one), and the kernel may pick that dead one as its source. The panels' own calls and the data tests go out from the link's address. A link made on a dead address moves to the working one when **Start** is pressed again.
 
-The MTU is 1380 by default (1280 to 1452); TCP MSS is clamped to MTU − 40.
+The MTU is 1380 by default (1280 to 1452 over IPv6, to 1472 over IPv4); TCP MSS is clamped to MTU − 40.
 
 ## Firewall
 
 Only the link's own rules are added and removed. The firewall is never flushed.
 
-- `ip6tables INPUT -p 47 -s <other server's IPv6> -j ACCEPT`.
+- `ip6tables` (or `iptables` for a link over IPv4) `INPUT -p 47 -s <other server's address> -j ACCEPT`.
 - `iptables INPUT -i h6f<ID> -j ACCEPT`.
 - Iran side, for a FORWARD policy of DROP: `FORWARD -i/-o h6f<ID> -j ACCEPT`.
 - Iran side of an encrypted link: `INPUT -p tcp|udp --dport <port> -j ACCEPT` for each user port (frps takes them on this server itself).
@@ -58,14 +69,14 @@ The SSH port (from `sshd -T` and `sshd_config`) and the panel's ports are never 
 
 ## Bringing a link up
 
-On the Iran server, open **Setup**, choose **Iran** and the engine **IPv6 GRE + FRP**, then enter the ports (like the other engines: `443, 2083=8443, 10000-10010`). Tick **Also forward UDP** to forward UDP too: it goes through FRP like TCP. The foreign server's IPv6 is optional, and this server's IPv6 and the MTU are under the advanced part. Setting it up never replaces the tunnels already on the server.
+On the Iran server, open **Setup**, choose **Iran** and the engine **GRE link**, pick what runs on it and IPv6 or IPv4, then enter the ports (a link with **GRE only** has none) (like the other engines: `443, 2083=8443, 10000-10010`). UDP is forwarded too; write `443/tcp` for a port that should be TCP only. The foreign server's address is optional, and this server's address and the MTU are under the advanced part. Setting it up never replaces the tunnels already on the server.
 
 - **A foreign server this panel already reaches over a tunnel** can be picked in **Foreign server**: **Check and Bring Up** does everything on both servers.
 - **A new server**: **Check and Make the Bundle** makes a bundle (`hg6_…`). On the foreign server open **Setup**, choose **Foreign** and paste it into the bundle box (or run `hashem g6fwd import <bundle>` there). That side comes up, tells the Iran panel over IPv6, and the Iran side then runs the steps below. It must be confirmed within 5 minutes.
 
 The steps:
 
-1. **Check.** Both servers have a public IPv6. Real data (64 and 1200 bytes, TCP and UDP) is sent to the other panel's echo test over IPv4 and over IPv6, so you see which path carries data. The ports must be free here.
+1. **Check.** Both servers have a public address of the chosen kind. Real data (64 and 1200 bytes, TCP and UDP) is sent to the other panel's echo test over IPv4 and over IPv6, so you see which path carries data. The ports must be free here.
 2. **Foreign side up.** It must be confirmed within 90 s or it takes itself down.
 3. **This side up.**
 4. **Test.** Ping and data through the link.
@@ -77,7 +88,7 @@ The panels talk over the tunnel's control channel, over IPv6 (`http://[ipv6]:por
 
 ## Encryption (FRP + TLS)
 
-Every link made in Setup is encrypted. An older link without it: stop it, tick **Turn on encryption** in **Edit** (or run `hashem g6fwd encrypt <ID> on` on the Iran server) and press **Start**. (`encrypt <ID> off` in the terminal makes it plain again.)
+A link made **With FRP** is encrypted. For a link without it: stop it, pick **With FRP** in **Edit** (or run `hashem g6fwd encrypt <ID> on` on the Iran server) and press **Start**. (`encrypt <ID> off` in the terminal makes it plain again.)
 
 - The Iran server runs frps on the link's inner address only: it cannot be reached from the internet, only from the foreign side of the link. TLS is forced, and its token is made from the link's own.
 - The foreign server runs frpc to it through the link. frps takes the user ports on the Iran server; nothing is forwarded in the kernel.
@@ -105,7 +116,7 @@ Each user connection gets its own TCP connection through the link (FRP without `
 
 ## Swapping a tunnel onto it
 
-**Swap carrier** on a tunnel offers **IPv6 GRE Forward** when both servers have IPv6. The swap does the following:
+**Swap carrier** on a tunnel offers **IPv6 GRE link** when both servers have IPv6. The swap does the following:
 
 1. Makes a link bound to that tunnel, with its ports and NAT back on for UDP.
 2. Checks it and brings it up as above.
@@ -122,13 +133,15 @@ If the server already has a hand-made tunnel of this kind (`pdtun`: `/usr/local/
 ```
 hashem g6fwd status
 hashem g6fwd check
+hashem g6fwd create [--mode frp|direct|bare] [--family 6|4] [--ports 443,8080=80/tcp] [--name NAME] [--remote IP]   # Iran server
 hashem g6fwd import <bundle>
 hashem g6fwd start <ID>
 hashem g6fwd stop <ID>
+hashem g6fwd remove <ID>
 hashem g6fwd encrypt <ID> on|off
 ```
 
-Also in `hashem` → Tunnel menu → **IPv6 GRE Forward**. `import`, `start` and `encrypt` need the license; `status`, `check` and `stop` do not.
+Also in `hashem` → Tunnel menu → **GRE links**. `create`, `import`, `start` and `encrypt` need the license; `status`, `check`, `stop` and `remove` do not.
 
 ## Removing
 

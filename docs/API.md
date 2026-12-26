@@ -43,6 +43,8 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/carrier` | session | `handleCarrierGet` |
 | `POST` | `/api/carrier` | session + CSRF | `handleCarrierPost` |
 | `GET` | `/api/carrier/advice` | session | `handleCarrierAdvice` |
+| `GET` | `/api/cfgmaker` | session | `handleCfgGet` |
+| `POST` | `/api/cfgmaker` | session + CSRF | `handleCfgPost` |
 | `GET` | `/api/cluster/clock` | session | `handleClusterClock` |
 | `POST` | `/api/cluster/clock` | session + CSRF | `handleClusterClockSync` |
 | `POST` | `/api/cluster/dns` | session + CSRF | `handleClusterDNS` |
@@ -71,11 +73,15 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/dial` | session | `handleDialGet` |
 | `POST` | `/api/dial` | session + CSRF | `handleDialPost` |
 | `POST` | `/api/dial/speed` | session + CSRF | `handleDialSpeed` |
+| `GET` | `/api/direct` | session | `handleDirectGet` |
+| `POST` | `/api/direct` | session + CSRF | `handleDirectPost` |
+| `POST` | `/api/direct/new` | session + CSRF | `handleDirectNew` |
 | `GET` | `/api/doctor` | session | `handleDoctorGet` |
 | `POST` | `/api/doctor` | session + CSRF | `handleDoctorPost` |
 | `GET` | `/api/doctor/extra` | session | `handleDoctorExtraGet` |
 | `GET` | `/api/errors` | session | `handleErrors` |
 | `GET` | `/api/fleet` | session | `handleFleet` |
+| `POST` | `/api/free-tunnel` | session + CSRF | `handleFreeTunnelPost` |
 | `GET` | `/api/g6fwd` | session | `handleG6Get` |
 | `POST` | `/api/g6fwd` | session + CSRF | `handleG6Post` |
 | `GET` | `/api/health` | none | `handleHealth` |
@@ -102,6 +108,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/peer/apply-carrier` | peer secret (or session) | `handlePeerApplyCarrier` |
 | `POST` | `/api/peer/apply-engine` | peer secret (or session) | `handlePeerApplyEngine` |
 | `POST` | `/api/peer/carrier-info` | peer secret (or session) | `handlePeerCarrierInfo` |
+| `POST` | `/api/peer/cfgmaker` | peer secret (or session) | `handlePeerCfg` |
 | `GET` | `/api/peer/config` | session | `handlePeerConfigGet` |
 | `POST` | `/api/peer/config` | session + CSRF | `handlePeerConfigPost` |
 | `POST` | `/api/peer/egress` | peer secret (or session) | `handlePeerEgress` |
@@ -138,6 +145,8 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/revpath/fix` | session + CSRF | `handleRevPathFix` |
 | `GET` | `/api/revpath/fixes` | session | `handleRevPathFixes` |
 | `POST` | `/api/revpath/run` | session + CSRF | `handleRevPathRun` |
+| `GET` | `/api/sarab` | session | `handleSarabGet` |
+| `POST` | `/api/sarab` | session + CSRF | `handleSarabPost` |
 | `GET` | `/api/selfstats` | session | `handleSelfStats` |
 | `GET` | `/api/sentinel` | session | `handleSentinelGet` |
 | `POST` | `/api/sentinel` | session + CSRF | `handleSentinelPost` |
@@ -196,4 +205,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 172 routes.
+Total: 181 routes.

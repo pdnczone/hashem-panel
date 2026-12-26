@@ -51,8 +51,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/i
 | **Xray** | VLESS با Reality، XHTTP، gRPC، mKCP یا CDN | وقتی مسیر باید شبیه HTTPS معمولی باشد |
 | **باقر** | FRP داخل چند اتصال SSH | وقتی فقط SSH رد می‌شود |
 | **اسپوف** | پایپ با IP مبدأ جعلی و WireGuard روی آن | وقتی فایروال فقط IPهای لیست سفید را راه می‌دهد |
-| **فوروارد GRE روی IPv6** | FRP با TLS داخل GRE، بین آدرس‌های IPv6 عمومی دو سرور | وقتی IPv4 بین دو سرور داده رد نمی‌کند ولی IPv6 سالم است ([راهنما](docs/IPV6_GRE_FORWARD.fa.md)) |
+| **لینک GRE** | تونل GRE روی IPv6 یا IPv4: با FRP و TLS درون آن، فقط با پورت، یا خالی | وقتی IPv4 بین دو سرور داده رد نمی‌کند ولی IPv6 سالم است، یا یک GRE خالی می‌خواهید ([راهنما](docs/IPV6_GRE_FORWARD.fa.md)) |
 | **راکت (Raket)** | KCP رمزنگاری‌شده داخل بسته‌های خام TCP، کنار تونلی که دارید | وقتی یک مسیر دوم بدون GRE می‌خواهید، برای TCP و UDP ([راهنما](docs/RAKET.fa.md)) |
+| **سراب (Sarab)** | خود هسته‌ی لینوکس هر اتصال کاربر را جدا و از چهار مسیر یا بیشتر می‌برد | وقتی سرعت بالا با چند اتصال و CPU کم می‌خواهید، روی لینوکس 6.6 به بالا ([راهنما](docs/SARAB.fa.md)) |
 
 لینک GRE چهار پوشش دارد: **مستقیم** (پروتکل ۴۷)، **WSS** (TLS روی پورت وب)، **6to4** (پروتکل ۴۱) و **4in6** (روی IPv6). نمی‌دانید کدام موتور به کارتان می‌آید؟ صفحه‌ی **بوتیک** آن‌ها را با هم مقایسه می‌کند. مطمئن نیستید چه چیزی رد می‌شود؟ **تست مسیر** پیش از انتخاب، همه‌ی ترنسپورت‌ها را بین دو سرور امتحان می‌کند. جزئیات: [انتخاب تونل](docs/ENGINES.md).
 
@@ -139,14 +140,14 @@ bash <(curl -fsSL https://raw.githubusercontent.com/pdnczone/hashem-panel/main/i
 
 ## Hashem Pro
 
-رایگان: پنل، آپدیت‌ها و یک تونل GRE + FRP. **لایسنس Pro** تونل‌های بیشتر، Backhaul، Xray، باقر، راکت، اسپوف، فوروارد GRE روی IPv6، محدودیت‌ها، مشتری‌ها، کلاستر، Autopilot، تست مسیر، عیب‌یابی، تنظیمات کارایی، واچ‌داگ، بنچمارک و ربات تلگرام را باز می‌کند؛ هر لایسنس Pro همه‌ی امکانات Pro را باز می‌کند، حتی آن‌هایی که بعداً اضافه می‌شوند. وقتی لایسنس تمام شود، تونل‌هایش تا فعال‌سازی لایسنس جدید متوقف می‌شوند. خرید لایسنس: [pdnczone.com](https://pdnczone.com). پنل برای بررسی لایسنس چه چیزی می‌فرستد (نصب رایگان هم): [سرویس لایسنس (انگلیسی)](docs/LICENSE_SERVICE.md).
+رایگان: پنل، آپدیت‌ها و یک تونل. سرور ایران بدون لایسنس فقط یک تونل را اجرا می‌کند؛ بقیه‌ی تونل‌هایش متوقف می‌شوند، پاک نمی‌شوند و با لایسنس دوباره روشن می‌شوند. **لایسنس Pro** تونل‌های بیشتر، Backhaul، Xray، باقر، راکت، سراب، اسپوف، لینک‌های GRE، محدودیت‌ها، مشتری‌ها، کلاستر، Autopilot، تست مسیر، عیب‌یابی، تنظیمات کارایی، واچ‌داگ، بنچمارک و ربات تلگرام را باز می‌کند؛ هر لایسنس Pro همه‌ی این‌ها را باز می‌کند، حتی آن‌هایی که بعداً اضافه می‌شوند. **کانفیگ‌ها و دانلود مستقیم** فقط با لایسنس مادام‌العمر باز می‌شوند. وقتی لایسنس تمام شود، تونل‌هایش تا فعال‌سازی لایسنس جدید متوقف می‌شوند. خرید لایسنس: [pdnczone.com](https://pdnczone.com). پنل برای بررسی لایسنس چه چیزی می‌فرستد (نصب رایگان هم): [سرویس لایسنس (انگلیسی)](docs/LICENSE_SERVICE.md).
 
 ## مستندات
 
 | | |
 | --- | --- |
 | **شروع** | [انتخاب تونل](docs/ENGINES.md) · [رفع اشکال (انگلیسی)](docs/TROUBLESHOOTING.md) · [رفع اشکال و کار روزانه](docs/OPERATIONS.fa.md) · [استقرار امن](docs/DEPLOYMENT.md) |
-| **راهنماها** | [نودها](docs/NODES.fa.md) · [Autopilot](docs/AUTOPILOT.fa.md) · [ربات تلگرام](docs/TELEGRAM_BOT.fa.md) · [کلاستر](docs/CLUSTER.fa.md) · [آموزش کلاستر](docs/CLUSTER_TUTORIAL.fa.md) · [مشتری‌ها](docs/CUSTOMERS.fa.md) · [تونل Xray](docs/XRAY_TUNNEL.fa.md) · [IPv6](docs/IPV6.fa.md) · [فوروارد GRE روی IPv6](docs/IPV6_GRE_FORWARD.fa.md) · [راکت](docs/RAKET.fa.md) · [ترنسپورت‌های FRP](docs/FRP_TUNNELS_GUIDE.md) |
+| **راهنماها** | [نودها](docs/NODES.fa.md) · [دانلود مستقیم](docs/DIRECT_DOWNLOAD.fa.md) · [Autopilot](docs/AUTOPILOT.fa.md) · [ربات تلگرام](docs/TELEGRAM_BOT.fa.md) · [کلاستر](docs/CLUSTER.fa.md) · [آموزش کلاستر](docs/CLUSTER_TUTORIAL.fa.md) · [مشتری‌ها](docs/CUSTOMERS.fa.md) · [تونل Xray](docs/XRAY_TUNNEL.fa.md) · [IPv6](docs/IPV6.fa.md) · [لینک‌های GRE](docs/IPV6_GRE_FORWARD.fa.md) · [راکت](docs/RAKET.fa.md) · [سراب](docs/SARAB.fa.md) · [ترنسپورت‌های FRP](docs/FRP_TUNNELS_GUIDE.md) |
 | **مرجع** | [مرجع کامل (انگلیسی)](docs/OPERATIONS.md) · [API](docs/API.md) · [کدهای خطا](docs/ERROR_CODES.md) · [سرویس لایسنس](docs/LICENSE_SERVICE.md) · [افزونه‌ی NX Panel](docs/NX_ADDON.md) · [CHANGELOG](CHANGELOG.md) |
 | **پروژه** | [گزارش باگ یا پیشنهاد](https://github.com/pdnczone/hashem-panel/issues/new/choose) · [امنیت](SECURITY.md) |
 

@@ -19,10 +19,9 @@ on each server) is still on the Setup page below that card.
 
 On the central, open **Nodes** and choose one of:
 
-- **Add a server**: the panel gives two lines. Run one as root on the new
-  server: `hashem node-join ...` if Hashem is installed there, or the
-  `bash <(curl ...) node-join ...` line if it is not (it installs Hashem, then
-  joins). The code works once, for 30 minutes.
+- **Add a server**: the panel gives one line. Run it as root on the new server. It
+  installs or updates Hashem when needed, then joins. The code works once, for
+  30 minutes.
 - **Add with SSH**: give the server's IP, SSH port, user and password (or a
   private key). The panel shows the server's SSH host key for you to confirm,
   then logs in once, installs or updates Hashem and joins it. The password
@@ -136,9 +135,9 @@ with a token tied to your login on the central, so even a node that was
 broken into cannot act as the central. What a node sends is never shown as a
 web page of the central: files it sends are downloads.
 
-## All servers
+## Servers
 
-On the central, the Nodes page shows **All servers**: each server's health,
+On the central, the Nodes page shows **Servers**, one row each: each server's health,
 tunnels, speeds, CPU, RAM and disk, read live from it, and the totals.
 A tunnel between two of your servers is counted once, at its Iran server,
 so the totals are not doubled.
@@ -177,6 +176,13 @@ If the foreign end fails, the Iran end is removed again. If that fails too,
 the Iran end is listed as **left over**, with a button to remove it. The
 list shows every tunnel whose two ends are your servers; **Remove both
 ends** removes the foreign end first, then the Iran end.
+
+A **GRE link** can carry FRP, only ports, or nothing (**GRE only**), over IPv6 or IPv4;
+**Bagher** (FRP inside an SSH session) is made with a port list; under "More options" you can
+give the foreign server's SSH port when it is not found by itself. A foreign server holds one
+Bagher link, an Iran server many; its first one is removed last. If root may not sign in over
+SSH there (`PermitRootLogin no`), the check says so.
+Raket, Sarab, Xray, Bagher and GRE links stand next to the tunnel two servers already have.
 
 Each tunnel in the list shows what its Iran server says about it now (up
 or down, its carrier, whether Autopilot watches it) and has:

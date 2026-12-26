@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "panel_version": "v3.6.0",
-  "total_routes": 172,
+  "panel_version": "v3.7.0",
+  "total_routes": 181,
   "routes": [
     {
       "method": "GET",
@@ -212,27 +212,43 @@
       "handler": "handleCarrierAdvice",
       "pro_feature": null,
       "request_fields": [
-        "backup",
         "carrier",
-        "check",
-        "check_every",
-        "disabled",
-        "dns",
-        "drain",
-        "excluded",
-        "failback",
-        "fall",
-        "health",
-        "hub_forward",
-        "hubs",
-        "interval_ms",
-        "link",
-        "max_conn",
-        "members",
+        "cert",
+        "direct",
+        "enc",
+        "fp",
+        "icon",
+        "id",
+        "key",
         "mode",
         "name",
-        "no_failback"
+        "net",
+        "padding",
+        "path",
+        "proto",
+        "samples",
+        "sec",
+        "sni",
+        "spec",
+        "udp",
+        "up_pct"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/cfgmaker",
+      "auth": "session",
+      "handler": "handleCfgGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/cfgmaker",
+      "auth": "session + CSRF",
+      "handler": "handleCfgPost",
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -302,7 +318,15 @@
       "auth": "session",
       "handler": "handleClusterHubSyncStatus",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "mode",
+        "mtu",
+        "name",
+        "ports",
+        "remote4",
+        "remote6",
+        "v4"
+      ]
     },
     {
       "method": "POST",
@@ -329,10 +353,7 @@
       "auth": "session + CSRF",
       "handler": "handleClusterJoinHub",
       "pro_feature": "cluster",
-      "request_fields": [
-        "bundle",
-        "name"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -527,7 +548,18 @@
       "handler": "handleDialPost",
       "pro_feature": null,
       "request_fields": [
-        "mode"
+        "addr",
+        "agree",
+        "direct",
+        "error",
+        "foreign",
+        "foreign_port",
+        "iran",
+        "links",
+        "mode",
+        "ms",
+        "name",
+        "ok"
       ]
     },
     {
@@ -537,6 +569,37 @@
       "handler": "handleDialSpeed",
       "pro_feature": null,
       "request_fields": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/direct",
+      "auth": "session",
+      "handler": "handleDirectGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/direct",
+      "auth": "session + CSRF",
+      "handler": "handleDirectPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/direct/new",
+      "auth": "session + CSRF",
+      "handler": "handleDirectNew",
+      "pro_feature": null,
+      "request_fields": [
+        "agree",
+        "foreign",
+        "iran",
+        "panel",
+        "port",
+        "sni"
+      ]
     },
     {
       "method": "GET",
@@ -592,6 +655,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/free-tunnel",
+      "auth": "session + CSRF",
+      "handler": "handleFreeTunnelPost",
+      "pro_feature": null,
+      "request_fields": [
+        "key"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/g6fwd",
       "auth": "session",
@@ -600,14 +673,17 @@
       "request_fields": [
         "action",
         "bundle",
+        "family",
         "frp",
         "health",
         "id",
         "local4",
         "local6",
+        "mode",
         "mtu",
         "name",
         "ports",
+        "remote4",
         "remote6",
         "target"
       ]
@@ -969,6 +1045,35 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/peer/cfgmaker",
+      "auth": "peer secret (or session)",
+      "handler": "handlePeerCfg",
+      "pro_feature": null,
+      "request_fields": [
+        "addr",
+        "clients",
+        "direct",
+        "down",
+        "enable",
+        "id",
+        "name",
+        "net",
+        "nodeId",
+        "on",
+        "ours",
+        "place",
+        "port",
+        "proto",
+        "protocol",
+        "remark",
+        "sec",
+        "settings",
+        "sni",
+        "streamSettings"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/peer/config",
       "auth": "session",
@@ -1010,13 +1115,14 @@
       "path": "/api/peer/join-hub",
       "auth": "peer secret (or session)",
       "handler": "handlePeerJoinHub",
-      "pro_feature": "cluster",
+      "pro_feature": null,
       "request_fields": [
         "both",
         "bundle",
         "detail",
         "ended",
         "error",
+        "hint",
         "hub",
         "hub_name",
         "info",
@@ -1429,6 +1535,22 @@
     },
     {
       "method": "GET",
+      "path": "/api/sarab",
+      "auth": "session",
+      "handler": "handleSarabGet",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/sarab",
+      "auth": "session + CSRF",
+      "handler": "handleSarabPost",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "GET",
       "path": "/api/selfstats",
       "auth": "session",
       "handler": "handleSelfStats",
@@ -1767,22 +1889,7 @@
       "auth": "session + CSRF",
       "handler": "handleTermKill",
       "pro_feature": null,
-      "request_fields": [
-        "added",
-        "at",
-        "chat",
-        "enabled",
-        "from",
-        "id",
-        "lang",
-        "mute",
-        "name",
-        "notify",
-        "old_token",
-        "role",
-        "token",
-        "users"
-      ]
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -2042,26 +2149,9 @@
       "handler": "handleRemoteUpdatePost",
       "pro_feature": "cluster",
       "request_fields": [
-        "action",
         "all",
-        "at",
-        "auto_restart",
-        "backup_daily_at",
-        "backup_every_hours",
-        "backups",
-        "bot_token",
-        "chat_id",
-        "check_result",
-        "consec_fails",
-        "down_since",
         "enabled",
-        "fail_threshold",
-        "file",
-        "hours",
-        "interval_sec",
-        "keys",
-        "last_alert",
-        "last_backup"
+        "keys"
       ]
     },
     {
@@ -2230,6 +2320,51 @@
       "http": 500,
       "message": "Raket service operation failed",
       "fix": "Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges."
+    },
+    "E-SB-01": {
+      "http": 400,
+      "message": "Invalid Sarab settings or bundle",
+      "fix": "Check the public IPv4 addresses and the ports (443,8080=80), or copy the whole sb1_ bundle again."
+    },
+    "E-SB-02": {
+      "http": 409,
+      "message": "Sarab or one of its ports is already in use",
+      "fix": "Pick ports no other tunnel or program uses on this server, or remove the old Sarab link first."
+    },
+    "E-SB-03": {
+      "http": 422,
+      "message": "This server's Linux is too old for Sarab",
+      "fix": "Sarab needs Linux 6.6 or newer: Ubuntu 24.04 or Debian 13. Raket and Backhaul work on older ones."
+    },
+    "E-SB-04": {
+      "http": 422,
+      "message": "No route to the other server",
+      "fix": "Check the address. Leave the foreign IPv6 empty when one of the two servers has no public IPv6."
+    },
+    "E-SB-05": {
+      "http": 500,
+      "message": "Sarab service operation failed",
+      "fix": "Check Logs → hashem-sarab."
+    },
+    "E-CFG-01": {
+      "http": 400,
+      "message": "The configs could not be made",
+      "fix": "Choose your panel and at least one config, each with a port of its own."
+    },
+    "E-CFG-02": {
+      "http": 502,
+      "message": "Your panel did not make the configs",
+      "fix": "Check that the panel on the foreign server is running, then try again."
+    },
+    "E-DIRECT-01": {
+      "http": 400,
+      "message": "The direct download links could not be made",
+      "fix": "Give the public address of both servers, and VLESS links with the XHTTP transport or a port for a new config."
+    },
+    "E-DIRECT-02": {
+      "http": 400,
+      "message": "the direct download warning was not accepted",
+      "fix": "Read the warning and tick that you accept the responsibility, then try again."
     },
     "E-AUTH-01": {
       "http": 401,
@@ -2413,8 +2548,8 @@
     },
     "E-ACTION-01": {
       "http": 400,
-      "message": "unknown action",
-      "fix": "Reload the page; the button may be from an older version."
+      "message": "this cannot be done now",
+      "fix": "The message says why. If a button does nothing, reload the page."
     },
     "E-SPOOF-01": {
       "http": 400,
@@ -2423,17 +2558,17 @@
     },
     "E-G6-01": {
       "http": 400,
-      "message": "the IPv6 GRE Forward request is not valid",
+      "message": "the GRE link request is not valid",
       "fix": "Fix what the message names and try again."
     },
     "E-G6-02": {
       "http": 500,
-      "message": "the IPv6 GRE Forward link could not be brought up here",
+      "message": "the GRE link could not be brought up here",
       "fix": "The message names the step that failed; nothing of the link is left up on this server."
     },
     "E-G6-03": {
       "http": 404,
-      "message": "no such IPv6 GRE Forward link",
+      "message": "no such GRE link",
       "fix": "Reload the page: the link was removed."
     },
     "E-G6-04": {
@@ -2511,6 +2646,16 @@
       "message": "cannot update the other servers",
       "fix": "Pick linked Iran hubs or foreign servers of this server's tunnels that answer; only one such update runs at a time."
     },
+    "E-UPDATE-12": {
+      "http": 400,
+      "message": "this update cannot be done here",
+      "fix": "The message says why. Nothing was changed."
+    },
+    "E-UPDATE-13": {
+      "http": 409,
+      "message": "an update is running already on this server",
+      "fix": "Wait for it to finish, then reload the page."
+    },
     "E-DANGER-01": {
       "http": 400,
       "message": "not confirmed",
@@ -2560,6 +2705,21 @@
       "http": 403,
       "message": "this server's license is no longer valid: every tunnel is stopped and the panel is locked",
       "fix": "Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com"
+    },
+    "E-LIC-08": {
+      "http": 403,
+      "message": "this needs a lifetime Hashem Pro license",
+      "fix": "Configs and direct download come with a license that has no end date. Get one at https://pdnczone.com and activate it in Settings, License."
+    },
+    "E-FREE-01": {
+      "http": 409,
+      "message": "stopped: the free version runs one tunnel",
+      "fix": "The tunnel is not removed. In the Tunnel page choose it as the one that runs, or activate a license from https://pdnczone.com and all of them start."
+    },
+    "E-FREE-02": {
+      "http": 400,
+      "message": "the running tunnel was not changed",
+      "fix": "Choose one of the tunnels of this server (hashem free-tunnel lists them)."
     },
     "E-SENTINEL-01": {
       "http": 403,
@@ -2710,6 +2870,11 @@
       "http": 409,
       "message": "a tunnel job on these servers is running",
       "fix": "Wait for it to finish (its log is on the Nodes page), then try again."
+    },
+    "E-NODE-08": {
+      "http": 409,
+      "message": "the other server refused this",
+      "fix": "The message is that server's own: do there what it says."
     },
     "E-NODE-06": {
       "http": 403,
@@ -3084,7 +3249,7 @@
     "E-CLUSTER-10": {
       "http": 502,
       "message": "DNS provider refused the request",
-      "fix": "Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record."
+      "fix": "Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record; or an ArvanCloud API key with access to the domain's DNS, and the cloud off for the record."
     },
     "E-CLUSTER-14": {
       "http": 500,
@@ -3105,6 +3270,11 @@
       "http": 500,
       "message": "NX addon state could not be kept",
       "fix": "Check that /etc/gre-panel is writable."
+    },
+    "E-API-01": {
+      "http": 404,
+      "message": "no such API path",
+      "fix": "The panel page and this server may be of different versions: reload the page, or update the server."
     },
     "E-ACCESS-01": {
       "http": 400,

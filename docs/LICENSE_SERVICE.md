@@ -81,6 +81,20 @@ a valid license is activated. A popup says why.
   so no watchdog or reboot starts a tunnel again. `hashem license unlock` removes the drop-ins
   and starts what is enabled.
 
+## With no license: one tunnel
+
+An Iran server with no license runs one tunnel (`free_tunnel.go`). The others are stopped the same way
+the lock does it, with a drop-in and a flag of their own (`hashem-free-tunnel.conf`,
+`/etc/gre-panel/free-tunnel.parked`), so neither rule starts what the other one stopped. Nothing is removed.
+
+- It is decided on the server, from the key files alone; nothing new is sent to the service.
+- A genuine key for this server that has `multi_tunnel` turns the rule off, whatever its standing. What
+  happens to a license that stopped counting is the section above, with its days of grace.
+- While the key files or the tunnels' settings cannot be read, nothing is stopped or started, for up to 30 minutes.
+- A node that gets its license from its central is not touched until it has been connected to the central for
+  15 minutes without one, or the central has been out of reach for three days.
+- Foreign servers and the node core are never touched: the license is on the Iran side.
+
 ## When the service cannot be reached directly
 
 An Iran server often cannot reach it. Then the panel asks through its own tunnels: the

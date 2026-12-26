@@ -34,7 +34,7 @@ The Cluster tab opens on a map of the cluster: users and DNS failover on top, th
 | **A line** from a pool to a foreign server | that server's settings in that pool: weight (slider), priority, port, connection limit, standby, drain; Remove From Pool |
 | **A foreign server** (right) | its health and why, latency, session, ports, private address; the pools it is in (click one to edit it), Add to a pool |
 | **A linked Iran hub** (under this hub), or its line to a foreign server | its state, latency, version and pools; Unlink |
-| **DNS Failover** (top), or its stem to a hub | the domain, the Cloudflare key, each hub's share of users, on/off; Test, Save |
+| **DNS Failover** (top), or its stem to a hub | the domain, the key (Cloudflare or ArvanCloud), each hub's share of users, on/off; Test, Save |
 | **+ New Pool / + Link a Hub / + Add a foreign server** | the matching dialog (a foreign server is added in Setup) |
 
 The stem from DNS failover branches to every Iran hub, as thick as its share of users (the percentage on the hub). A foreign server only another hub reaches shows "via" that hub; ×2 means two hubs reach it. A tunnel's line appears as soon as it is up and is as thick as the traffic it carries, written on the line; a pool's line is as thick as the share of new connections the server gets; moving dashes show traffic. Green carries traffic, grey is healthy but idle (for example the backup in failover mode), blue dashes are standby members, DNS and linked hubs, red dots are down, grey dots are drained or not serving. The map refreshes every 3 seconds without touching what you are typing in the inspector. **List** shows the same data as tables. On a foreign server, the map shows the Iran hubs it serves; click one to leave it, or **+ Join Another Iran Hub**.
@@ -48,7 +48,7 @@ The stem from DNS failover branches to every Iran hub, as thick as its share of 
 | **One Iran server → several foreign servers** | A foreign server, its tunnel or its service dies: its users move to the others within seconds. | a **pool** |
 | **Several Iran servers → one foreign server** | An Iran server dies: users who connect through the other Iran servers keep working. | `join-hub` on the foreign server |
 | **Iran servers backing each other up** | Every foreign server of a pool is down on one Iran server: its port is forwarded to another Iran server where the pool works. | **linked hubs** |
-| **A domain that follows the working Iran servers** | An Iran server dies: the domain stops pointing at it. | **DNS failover** (Cloudflare or a webhook) |
+| **A domain that follows the working Iran servers** | An Iran server dies: the domain stops pointing at it. | **DNS failover** (Cloudflare, ArvanCloud or a webhook) |
 | **Full mesh (N Iran × M foreign)** | Any single server can die. | all of the above together |
 
 What a pool gives you:
@@ -76,11 +76,11 @@ What a pool gives you:
 
 ## 3. Before you start
 
-- **License:** Hashem Pro on every server that runs a pool, links hubs or joins extra hubs. Pools that already run keep running if a license expires, but nothing can be changed until it is renewed.
+- **License:** Hashem Pro on every server that runs a pool, links hubs or joins extra hubs. When a license expires, its days of grace start, and then every tunnel of that server stops until it is renewed (docs/LICENSE_SERVICE.md). A server with no license runs one tunnel, so a pool on it has one member.
 - **Same version** of Hashem on every server of the cluster.
 - **Foreign servers added on the hub** in Setup (or with `hashem add-peer` / `hashem add-backhaul-peer`), with the port the pool will serve (for example 443) in their port list. **Order no longer matters:** when you add a second foreign server on a port one tunnel already serves, keep **put both servers in one failover pool** ticked in Setup (the default): the panel makes the pool first and the new server joins it. Without it (or without the Cluster license) a port without a pool belongs to one tunnel and a second tunnel on it is refused, so make the pool first.
 - **For linked hubs:** each hub's panel port (the plain HTTP one, also when HTTPS is on: the heartbeat is signed, not secret) must be reachable from the other hub, and both clocks must be right (within 90 seconds). Enable NTP: `timedatectl set-ntp true`. A panel reachable only through a reverse proxy cannot be linked.
-- **For DNS failover:** a Cloudflare API token with *Zone → DNS → Edit*, and a DNS-only (grey cloud) record; or your own webhook.
+- **For DNS failover:** a Cloudflare API token with *Zone → DNS → Edit*, and a DNS-only (grey cloud) record; or an ArvanCloud API key; or your own webhook.
 - **For the service check:** a TCP service behind the tunnel (xray, sing-box, SSH, a web server…).
 
 > The first time a link joins a pool, its relay (`frps` / `backhaul-server`) restarts once to move behind the pool. That takes a few seconds, for that tunnel only. Plan it outside peak hours.
@@ -203,9 +203,9 @@ hashem hubs                 # lists the Iran hubs this server serves
 hashem leave-hub --id 2     # stop serving one
 ```
 
-**The short way: let the hubs sync their tunnels.** Link the hubs first (4.11), then on either hub tick **Make both hubs serve the same foreign servers** in **Link a Hub**, or open the linked hub and press **Sync Tunnels With This Hub**; it does not matter which hub you press it on. What the other hub has and this one lacks is made here, and what this hub has and the other lacks is made there (this hub asks it to and shows its progress under **Made on …**). If both already serve the same foreign servers, it says so and changes nothing. If only one hub has tunnels, the empty one gets them. For every foreign server of the first hub, Mashhad makes its own tunnel with the same ports and engine, and the foreign server joins it by itself: nothing to add in Setup and nothing to paste on the foreign servers. Foreign servers Mashhad already has a tunnel to are skipped. If a foreign server cannot join (offline, an older panel, no Cluster license), the tunnel Mashhad made for it is removed again and the result says why. Pools of the first hub on ports Mashhad now serves are made on Mashhad too, so the hubs can forward to each other. Both panels and the foreign servers' panels need this version (`hashem update`); the foreign server must have a Cluster (Pro) license, as for any `join-hub`.
+**The short way: let the hubs sync their tunnels.** Link the hubs first (4.11), then on either hub tick **Make both hubs serve the same foreign servers** in **Link a Hub**, or open the linked hub and press **Sync Tunnels With This Hub**; it does not matter which hub you press it on. What the other hub has and this one lacks is made here, and what this hub has and the other lacks is made there (this hub asks it to and shows its progress under **Made on …**). If both already serve the same foreign servers, it says so and changes nothing. If only one hub has tunnels, the empty one gets them. For every foreign server of the first hub, Mashhad makes its own tunnel with the same ports and engine, and the foreign server joins it by itself: nothing to add in Setup and nothing to paste on the foreign servers. Foreign servers Mashhad already has a tunnel to are skipped. If the foreign server is not connected to such a tunnel but is to the other hub's, it had lost it: the tunnel is handed to it again. If a foreign server cannot join (offline, an older panel, no Cluster license), the tunnel Mashhad made for it is removed again and the result says why. Pools of the first hub on ports Mashhad now serves are made on Mashhad too, so the hubs can forward to each other. Both panels and the foreign servers' panels need this version (`hashem update`); the foreign server must have a Cluster (Pro) license, as for any `join-hub`.
 
-How it works: Mashhad asks Tehran for its tunnels over the signed hub channel (addresses, ports and engine, no token), makes each tunnel like Setup does, then sends the bundle to Tehran, which hands it to the foreign server over their Peer Link (`/api/peer/join-hub`, accepted only with that tunnel's secret) so that it runs `join-hub`. The bundle holds the tunnel's token, so it is sealed with the cluster secret (AES-GCM) on the hub channel, which is plain HTTP. Tehran only passes on a bundle that names the hub that asked, uses the engine of its own tunnel to that server and forwards exactly the ports of that tunnel: a linked hub cannot use this to publish other ports of the foreign server. A foreign server that already serves a hub at the new hub's address from an earlier join is reported as failed (remove the old join with `hashem leave-hub` first).
+How it works: Mashhad asks Tehran for its tunnels over the signed hub channel (addresses, ports and engine, no token), makes each tunnel like Setup does, then sends the bundle to Tehran, which hands it to the foreign server over their Peer Link (`/api/peer/join-hub`, accepted only with that tunnel's secret) so that it runs `join-hub`. The bundle holds the tunnel's token, so it is sealed with the cluster secret (AES-GCM) on the hub channel, which is plain HTTP. Tehran only passes on a bundle that names the hub that asked, uses the engine of its own tunnel to that server and forwards exactly the ports of that tunnel: a linked hub cannot use this to publish other ports of the foreign server. If the foreign server still has an older tunnel to the same Iran server that is not connected, it is removed first; one that is connected is left alone and the copy is reported as failed (remove it with `hashem leave-hub` first).
 
 The manual way above and this one end the same: the foreign server runs a second client (`frpc-h2` or `backhaul-client-h2`) with its own GRE interface `gre-h2`. If the bundle's GRE addresses are already used on this server (the whole /30 counts), it dials the hub's public IP instead; a suggested pair is free on the Iran server and on its linked hubs. Options:
 
@@ -214,7 +214,11 @@ The manual way above and this one end the same: the foreign server runs a second
 
 A foreign server can serve up to 9 Iran hubs.
 
-**Three, four or five Iran hubs.** Link each new hub with any hub of the cluster, in either direction: paste a hub's join code on the new one, or the new one's code on a hub that is already linked (the new hub then takes the cluster's secret and is introduced to every other hub). Then sync the new hub's tunnels with any linked hub. A foreign server takes "serve this hub too" from any Iran hub it already serves, so the copy reaches it through whichever hub it can; one on an older panel takes it only from its first hub, which is tried in turn. The GRE address pair of the new hub's tunnel is one that no linked hub uses with that foreign server, so its GRE comes up. Every hub and the foreign servers need this version.
+**Three, four or five Iran hubs.** Link each new hub with any hub of the cluster, in either direction: paste a hub's join code on the new one, or the new one's code on a hub that is already linked (the new hub then takes the cluster's secret and is introduced to every other hub). Then press **Sync Tunnels With This Hub** on any of them: the hub you press it on copies from every linked hub, then asks each one that lacks something to copy it too. A hub that is off is named and skipped; sync again when it is back. A foreign server takes "serve this hub too" from any Iran hub it already serves, so the copy reaches it through whichever hub it can; one on an older panel takes it only from its first hub, which is tried in turn. The GRE address pair of the new hub's tunnel is one that no linked hub uses with that foreign server, so its GRE comes up. Every hub and the foreign servers need this version.
+
+**Control ports.** Each hub keeps to a thousand of its own, so the tunnels of two hubs are told apart at a glance: the first hub 7000–7999, the next 8000–8999, then 9000 and so on up to 19999. A new copy takes the first thousand no linked hub uses. Tunnels that exist keep their port. Open the hub's range in its firewall if your provider filters ports.
+
+**GRE links (IPv6 or IPv4).** They are synced as well: the hub makes a link of its own to the same foreign server, with the same ports and form, and it stays only if it comes up. The foreign server takes it from a hub it already serves. It needs Hashem Pro on each hub and on the foreign server. A link that carries a tunnel's ports (**Switch carrier**) is copied as that tunnel, over plain GRE or the public address; 6to4 and 4in6 tunnels too.
 
 ### 4.11 Two Iran hubs backing each other up (linked hubs)
 
@@ -237,21 +241,21 @@ Users connect to `vpn.example.com` instead of an IP. The domain always holds the
 
 1. Link the hubs (4.11).
 2. On **one** hub (the one you want in charge, say Iran 1) open **Cluster → DNS Failover**. The card draws it: users, then your domain, then every Iran hub, each with its state and share of users.
-3. Write **Your domain** (`vpn.example.com`) and paste the **Cloudflare key** (*How do I get the key?* under the field: Cloudflare → My Profile → API Tokens → Create Token → template *Edit zone DNS* → your domain's zone). Press **Turn on for all N servers**. The key is checked first (the answer stays under the button: the zone it found, where the name points now); only then is it turned on.
+3. Choose where the domain's DNS is (**Cloudflare**, **ArvanCloud** or a webhook), write **Your domain** (`vpn.example.com`) and paste the **key** (*How do I get the key?* under the field: Cloudflare → My Profile → API Tokens → Create Token → template *Edit zone DNS* → your domain's zone). Press **Turn on for all N servers**. The key is checked first (the answer stays under the button: the zone it found, where the name points now); only then is it turned on.
 4. That hub now **controls** the domain: it sends the domain, the key, the TTL and every hub's share to all linked hubs (sealed with the cluster secret, over the signed hub channel), and they **follow** it. A hub linked later, or one that was down, gets the settings as soon as it answers. On a following hub the card is read-only and says which hub controls it; **Control from this server** moves the control there (the others, the old controller included, follow the new one).
 
-   **When the controller is gone.** If it has not answered for **5 minutes**, or it is unlinked (it died for good, or it left the cluster), one of the following hubs takes control by itself: the same rule as for writing picks it (one that can reach Cloudflare, then the lowest id), so every hub picks the same one. It keeps the domain, the key and the shares, and the others follow it. When the old controller comes back it follows the new one (it does not take control back); press **Control from this server** on it to move control back.
-5. One hub **writes** the record: the controller while it answers and can reach Cloudflare. When it stops answering (20 s), or only its way to Cloudflare is cut, another hub that can reach Cloudflare writes in its place with the same settings, and the controller takes it back when it can again. The card says which hub writes now. A hub that stops working is taken out of the domain within about 30 s and put back when it works again. Addresses that were never a hub's are not touched (the card lists them: users go there too), and the last record is never removed.
+   **When the controller is gone.** If it has not answered for **5 minutes**, or it is unlinked (it died for good, or it left the cluster), one of the following hubs takes control by itself: the same rule as for writing picks it (one that can reach the DNS provider, then the lowest id), so every hub picks the same one. It keeps the domain, the key and the shares, and the others follow it. When the old controller comes back it follows the new one (it does not take control back); press **Control from this server** on it to move control back.
+5. One hub **writes** the record: the controller while it answers and can reach the DNS provider. When its own way there is cut it goes **through another linked hub** (or one of its tunnels). When it stops answering (20 s), or no way is left, another hub that can reach the provider writes in its place with the same settings, and the controller takes it back when it can again. The card says which hub writes now. A hub that stops working is taken out of the domain within about 30 s and put back when it works again. Addresses that were never a hub's are not touched (the card lists them: users go there too), and the last record is never removed.
 6. **Balance or failover** says how users are shared:
    - **Balance:** every hub gets its share (sliders; equal by default). A domain name alone cannot promise that: resolvers keep one answer for many phones, phones prefer one of several addresses, and a VPN session stays where it is for hours. So the panel measures the traffic every hub really carries ("Carries now" on the card) and, while a hub is below its share, points the domain more to it until they match. After a change that takes a few hours, since open sessions do not move.
    - **Failover:** all users on the first working hub of the list. When it stops, the domain moves to the next one; back to an earlier one when it has worked for a minute.
 
-   **Settings** changes the domain, the key, the TTL, the provider and how this server reaches Cloudflare (each hub keeps its own route: its tunnels are its own). **Turn off** turns it off on every hub; the domain keeps the addresses it has.
-7. The card warns, on each hub, when a hub needs a panel update, cannot reach Cloudflare (it could not take over), or does not serve a port this hub serves (users sent there on that port would fail: press **Sync Tunnels**).
+   **Settings** changes the domain, the key, the TTL, the provider and how this server reaches it (each hub keeps its own route: its tunnels are its own). **Turn off** turns it off on every hub; the domain keeps the addresses it has.
+7. The card warns, on each hub, when a hub needs a panel update, cannot reach the DNS provider (it could not take over), or does not serve a port this hub serves (users sent there on that port would fail: press **Sync Tunnels**).
 
 - The record must be **DNS only** (grey cloud); a proxied record is refused because Cloudflare's proxy does not carry tunnels.
-- **Webhook:** for any other DNS provider (ArvanCloud, your own API…) pick it under **More options**. See [9.2](#92-webhook).
-- Two hubs that cannot reach each other at all (the link between them is cut, both still work) both write the record, each without the other: nothing on two hubs alone can tell that from a dead hub. Short breaks do not change the record (the 20 s wait).
+- **Webhook:** for any other DNS provider (your own API, a script…). See [9.2](#92-webhook).
+- Two hubs that cannot reach each other while both still work see each other through the DNS and stay in the domain. See [9.4](#94-what-happens-when).
 - Want no DNS bias at all? Give half of your users one name and half another, each in failover mode with the other hub first.
 
 ### 4.13 Full mesh
@@ -261,7 +265,7 @@ Use everything together: every Iran hub has a pool over every foreign server, ev
 ### 4.14 Mixed engines and UDP
 
 - **Mixed engines:** FRP (tcp, kcp, quic, websocket, wss) and Backhaul tunnels can be members of the same pool. For KCP / QUIC / UDP transports, which hold no TCP session, the tunnel's own health from the dashboard is used.
-- **UDP pools** (Hysteria, TUIC, WireGuard over the tunnel…): choose protocol UDP or TCP and UDP. Every member must forward UDP: FRP always does; a Backhaul or Bagher member needs **Also forward UDP** in its setup. Balance and sticky work per flow. When a member leaves, its UDP flows are flushed from conntrack so they move at once; this needs the `conntrack` tool. The service check and least connections need TCP.
+- **UDP pools** (Hysteria, TUIC, WireGuard over the tunnel…): choose protocol UDP or TCP and UDP. Every member must forward UDP: every tunnel made by this version does; set an older Backhaul or Bagher member up again if it has no UDP. Balance and sticky work per flow. When a member leaves, its UDP flows are flushed from conntrack so they move at once; this needs the `conntrack` tool. The service check and least connections need TCP.
 
 ---
 
@@ -379,12 +383,12 @@ Every hub with DNS failover on reports the record name in its heartbeat, and whe
 - Only records whose IP belongs to a hub of the cluster are added or removed. Other records under the same name are never touched.
 - The last record is never removed: if every hub looks down, the record stays as it was.
 - A proxied (orange cloud) record is refused.
-- **A route through a tunnel, for an Iran server that cannot reach Cloudflare.** Under **Reach Cloudflare through** pick one of this server's tunnels from the list (name, foreign IP, health), or **Direct**. No port to type and nothing to set up on the foreign server: the panel starts a SOCKS5 bridge on `127.0.0.1` itself and carries each call to the foreign server's panel over the same authenticated link the two panels already use, and that panel makes the call to `api.cloudflare.com` (it relays only to `api.cloudflare.com` and `api.telegram.org`, port 443, nothing else). **Check connection** makes a real connection out of the chosen tunnel and says whether it worked, which address of the foreign panel carried it, or what is wrong. Each foreign server must run this version of the panel (`hashem update`): an older one answers "update its panel". The panel link must be reachable from the Iran server (the tunnel's inner address is tried first, then the public one). **Test Connection** uses the route. The webhook is not routed.
+- **A route through a tunnel, for an Iran server that cannot reach Cloudflare.** Under **More options → How this server reaches the DNS provider** pick one of this server's tunnels from the list (name, foreign IP, health), or **Direct**. No port to type and nothing to set up on the foreign server: the panel starts a SOCKS5 bridge on `127.0.0.1` itself and carries each call to the foreign server's panel over the same authenticated link the two panels already use, and that panel makes the call to `api.cloudflare.com` (it relays only to `api.telegram.org` and the DNS providers `api.cloudflare.com` and `napi.arvancloud.ir`, port 443, nothing else). **Check connection** makes a real connection out of the chosen tunnel and says whether it worked, which address of the foreign panel carried it, or what is wrong. Each foreign server must run this version of the panel (`hashem update`): an older one answers "update its panel". The panel link must be reachable from the Iran server (the tunnel's inner address is tried first, then the public one). **Test Connection** uses the route. The webhook is not routed.
 - **Controller.** The hub where DNS failover is turned on sends its settings to the others; while it answers and can reach the provider, it writes the record. For fully independent hubs (no Iran-to-Iran traffic), turn off **Forward a pool to another hub when no foreign server here can serve it**: a hub whose servers are all down then leaves the record instead of passing users on.
 - **Shares without a paid plan.** Cloudflare's plain DNS has no weights. With equal shares the record holds every working hub; with different shares it points to **one hub at a time** and moves to the next every TTL (at least 60 s), in smooth weighted order (70/30 gives A A B A A B A A B A). A hub that stops working is dropped at once.
 - **Measured shares.** Each heartbeat carries the hub's tunnel traffic (both ways, every engine). The writer averages it over about 5 minutes. When a hub is 3% or more off its share (measured for 3 minutes at least, and 64 KiB/s in all), the record points to one hub at a time with the turns corrected, and goes on so for 6 hours after the shares were last off. Every hub keeps at least a tenth of its turns. A hub that gets almost nothing for 30 minutes although the domain points to it is not given more (its address or ports may be blocked for users): the card says so, and it is tried again after 2 hours. Not used with a webhook (its receiver splits by `weights`), nor while a hub runs an older panel.
 - **IPv6.** An AAAA record is published only when every hub in the record has an IPv6 address: else all IPv6 users would go to the one that has it.
-- **The way to Cloudflare** is Automatic by default: directly, and when that fails through this hub's tunnels (healthy ones first). Direct only, and one chosen tunnel, are the other choices.
+- **The way to the DNS provider** is Automatic by default: directly; through a linked hub that reaches it; through this hub's tunnels (healthy ones first); through any other linked hub. The one that worked last is tried first, and the card says when it is not the direct one. The other hub only opens the connection (to the two providers' APIs, port 443): the call stays encrypted end to end, so it sees neither the key nor the request. Direct only, and one chosen tunnel, are the other choices.
 
 ### 9.2 Webhook
 
@@ -395,7 +399,7 @@ For any DNS provider. The leading hub POSTs JSON to your URL:
 ```
 
 - `ips` are the IPv4 addresses (`A`), `ips6` the IPv6 ones (`AAAA`, empty when no hub has IPv6).
-- `weights` maps each address to its hub's share (1 to 100, relative to the other hubs). Each hub sets its own under **Cluster → DNS failover → Share of users for this hub**, and the panel shows the resulting percentages. Two hubs set to 70 and 30 mean 70% and 30% of users. Your receiver applies them (weighted records or a weighted pool at your DNS provider). Plain DNS and the built-in Cloudflare mode cannot weight records, so they ignore it and split users about equally. A change of weight sends the webhook again.
+- `weights` maps each address to its hub's share (1 to 100, relative to the other hubs). Each hub sets its own under **Cluster → DNS failover → Share of users for this hub**, and the panel shows the resulting percentages. Two hubs set to 70 and 30 mean 70% and 30% of users. Your receiver applies them (weighted records or a weighted pool at your DNS provider). A change of weight sends the webhook again.
 - Headers: `Content-Type: application/json` and, when you set a secret, `Authorization: Bearer <secret>`.
 - Your endpoint sets the record to exactly `ips` (and `ips6`). Any `2xx` answer counts as done; anything else is shown as an error and retried.
 - **Test** sends the same body with `"test": true`.
@@ -421,6 +425,32 @@ class Hook(BaseHTTPRequestHandler):
 
 HTTPServer(("0.0.0.0", 8787), Hook).serve_forever()
 ```
+
+### 9.3 ArvanCloud
+
+For a domain whose DNS is at [ArvanCloud](https://www.arvancloud.ir/api/cdn/4.0). Its API answers inside Iran, so the domain keeps following the working hubs when the international internet is cut.
+
+- Make an API key in the ArvanCloud account that has the domain, with access to the domain's DNS. It works with or without the word `Apikey` in front.
+- The hubs' addresses go in **one** `A` record (ArvanCloud holds several addresses in a record). Addresses that are no hub's stay in it.
+- With different shares every working hub is in the record at once, each with its weight, and ArvanCloud answers by the weights: no turns as at Cloudflare. If ArvanCloud refuses weights for the record, the hubs take turns.
+- The TTL is 120 seconds at least (ArvanCloud's lowest).
+- The **cloud (CDN) must be off** for the record: tunnels do not pass it. The panel refuses a record with the cloud on, a protected one, and a name that has a `CNAME`.
+- Every hub needs this version of the panel. An older one is not sent the settings, and the card says it needs an update.
+
+### 9.4 What happens when
+
+| Situation | What the hubs do |
+|---|---|
+| The first Iran server is on, its way to the DNS provider is cut | It keeps control and makes its calls through another linked hub, or through one of its tunnels. |
+| No way to the provider is left for it | Another hub writes with the same settings until the way is back. |
+| The first Iran server is off | After 20 s the next hub looks in the DNS whether it is alive, then writes and takes it out. After 5 minutes that hub takes control for good. |
+| The old controller comes back | It follows the new one. If both think they control the domain for a moment, the one with the newer settings writes. |
+| The way between two Iran servers is cut, both work | While a linked hub is silent, each keeps one `TXT` record at `_hashem.<domain>` with its state, sealed with the cluster secret, and reads the others'. One hub writes, both stay in the domain. The records are removed when the hubs hear each other again. (Not with a webhook: there both write.) |
+| A hub's panel stopped, its tunnels work | The others try a few TCP ports of its tunnels. While one answers, the hub stays in the domain, for 10 minutes at most. |
+| Every hub looks down | The last record stays as it was. |
+| The provider refuses the key or limits the calls | The error is on the card, and the calls get rarer (10 s up to 5 minutes) until it works. |
+
+When a hub leaves the domain or comes back, and when another hub starts to write, it is also sent through **Settings → Alerts**.
 
 ---
 
@@ -495,7 +525,7 @@ All routes are under the panel's secret path. Changes need a session and the CSR
 | POST | `/api/cluster/join-code` | `{code}` |
 | POST | `/api/cluster/hubs/add` · `/hubs/delete` | `{code}` · `{id}` |
 | POST | `/api/cluster/leave` | `{}`: leave the cluster (reset) |
-| POST | `/api/cluster/dns` | `{enabled, provider: cloudflare|webhook, token, url, name, ttl, mode: balance|failover, order: [hub ids], hub_weights, route: auto|direct_only|tunnel, tunnel_id, take_over, test}` |
+| POST | `/api/cluster/dns` | `{enabled, provider: cloudflare|arvan|webhook, token, url, name, ttl, mode: balance|failover, order: [hub ids], hub_weights, route: auto|direct_only|tunnel, tunnel_id, take_over, test}` |
 | POST | `/api/cluster/join-hub` · `/leave-hub` | foreign side: `{bundle, name}` · `{id}` |
 
 ---
@@ -548,8 +578,10 @@ All routes are under the panel's secret path. Changes need a session and the CSR
 | A hub shows twice, or a removed hub keeps coming back | Panels from before 3.2.13 kept a reinstalled hub under its old id. Update every hub; the duplicate goes when the hub links again. |
 | Linked hub **unreachable** | The panel port is closed between the hubs, the clocks differ by more than 90 s, or the hubs have different secrets (re-link with a fresh join code). Run `timedatectl`. |
 | Hub forwarding does nothing | The other hub has no pool on the same port and protocol, or its pool is not Healthy/Degraded. |
-| DNS: *record is proxied* | Turn the record grey (DNS only) in Cloudflare. |
-| DNS: *Another hub writes the record* | Normal: one hub writes (the controller, or another while it is cut off from Cloudflare). |
+| DNS: *record is proxied* | Turn the record grey (DNS only) in Cloudflare, or the cloud off in ArvanCloud. |
+| DNS: *Another hub writes the record* | Normal: one hub writes (the controller, or another while it is cut off from the DNS provider). |
+| DNS: *No connection between this server and that one, but it works* | The two Iran servers cannot reach each other's panel. Users are fine. Open the panel port between them. |
+| DNS: *Its panel does not answer, but its tunnels do* | The panel on that server stopped (`systemctl status gre-panel`). It stays in the domain for 10 minutes. |
 | DNS: one server gets more users | Look at "Carries now" and wait a few hours after a change. Check that the domain has no other addresses (the card lists them) and that users reach every hub's ports. |
 | A pooled port answers from the wrong server after removing a pool | Removing a pool unbinds the relays (each restarts once). Wait 5–10 s. |
 

@@ -72,7 +72,7 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 
 | Code | HTTP | Meaning | What to do |
 | --- | --- | --- | --- |
-| `E-ACTION-01` | 400 | unknown action | Reload the page; the button may be from an older version. |
+| `E-ACTION-01` | 400 | this cannot be done now | The message says why. If a button does nothing, reload the page. |
 | `E-ACTION-02` | 400 | bad action request (invalid JSON) | Reload the page and try again. |
 | `E-ACTION-03` | 400 | action command failed | See the Logs tab for this service right after the failure. |
 
@@ -91,6 +91,8 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-UPDATE-09` | 500 | new version did not start (rolled back) | The panel went back to the previous version. Check the Logs tab, then try again or pick another version. |
 | `E-UPDATE-10` | 500 | FRP was not upgraded (old FRP kept) | The download failed, a config did not pass the new FRP's check, or a service did not come back. Run hashem cores-upgrade on the server to see which. |
 | `E-UPDATE-11` | 400 | cannot update the other servers | Pick linked Iran hubs or foreign servers of this server's tunnels that answer; only one such update runs at a time. |
+| `E-UPDATE-12` | 400 | this update cannot be done here | The message says why. Nothing was changed. |
+| `E-UPDATE-13` | 409 | an update is running already on this server | Wait for it to finish, then reload the page. |
 
 ## E-GRE-xx — GRE interface and ping diagnostics
 
@@ -259,6 +261,30 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-RK-04` | 502 | Raket download or verification failed | Check GitHub or mirror access, the CPU architecture and SHA256. Never install a mismatched archive. |
 | `E-RK-05` | 500 | Raket service operation failed | Check Logs → hashem-raket, systemd, iproute2, iptables and raw packet privileges. |
 
+## E-SB-xx — SB
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-SB-01` | 400 | Invalid Sarab settings or bundle | Check the public IPv4 addresses and the ports (443,8080=80), or copy the whole sb1_ bundle again. |
+| `E-SB-02` | 409 | Sarab or one of its ports is already in use | Pick ports no other tunnel or program uses on this server, or remove the old Sarab link first. |
+| `E-SB-03` | 422 | This server's Linux is too old for Sarab | Sarab needs Linux 6.6 or newer: Ubuntu 24.04 or Debian 13. Raket and Backhaul work on older ones. |
+| `E-SB-04` | 422 | No route to the other server | Check the address. Leave the foreign IPv6 empty when one of the two servers has no public IPv6. |
+| `E-SB-05` | 500 | Sarab service operation failed | Check Logs → hashem-sarab. |
+
+## E-CFG-xx — CFG
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-CFG-01` | 400 | The configs could not be made | Choose your panel and at least one config, each with a port of its own. |
+| `E-CFG-02` | 502 | Your panel did not make the configs | Check that the panel on the foreign server is running, then try again. |
+
+## E-DIRECT-xx — DIRECT
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-DIRECT-01` | 400 | The direct download links could not be made | Give the public address of both servers, and VLESS links with the XHTTP transport or a port for a new config. |
+| `E-DIRECT-02` | 400 | the direct download warning was not accepted | Read the warning and tick that you accept the responsibility, then try again. |
+
 ## E-SPOOF-xx — SPOOF
 
 | Code | HTTP | Meaning | What to do |
@@ -269,9 +295,9 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 
 | Code | HTTP | Meaning | What to do |
 | --- | --- | --- | --- |
-| `E-G6-01` | 400 | the IPv6 GRE Forward request is not valid | Fix what the message names and try again. |
-| `E-G6-02` | 500 | the IPv6 GRE Forward link could not be brought up here | The message names the step that failed; nothing of the link is left up on this server. |
-| `E-G6-03` | 404 | no such IPv6 GRE Forward link | Reload the page: the link was removed. |
+| `E-G6-01` | 400 | the GRE link request is not valid | Fix what the message names and try again. |
+| `E-G6-02` | 500 | the GRE link could not be brought up here | The message names the step that failed; nothing of the link is left up on this server. |
+| `E-G6-03` | 404 | no such GRE link | Reload the page: the link was removed. |
 | `E-G6-04` | 502 | the other panel did not answer | Both panels must run this version or newer, and the other one must answer over IPv6 or IPv4. |
 
 ## E-TRAFFIC-xx — TRAFFIC
@@ -299,6 +325,14 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-LIC-05` | 400 | license machine id mismatch | This license is bound to a different server. Machine hash does not match. |
 | `E-LIC-06` | 500 | failed saving license | Check that /etc/gre-panel is writable (disk full or read-only?). |
 | `E-LIC-07` | 403 | this server's license is no longer valid: every tunnel is stopped and the panel is locked | Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com |
+| `E-LIC-08` | 403 | this needs a lifetime Hashem Pro license | Configs and direct download come with a license that has no end date. Get one at https://pdnczone.com and activate it in Settings, License. |
+
+## E-FREE-xx — FREE
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-FREE-01` | 409 | stopped: the free version runs one tunnel | The tunnel is not removed. In the Tunnel page choose it as the one that runs, or activate a license from https://pdnczone.com and all of them start. |
+| `E-FREE-02` | 400 | the running tunnel was not changed | Choose one of the tunnels of this server (hashem free-tunnel lists them). |
 
 ## E-APP-xx — APP
 
@@ -345,6 +379,7 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-NODE-05` | 500 | cannot save the node settings | The detail names the file: check free space and /etc/gre-panel permissions. |
 | `E-NODE-06` | 403 | not available through the central | Open the node's own panel for this (terminal, logins and the panel's access settings stay local). |
 | `E-NODE-07` | 409 | a tunnel job on these servers is running | Wait for it to finish (its log is on the Nodes page), then try again. |
+| `E-NODE-08` | 409 | the other server refused this | The message is that server's own: do there what it says. |
 
 ## E-SSHFWD-xx — SSHFWD
 
@@ -371,7 +406,7 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-CLUSTER-06` | 500 | cannot save cluster.json | Check that /etc/gre-panel is writable (disk full or read-only?). |
 | `E-CLUSTER-07` | 400 | invalid code or bundle | Copy the whole code again: hc1_ for an Iran hub, hsh1_/bh1_/gh1_ for a tunnel bundle. |
 | `E-CLUSTER-08` | 502 | cannot link with the other Iran hub | Both panels need the same version, the panel port open between the hubs, and correct clocks (NTP). |
-| `E-CLUSTER-10` | 502 | DNS provider refused the request | Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record. |
+| `E-CLUSTER-10` | 502 | DNS provider refused the request | Use a Cloudflare API token with Zone > DNS > Edit for the zone, and a DNS-only (grey cloud) record; or an ArvanCloud API key with access to the domain's DNS, and the cloud off for the record. |
 | `E-CLUSTER-11` | 500 | hashem could not change the hub links | Read the message; the full log is in journalctl -u gre-panel. |
 | `E-CLUSTER-14` | 500 | time sync could not be turned on | Run on this server: timedatectl set-ntp true. In a container the host keeps the time. |
 
@@ -390,6 +425,12 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | --- | --- | --- | --- |
 | `E-NX-01` | 500 | NX addon state could not be kept | Check that /etc/gre-panel is writable. |
 
+## E-API-xx — API
+
+| Code | HTTP | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-API-01` | 404 | no such API path | The panel page and this server may be of different versions: reload the page, or update the server. |
+
 ## E-TG-xx — TG
 
 | Code | HTTP | Meaning | What to do |
@@ -400,4 +441,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 204 codes.
+Total: 220 codes.

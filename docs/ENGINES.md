@@ -2,7 +2,7 @@
 
 Hashem has two independent choices:
 
-1. the **engine** — what relays your traffic (including FRP, Backhaul, Bagher and Raket) and whether a GRE link sits underneath;
+1. the **engine** — what relays your traffic (including FRP, Backhaul, Bagher, Raket and Sarab) and whether a GRE link sits underneath;
 2. the **carrier** — how the GRE packets cross the internet (only for engines that use GRE).
 
 ## Engines
@@ -29,6 +29,8 @@ Backhaul is **one engine** in the panel's Setup tab and in `hashem backhaul`: "w
 
 **Raket** [PRO] sends TCP and UDP from the Iran client to services on the foreign server over encrypted KCP carried in raw TCP packets. It runs alongside the main tunnel without GRE. Choose Raket in Setup or use `hashem raket` and paste the private `rk1_` bundle on the foreign server. See [setup and echo test](RAKET.md) or [راهنمای فارسی](RAKET.fa.md).
 
+**Sarab** [PRO] carries each user connection inside the Linux kernel, over four or more lanes between the two servers. Four connections together get nearly the full speed of the line, the CPU has little to do, and the service sees the user's real IP. Both servers need Linux 6.6 or newer. Choose Sarab in Setup or use `hashem sarab`, and paste the private `sb1_` bundle on the foreign server. See [the guide](SARAB.md) or [راهنمای فارسی](SARAB.fa.md).
+
 ### Route to the Iran hub (foreign side)
 
 With GRE underneath (GRE + FRP, Backhaul with GRE) the foreign client can reach the hub over the GRE inner address or the hub's public IP (the hub listens on every address). `hashem dial auto|gre|public`, the Tunnel tab's route card and the foreign side of Setup choose it:
@@ -38,7 +40,20 @@ With GRE underneath (GRE + FRP, Backhaul with GRE) the foreign client can reach 
 
 ### Backhaul transports and ports
 
-Hashem installs upstream Backhaul v0.7.2. Its transports are `tcpmux` (default), `tcp`, `ws`, `wss`, `wsmux`, `wssmux` and `udp`. All of them carry TCP except `udp`, which carries UDP only. To forward TCP **and** UDP on the same ports, use `tcp` with "Also forward UDP" (`--udp`, the core's `accept_udp`); the core ignores that option on the other transports.
+Hashem installs upstream Backhaul v0.7.2. Its transports are `tcpmux` (default), `tcp`, `ws`, `wss`, `wsmux`, `wssmux` and `udp`. All of them carry TCP except `udp`, which carries UDP only. UDP comes along on the same ports without asking. On `tcp` it rides inside the tunnel (the core's `accept_udp`); the core ignores that option on the other transports, so Hashem runs a second small Backhaul next to them (`backhaul-udp-*`) on its own control port, the first free one after the tunnel's (open it for TCP and UDP if the provider has a firewall). `--no-udp` leaves UDP out.
+
+### UDP on every engine
+
+| Engine | How it carries UDP |
+|---|---|
+| FRP | Next to TCP on each port |
+| Backhaul `tcp` | Inside the tunnel |
+| Backhaul, the other transports | A second Backhaul on its own control port |
+| GRE link | Forwarded by the kernel or by the FRP inside it |
+| Bagher | FRP inside the SSH session |
+| Raket, Sarab, Xray | In the same link, HTTP/3 (UDP 443) included |
+
+If another program on the Iran server (Hysteria, WireGuard…) already uses a port's UDP, it keeps it: the tunnel is made with TCP and the panel says which port has no UDP. Tunnels made before this version get UDP the next time they are saved, set up again or switched.
 
 Port entries: `443`, `10000-10050`, `2083=8443`, `10000-10050=443`, with an optional `IP:` on either side. The `10000-10050:443` form from Backhaul's README is rejected by the core, so Hashem rewrites it to `10000-10050=443`.
 

@@ -42,7 +42,7 @@ The panel is one page with these tabs:
 - **Performance** [PRO] — the settings of the engine this server runs: for FRP, Auto Pool, encryption, compression, TCP multiplexing, PROXY protocol (real client IP for Xray), a bandwidth limit per port and a health check; for Backhaul, the connection pool. Plus the kernel network stack (Optimize Network / Restore).
 - **Diagnostics** [PRO] — latency, jitter, MTU and speed tests; the same engine as `hashem doctor`.
 - **Nodes** — every server from one panel: add servers, build a tunnel between two of them, update and back up all of them. See [Nodes](NODES.md).
-- **Setup** — create a tunnel: GRE + FRP, Backhaul (with or without GRE), Bagher, Raket or IPv6 GRE + FRP; bundles and peers.
+- **Setup** — create a tunnel: GRE + FRP, Backhaul (with or without GRE), Bagher, Raket, Sarab or IPv6 GRE + FRP; bundles and peers.
 - **Xray** [PRO] — tunnels over Xray (Reality, XHTTP, gRPC, mKCP). See [Xray tunnel](XRAY_TUNNEL.md).
 - **Autopilot** [PRO] — moves a tunnel that stays down to a carrier that gets through. See [Autopilot](AUTOPILOT.md).
 - **Customers** [PRO] — sell tunnels with plans by days, volume and speed. See [Customers](CUSTOMERS.md).
@@ -119,6 +119,7 @@ hashem doctor         # latency, jitter, MTU and speed diagnostics
 hashem doctor fix     # Quick Repair (same as the Diagnostics tab), then diagnose again
 hashem spoof install  # Spoof tunnel core + WireGuard tools (also: status, up, down)
 hashem raket status   # Raket link (also: iran, foreign, update, bundle, start, stop, logs, remove)
+hashem sarab status   # Sarab link (also: iran, foreign, ports, bundle, start, stop, logs, remove)
 hashem l2tp status    # L2TP pass-through (also: on, off)
 hashem xray install   # Xray tunnel core (also: status, start, stop, restart, logs, uninstall)
 hashem carrier        # carrier management / failover

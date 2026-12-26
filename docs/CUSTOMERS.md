@@ -56,7 +56,7 @@ services.
 1. **Customers → New customer.** Name, plan (days, volume in GB, speed in
    Mbit/s; empty means unlimited).
 2. **Foreign servers:** one entry per server the customer owns: the users'
-   ports (e.g. `443, 2083`), UDP if needed, the engine and its transport
+   ports (e.g. `443, 2083`, TCP and UDP), the engine and its transport
    (for Xray Reality, the SNI if you want another site than the default)
    and, if you want, the control port (picked automatically otherwise).
    Each port can be sold once on your server.

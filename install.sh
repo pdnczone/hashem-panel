@@ -59,16 +59,16 @@ nx_parse_args() {
 # Empty in the repository. tools/release_files.py fills these in the copy that a
 # release carries: the release's version and the sha256 of its files. NX checks
 # that copy against the signed SHA256SUMS, so these lines are as good as signed.
-NX_PIN_VERSION="v3.6.0"
-NX_PINS="6ede8271432cd2320d2be0896beb136c966add742c5e94e7c0d3a552a26c5a0f  gre-panel-linux-amd64
-4e4377c079e869272b70a8e9d2d41fd032c17c5d20bd9e3df1805dcfdba8f718  gre-panel-linux-arm64
+NX_PIN_VERSION="v3.7.0"
+NX_PINS="86b7fe0fa5c9af31f813dc1e87af28a1f5617b4a195cec7d33e215fc6a0c99a0  gre-panel-linux-amd64
+f00487df18be780911bd19364903de309ed0bf405bd3da0a0db8eca1ccd00f46  gre-panel-linux-arm64
 c7ed430484267fd28e4bbc1acf304c2e5d0579a125ab90a3cea42835bcdc9233  grepanel
-ffbb907641ab56b60e55ffcedbbc288610b6d447a5e8e1df5cbc6d4e42629216  hashem-customer.sh
-300972f8deaaff5b7f608d6f065a01382faf67c852ee8807160121125d456021  hashem-node-linux-amd64
-7d8c6fd941a87601611c866b64c1d56dbf9f4e0b0dcbb0ca3d20512f631dc4d7  hashem-node-linux-arm64
-6ede8271432cd2320d2be0896beb136c966add742c5e94e7c0d3a552a26c5a0f  hashem-v3.6.0-linux-amd64
-4e4377c079e869272b70a8e9d2d41fd032c17c5d20bd9e3df1805dcfdba8f718  hashem-v3.6.0-linux-arm64
-f6462f47346335be6d4f583a868e207be5ba0e2e8b1e081dc9a80cd773e71015  hashem.sh"
+a884d869a701ba9a618044ddea09922846d024ac74c405fa82b98535d22da1ca  hashem-customer.sh
+d5d6e3aad03f7d6595cf9220ef21442045bdf5e349b4bd718a2551f52ba6171c  hashem-node-linux-amd64
+2b15d0cd619be7e21a623d41973edfcb275d1e4d540aa588a3f48fb85484cfc0  hashem-node-linux-arm64
+86b7fe0fa5c9af31f813dc1e87af28a1f5617b4a195cec7d33e215fc6a0c99a0  hashem-v3.7.0-linux-amd64
+f00487df18be780911bd19364903de309ed0bf405bd3da0a0db8eca1ccd00f46  hashem-v3.7.0-linux-arm64
+325b545b7425792cd93281208343243621a4316c50a4196831c2547430e5688a  hashem.sh"
 # ---- end of release pins ----
 
 # nx_pin ASSET: the sha256 this install.sh carries for that file of its release.

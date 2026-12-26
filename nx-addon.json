@@ -51,9 +51,9 @@
     "panel": "\u003e=0.0.3"
   },
   "setup": "/nx/setup",
-  "signature": "K6ib6E7QiC+o8O2qZ2R/glOoF1kfc2GzJpb3Wa9kQPYGkbgVzL3rBFMwNmrPmdbrEjg/CAmXbdfWT3dlszTyDA==",
+  "signature": "sC2kJvNlD0WH6DJh2CpuWz/Y6S0JsI9ciuS4mw8y6wtLQNZGpPSUWYgHPqiozd2BdVqOBXrx4BrRh5fdxUseBA==",
   "slug": "hashem",
   "ui": "/",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "webhook": "/nx/events"
 }

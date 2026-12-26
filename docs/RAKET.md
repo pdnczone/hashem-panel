@@ -12,7 +12,7 @@ Use a dedicated foreign TCP port from 1024 to 32767 outside the host's ephemeral
 
 ## Set up both ends
 
-In Setup on Iran choose **raket**, enter both public IPv4 addresses, control port `9999`, mapping `18443=18444` and TCP + UDP. Copy the `rk1_` bundle. On the other server choose Foreign, paste the bundle and apply. The Tunnel card controls this link. Logs → raket shows its local journal.
+In Setup on Iran choose **raket**, enter both public IPv4 addresses, control port `9999`, and mapping `18443=18444`; it carries TCP and UDP. Copy the `rk1_` bundle. On the other server choose Foreign, paste the bundle and apply. The Tunnel card controls this link. Logs → raket shows its local journal.
 
 Alternatively, replace the two IP placeholders and run on Iran first.
 

@@ -57,8 +57,9 @@ The **Iran server** owns the public ports users connect to. Each **foreign serve
 | **Xray** | VLESS with Reality, XHTTP, gRPC, mKCP or a CDN | The path has to look like ordinary HTTPS |
 | **Bagher** | FRP inside a pool of SSH connections | Only SSH gets through |
 | **Spoof** | A spoofed-source pipe with WireGuard on top | The firewall only lets whitelisted source IPs in |
-| **IPv6 GRE Forward** | FRP with TLS inside GRE, between the public IPv6 addresses | IPv4 between the servers carries no data but IPv6 does ([guide](docs/IPV6_GRE_FORWARD.md)) |
+| **GRE link** | A GRE tunnel over IPv6 or IPv4: with FRP and TLS inside, with ports only, or empty | IPv4 between the servers carries no data but IPv6 does, or you want a bare GRE tunnel ([guide](docs/IPV6_GRE_FORWARD.md)) |
 | **Raket** | Encrypted KCP inside raw TCP packets, next to the tunnel you already have | You want a second path without GRE, for TCP and UDP ([guide](docs/RAKET.md)) |
+| **Sarab** | The Linux kernel carries each user connection on its own, over four or more lanes | You want high speed over several connections with little CPU, on Linux 6.6 or newer ([guide](docs/SARAB.md)) |
 
 The GRE link itself can travel four ways: **Direct** (protocol 47), **WSS** (TLS on a web port), **6to4** (protocol 41) and **4in6** (over IPv6). Not sure which engine fits? The **Boutique** page compares them. Not sure what gets through? The **path test** checks every transport between two servers before you commit to one. Details: [Choosing a tunnel](docs/ENGINES.md).
 
@@ -139,18 +140,18 @@ Lost the address? `hashem show-panel-url`. New password: `hashem reset-password`
 
 ## Hashem Pro
 
-Free: the panel, updates and one GRE + FRP tunnel. A **Pro license** unlocks more tunnels, Backhaul, Xray, Bagher, Raket, Spoof, IPv6 GRE Forward, limits, customers, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot; every Pro key opens every Pro feature, including later ones. When a license ends, its tunnels stop until a new one is activated. Licenses: [pdnczone.com](https://pdnczone.com). What the panel sends to check a license, free installs included: [License service](docs/LICENSE_SERVICE.md).
+Free: the panel, updates and one tunnel. With no license an Iran server runs one tunnel; any others on it are stopped, not removed, and start again with a license. A **Pro license** unlocks more tunnels, Backhaul, Xray, Bagher, Raket, Sarab, Spoof, GRE links, limits, customers, the cluster, Autopilot, the path test, diagnostics, performance tuning, the Watchdog, the benchmark and the Telegram bot; every Pro key opens every one of these, including later ones. **Configs and direct download** come only with a lifetime license. When a license ends, its tunnels stop until a new one is activated. Licenses: [pdnczone.com](https://pdnczone.com). What the panel sends to check a license, free installs included: [License service](docs/LICENSE_SERVICE.md).
 
 ## Documentation
 
 | | |
 | --- | --- |
 | **Start** | [Choosing a tunnel](docs/ENGINES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Secure deployment](docs/DEPLOYMENT.md) |
-| **Guides** | [Nodes](docs/NODES.md) · [Autopilot](docs/AUTOPILOT.md) · [Telegram bot](docs/TELEGRAM_BOT.md) · [Cluster](docs/CLUSTER.md) · [Cluster tutorial](docs/CLUSTER_TUTORIAL.md) · [Customers](docs/CUSTOMERS.md) · [Xray tunnel](docs/XRAY_TUNNEL.md) · [IPv6](docs/IPV6.md) · [IPv6 GRE Forward](docs/IPV6_GRE_FORWARD.md) · [Raket](docs/RAKET.md) · [FRP transports](docs/FRP_TUNNELS_GUIDE.md) |
+| **Guides** | [Nodes](docs/NODES.md) · [Direct download](docs/DIRECT_DOWNLOAD.md) · [Autopilot](docs/AUTOPILOT.md) · [Telegram bot](docs/TELEGRAM_BOT.md) · [Cluster](docs/CLUSTER.md) · [Cluster tutorial](docs/CLUSTER_TUTORIAL.md) · [Customers](docs/CUSTOMERS.md) · [Xray tunnel](docs/XRAY_TUNNEL.md) · [IPv6](docs/IPV6.md) · [GRE links](docs/IPV6_GRE_FORWARD.md) · [Raket](docs/RAKET.md) · [Sarab](docs/SARAB.md) · [FRP transports](docs/FRP_TUNNELS_GUIDE.md) |
 | **Reference** | [Operations: health model, updates, CLI, uninstall](docs/OPERATIONS.md) · [HTTP API](docs/API.md) · [Error codes](docs/ERROR_CODES.md) · [License service](docs/LICENSE_SERVICE.md) · [NX Panel addon](docs/NX_ADDON.md) · [Changelog](CHANGELOG.md) |
 | **Project** | [Report a bug or ask for a feature](https://github.com/pdnczone/hashem-panel/issues/new/choose) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) |
 
-Persian versions exist for this README and for the Nodes, Autopilot, Telegram bot, cluster, customers, IPv6, IPv6 GRE Forward, Xray, Raket and operations guides.
+Persian versions exist for this README and for the Nodes, Autopilot, Telegram bot, cluster, customers, IPv6, GRE links, Xray, Raket, Sarab and operations guides.
 
 ## Feedback and license
 
