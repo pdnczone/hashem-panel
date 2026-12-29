@@ -5,6 +5,37 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 ## Unreleased
 
+## v3.8.0 — 2026-12-29
+
+**Cluster sync for Sarab & Raket with in-place port updates, multi-domain & multi-provider DNS failover, Central handover & emergency recovery, batch Optimize Network on Nodes, MikroTik routers, Backhaul UDP & Rescue fixes, Free/Pro binary split (bridge release), and installer 70% hang fix.** Run `hashem update` on both servers.
+
+- **Cluster sync (#42):** Sarab and Raket tunnels now sync across Iran hubs in a cluster. Adding or removing ports on the primary hub reconciles the port list in place on secondary hubs (Sarab, Raket, FRP, Backhaul, and GRE links) without requiring you to delete and recreate the tunnel first.
+- **Multi-domain & multi-provider DNS failover (#43):** Save multiple Cloudflare, ArvanCloud, and Webhook provider configurations and attach multiple hostnames across different domains, each updating independently with per-domain status and Test checks. Existing single-domain configurations migrate automatically.
+- **Central handover & emergency recovery (#44):** Promote an existing Iran hub in the cluster to Central from the Nodes tab or CLI (`hashem node central-status | handover | promote | takeover`). Supports both planned handover and emergency recovery when the old Central is unreachable, with automatic pinned-key node reconnection, split-brain step-down when the former Central returns, and zero tunnel interruption.
+- **Batch Optimize Network (#45):** Select multiple servers on Central's Nodes page, confirm once, run each server's own Optimize Network with its own settings, inspect per-node succeeded/failed/skipped results, and retry only the nodes that need attention.
+- **Installer fix:** Fixed an infinite hang at 70% (`Installing Web Panel & core assets...`) when running `bash <(curl ... install.sh)` caused by an invisible password prompt when stdout was redirected to the install log, plus bounded non-interactive fallback checks.
+- **Free/Pro binary split & authenticated Pro updater (Phase 1 bridge):** Separate Free and Pro binaries with automatic Free-to-Pro upgrade on license activation, signed release manifests (`docs/RELEASE_SECURITY.md`), and hardened license verification. `v3.8.0` is the bridge release that preserves seamless one-click upgrading for all existing Pro servers ahead of Free-only public releases in `v3.9.0`.
+- **MikroTik routers:** Dedicated MikroTik tab with topology builder and 12 supported router protocols.
+- License: a device lease next to the 14-day check, with an offline exchange and "Check License Now" in Settings
+  (docs/LICENSE_SERVICE.md lists what is sent). It is only reported until the author turns it on, and never stops a tunnel by itself.
+- License: activating a key that the license service refused earlier asks the service again first, so a license that was
+  restored works at once instead of answering `license revoked by the license service`. "Check License Now" is always there in
+  Settings, and `hashem license check-now` does the same in the terminal.
+- License: a revoked or over-limit answer stays until the service signs a newer ok. After a lock ends, a tunnel that did
+  not start is tried again, and the node core is never locked.
+- Backups no longer hold the license key or any license file, and a restore leaves this server's license alone.
+- **Backhaul with UDP (`tcp`):** the foreign server kept a socket and a connection for every UDP user that ever connected,
+  until it ran out of memory or ports, and then the whole tunnel stopped. The Iran server's memory filled up under load.
+  Hashem now installs `v0.7.2-hashem.2` (tools/backhaul). Update both servers for all fixes.
+  Backhaul now notices a dead path sooner, releases old connections on restart and retries busy ports.
+  A silent visitor no longer holds up the client. A server out of file descriptors stops spinning.
+  The build also fixes missing bytes at close, IPv6 targets and port 65535, and keeps tokens out of logs.
+- **Rescue works for every tunnel**, not only the first one. An Iran server with several foreign servers refused the
+  others with `rescue_peer_auth_rejected` although their Peer Link was connected. Each server now has a rescue of its own,
+  side by side, with the ports of its own tunnel, and is turned off by itself. The panels do not need the same password.
+- **Rescue:** a rescue ends on the Iran server too when the foreign server ended it, one you turned off by hand does not
+  come back by itself, and a check from the Iran server no longer calls a closed panel port a block while the tunnel works.
+
 ## v3.7.0 — 2026-12-26
 
 **Sarab kernel tunnel, Config Maker & Direct Download, ArvanCloud & resilient clusters, IPv4/IPv6 GRE links, automatic UDP, and a one-tunnel limit for the free version.** Run `hashem update` on both servers.

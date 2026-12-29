@@ -59,16 +59,18 @@ nx_parse_args() {
 # Empty in the repository. tools/release_files.py fills these in the copy that a
 # release carries: the release's version and the sha256 of its files. NX checks
 # that copy against the signed SHA256SUMS, so these lines are as good as signed.
-NX_PIN_VERSION="v3.7.0"
-NX_PINS="86b7fe0fa5c9af31f813dc1e87af28a1f5617b4a195cec7d33e215fc6a0c99a0  gre-panel-linux-amd64
-f00487df18be780911bd19364903de309ed0bf405bd3da0a0db8eca1ccd00f46  gre-panel-linux-arm64
+NX_PIN_VERSION="v3.8.0"
+NX_PINS="4c5e5f4cb0de7cb1c8b8a33261be08cdb80af93055463dbd2f6b33cd55edefc3  gre-panel-free-linux-amd64
+16c63d148783a53b6e7aaf9a5b57edcdbc0527a487d762770d52bccf1bc8464c  gre-panel-free-linux-arm64
+5caee0b0c6b37e9ecd0944ee7b3d2fc42806269539b3fa0516a4425495745ae3  gre-panel-linux-amd64
+7cf02dacba1215555200af4da82f3a2138e92a63f6063ee1d7108ca4e3597fce  gre-panel-linux-arm64
 c7ed430484267fd28e4bbc1acf304c2e5d0579a125ab90a3cea42835bcdc9233  grepanel
-a884d869a701ba9a618044ddea09922846d024ac74c405fa82b98535d22da1ca  hashem-customer.sh
-d5d6e3aad03f7d6595cf9220ef21442045bdf5e349b4bd718a2551f52ba6171c  hashem-node-linux-amd64
-2b15d0cd619be7e21a623d41973edfcb275d1e4d540aa588a3f48fb85484cfc0  hashem-node-linux-arm64
-86b7fe0fa5c9af31f813dc1e87af28a1f5617b4a195cec7d33e215fc6a0c99a0  hashem-v3.7.0-linux-amd64
-f00487df18be780911bd19364903de309ed0bf405bd3da0a0db8eca1ccd00f46  hashem-v3.7.0-linux-arm64
-325b545b7425792cd93281208343243621a4316c50a4196831c2547430e5688a  hashem.sh"
+7cbd6beb9ae40919870efaa0b0dd87c5eade60ad22d8c639ca027e18b7f0a973  hashem-customer.sh
+9c75bafa41c566571602dbcdc1dec373d62badaa4fe03c46713c3a5054bcda5c  hashem-node-linux-amd64
+15ab3c9eb822dfb1ee161db4fa7ca5f11d2343a0e8279fee5d6f442a40c7556c  hashem-node-linux-arm64
+5caee0b0c6b37e9ecd0944ee7b3d2fc42806269539b3fa0516a4425495745ae3  hashem-v3.8.0-linux-amd64
+7cf02dacba1215555200af4da82f3a2138e92a63f6063ee1d7108ca4e3597fce  hashem-v3.8.0-linux-arm64
+92659c41b85cc3c714f6f16dd06b54b3b9ad7f9a24268e4f87e1d3622eba00c1  hashem.sh"
 # ---- end of release pins ----
 
 # nx_pin ASSET: the sha256 this install.sh carries for that file of its release.

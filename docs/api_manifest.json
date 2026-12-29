@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "panel_version": "v3.7.0",
-  "total_routes": 181,
+  "panel_version": "v3.8.0",
+  "total_routes": 185,
   "routes": [
     {
       "method": "GET",
@@ -179,7 +179,14 @@
       "auth": "session + CSRF",
       "handler": "handleBenchmarkApply",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "active",
+        "code",
+        "foreign_ip",
+        "iran_ip",
+        "phase",
+        "role"
+      ]
     },
     {
       "method": "POST",
@@ -271,46 +278,24 @@
       "path": "/api/cluster/dns",
       "auth": "session + CSRF",
       "handler": "handleClusterDNS",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "enabled",
-        "hub_weights",
-        "master",
-        "mode",
-        "name",
-        "order",
-        "provider",
-        "route",
-        "take_over",
-        "test",
-        "token",
-        "ttl",
-        "tunnel_id",
-        "tunnel_port",
-        "url",
-        "weight"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/add",
       "auth": "session + CSRF",
       "handler": "handleClusterHubAdd",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "code",
-        "sync_tunnels"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterHubDelete",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "id"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -318,33 +303,22 @@
       "auth": "session",
       "handler": "handleClusterHubSyncStatus",
       "pro_feature": null,
-      "request_fields": [
-        "mode",
-        "mtu",
-        "name",
-        "ports",
-        "remote4",
-        "remote6",
-        "v4"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/sync",
       "auth": "session + CSRF",
       "handler": "handleClusterHubSync",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "id",
-        "one_way"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/join-code",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinCode",
-      "pro_feature": "cluster",
+      "pro_feature": null,
       "request_fields": []
     },
     {
@@ -352,7 +326,7 @@
       "path": "/api/cluster/join-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinHub",
-      "pro_feature": "cluster",
+      "pro_feature": null,
       "request_fields": []
     },
     {
@@ -368,61 +342,40 @@
       "path": "/api/cluster/leave-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterLeaveHub",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "id"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/member",
       "auth": "session + CSRF",
       "handler": "handleClusterMember",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "action",
-        "backup",
-        "link",
-        "link_port",
-        "max_conn",
-        "port",
-        "priority",
-        "proto",
-        "weight"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool",
       "auth": "session + CSRF",
       "handler": "handleClusterPool",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "orig_port",
-        "orig_proto"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolDelete",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "port",
-        "proto"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool/failback",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolFailback",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "port",
-        "proto"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -437,13 +390,8 @@
       "path": "/api/cluster/settings",
       "auth": "session + CSRF",
       "handler": "handleClusterSettings",
-      "pro_feature": "cluster",
-      "request_fields": [
-        "health",
-        "hub_forward",
-        "name",
-        "public_ip"
-      ]
+      "pro_feature": null,
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -459,23 +407,7 @@
       "auth": "session",
       "handler": "handleCustomersGet",
       "pro_feature": null,
-      "request_fields": [
-        "action",
-        "address",
-        "days",
-        "id",
-        "ids",
-        "link",
-        "link_id",
-        "links",
-        "name",
-        "note",
-        "quota_gb",
-        "rate_mbit",
-        "reply",
-        "reset_usage",
-        "template_id"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -499,11 +431,7 @@
       "auth": "session",
       "handler": "handleCustomersHistory",
       "pro_feature": null,
-      "request_fields": [
-        "detail",
-        "ok",
-        "part"
-      ]
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -592,14 +520,7 @@
       "auth": "session + CSRF",
       "handler": "handleDirectNew",
       "pro_feature": null,
-      "request_fields": [
-        "agree",
-        "foreign",
-        "iran",
-        "panel",
-        "port",
-        "sni"
-      ]
+      "request_fields": []
     },
     {
       "method": "GET",
@@ -767,12 +688,9 @@
         "customer",
         "error",
         "error_code",
-        "expires_human",
         "features",
         "hint",
-        "is_valid",
-        "machine_hash",
-        "pro_features",
+        "needs_pro_binary",
         "status"
       ]
     },
@@ -783,10 +701,60 @@
       "handler": "handleLicensePost",
       "pro_feature": null,
       "request_fields": [
+        "auto",
         "bootstrap_at",
         "hwm",
         "key",
         "mac"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/license/check-now",
+      "auth": "session + CSRF",
+      "handler": "handleLicenseCheckNow",
+      "pro_feature": null,
+      "request_fields": [
+        "id",
+        "lock_at",
+        "locked",
+        "reason",
+        "since"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/license/offline-apply",
+      "auth": "session + CSRF",
+      "handler": "handleLicenseOfflineApply",
+      "pro_feature": null,
+      "request_fields": [
+        "code"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/license/offline-request",
+      "auth": "session",
+      "handler": "handleLicenseOfflineRequest",
+      "pro_feature": null,
+      "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/license/upgrade-pro",
+      "auth": "session + CSRF",
+      "handler": "handleLicenseUpgradePro",
+      "pro_feature": null,
+      "request_fields": [
+        "check",
+        "detail",
+        "error",
+        "id",
+        "ok",
+        "tag",
+        "updating",
+        "version"
       ]
     },
     {
@@ -901,6 +869,7 @@
         "host",
         "host_key",
         "hub",
+        "hub_id",
         "id",
         "ids",
         "kind",
@@ -914,8 +883,7 @@
         "ssh_key",
         "target",
         "tunnel",
-        "url",
-        "user"
+        "url"
       ]
     },
     {
@@ -923,7 +891,7 @@
       "path": "/api/nodes",
       "auth": "session + CSRF",
       "handler": "handleNodesPost",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": []
     },
     {
@@ -937,9 +905,11 @@
         "customers",
         "cut",
         "data",
+        "epoch",
         "err",
         "expires_at",
         "id",
+        "key",
         "licensed",
         "method",
         "name",
@@ -950,9 +920,7 @@
         "reason",
         "secret",
         "server",
-        "t",
-        "used_rx",
-        "used_tx"
+        "standbys"
       ]
     },
     {
@@ -1051,26 +1019,13 @@
       "handler": "handlePeerCfg",
       "pro_feature": null,
       "request_fields": [
-        "addr",
-        "clients",
-        "direct",
-        "down",
-        "enable",
-        "id",
-        "name",
-        "net",
-        "nodeId",
-        "on",
-        "ours",
-        "place",
-        "port",
-        "proto",
-        "protocol",
-        "remark",
-        "sec",
-        "settings",
-        "sni",
-        "streamSettings"
+        "active",
+        "at",
+        "conns",
+        "error",
+        "link",
+        "ping_ms",
+        "probe_ms"
       ]
     },
     {
@@ -1117,24 +1072,13 @@
       "handler": "handlePeerJoinHub",
       "pro_feature": null,
       "request_fields": [
-        "both",
-        "bundle",
-        "detail",
-        "ended",
-        "error",
-        "hint",
-        "hub",
-        "hub_name",
-        "info",
-        "name",
-        "other",
-        "other_error",
-        "pools",
-        "remote",
-        "running",
-        "started",
-        "state",
-        "steps"
+        "active",
+        "blind_since",
+        "by",
+        "freed",
+        "node_on",
+        "node_since",
+        "parked"
       ]
     },
     {
@@ -1151,26 +1095,7 @@
       "auth": "peer secret (or session)",
       "handler": "handlePeerPathTestJoin",
       "pro_feature": null,
-      "request_fields": [
-        "action",
-        "can_swap",
-        "carrier",
-        "code",
-        "down_sec",
-        "engine",
-        "id",
-        "last_run",
-        "main",
-        "name",
-        "progress",
-        "running",
-        "runs_day",
-        "seen_up",
-        "skipped",
-        "state",
-        "step",
-        "waiting"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -1199,15 +1124,12 @@
       "handler": "handlePeerRescueAck",
       "pro_feature": null,
       "request_fields": [
-        "checked",
-        "control_port",
-        "error",
-        "hub_inner",
-        "hub_public",
-        "matrix",
-        "ok",
-        "snapshot",
-        "spoke_gre"
+        "all_off",
+        "auto_mode",
+        "disabled_manually",
+        "links",
+        "off",
+        "refused"
       ]
     },
     {
@@ -1405,22 +1327,26 @@
       "handler": "handleProxyProbe",
       "pro_feature": null,
       "request_fields": [
-        "before_rx",
-        "before_tx",
-        "days",
+        "address",
+        "cdn",
+        "cert_file",
+        "congestion",
+        "count",
+        "delay",
+        "disabled",
+        "down",
+        "expert",
+        "fingerprint",
         "for",
-        "last_rx",
-        "last_tx",
-        "limit",
-        "port",
-        "rx",
-        "seen",
-        "since",
-        "tunnel",
-        "tunnels",
-        "tx",
-        "warned",
-        "who"
+        "fragment",
+        "host",
+        "id",
+        "kcp",
+        "key_file",
+        "keys",
+        "length",
+        "links",
+        "listen"
       ]
     },
     {
@@ -1449,6 +1375,7 @@
         "at",
         "from",
         "from_bin",
+        "from_edition",
         "to"
       ]
     },
@@ -1470,6 +1397,7 @@
         "action",
         "code",
         "enabled",
+        "id",
         "ports",
         "remote_ip"
       ]
@@ -1556,26 +1484,26 @@
       "handler": "handleSelfStats",
       "pro_feature": null,
       "request_fields": [
-        "active",
-        "added",
-        "addr",
-        "at",
-        "central",
-        "central_key",
-        "cpu_pct",
-        "created",
-        "customer",
-        "disk_pct",
-        "expires",
-        "features",
-        "hash",
-        "held",
-        "hostname",
+        "InnerPort",
+        "Keys",
+        "Local",
+        "Via",
+        "auth",
+        "ca_cert_pem",
+        "client_cert_pem",
+        "client_key_pem",
+        "engine",
+        "foreign_ip",
         "id",
-        "info",
-        "invites",
-        "joined_at",
-        "key"
+        "inner_port",
+        "ipsec_psk",
+        "keys",
+        "kind",
+        "local",
+        "local6",
+        "name",
+        "password",
+        "server_cert_pem"
       ]
     },
     {
@@ -1602,8 +1530,6 @@
         "kind",
         "known",
         "name",
-        "ntp",
-        "servers",
         "skew_ms",
         "state",
         "why"
@@ -1688,7 +1614,6 @@
       "handler": "handleSpoofPost",
       "pro_feature": null,
       "request_fields": [
-        "error",
         "ip",
         "loss_pct",
         "mode",
@@ -2124,14 +2049,16 @@
       "handler": "handleUpdatePeer",
       "pro_feature": null,
       "request_fields": [
-        "check",
-        "detail",
-        "error",
-        "id",
+        "asset",
+        "build_digest",
+        "exec_sha256",
+        "machine_hash",
         "ok",
-        "tag",
-        "updating",
-        "version"
+        "sha256",
+        "size",
+        "token",
+        "version",
+        "wm_off"
       ]
     },
     {
@@ -2711,6 +2638,16 @@
       "message": "this needs a lifetime Hashem Pro license",
       "fix": "Configs and direct download come with a license that has no end date. Get one at https://pdnczone.com and activate it in Settings, License."
     },
+    "E-LIC-09": {
+      "http": 503,
+      "message": "the license service gave no new answer",
+      "fix": "Check that this server can reach pdnczone.com, directly or through a connected tunnel, then activate the key again."
+    },
+    "E-LIC-10": {
+      "http": 403,
+      "message": "the license service refuses this license",
+      "fix": "The service was asked again just now. Contact your seller; after the license is restored, activate the same key again."
+    },
     "E-FREE-01": {
       "http": 409,
       "message": "stopped: the free version runs one tunnel",
@@ -3020,11 +2957,6 @@
       "http": 409,
       "message": "rescue is not active on this server",
       "fix": "Enable rescue on the blocked server first."
-    },
-    "E-RESCUE-07": {
-      "http": 403,
-      "message": "rescue offer denied",
-      "fix": "Only the server named when rescue was enabled may fetch the offer."
     },
     "E-SSHFWD-01": {
       "http": 400,

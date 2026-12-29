@@ -160,7 +160,6 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-RESCUE-04` | 400 | cannot enable rescue | See the message for the cause; nothing was left behind. |
 | `E-RESCUE-05` | 400 | cannot apply rescue code | Paste the full code generated on the blocked server. |
 | `E-RESCUE-06` | 409 | rescue is not active on this server | Enable rescue on the blocked server first. |
-| `E-RESCUE-07` | 403 | rescue offer denied | Only the server named when rescue was enabled may fetch the offer. |
 
 ## E-TERM-xx — In-browser terminal
 
@@ -326,6 +325,8 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-LIC-06` | 500 | failed saving license | Check that /etc/gre-panel is writable (disk full or read-only?). |
 | `E-LIC-07` | 403 | this server's license is no longer valid: every tunnel is stopped and the panel is locked | Activate a valid license key (Settings, License, or hashem license activate <KEY>). Get one at https://pdnczone.com |
 | `E-LIC-08` | 403 | this needs a lifetime Hashem Pro license | Configs and direct download come with a license that has no end date. Get one at https://pdnczone.com and activate it in Settings, License. |
+| `E-LIC-09` | 503 | the license service gave no new answer | Check that this server can reach pdnczone.com, directly or through a connected tunnel, then activate the key again. |
+| `E-LIC-10` | 403 | the license service refuses this license | The service was asked again just now. Contact your seller; after the license is restored, activate the same key again. |
 
 ## E-FREE-xx — FREE
 
@@ -441,4 +442,4 @@ lines in the Logs tab. `HTTP 0` means the code is a log annotation, not an HTTP 
 | `E-TG-04` | 400 | bad telegram bot request | Check the request parameters. |
 | `E-TG-05` | — | one Telegram bot | Informational: the bot and the watchdog's alerts are one bot now; the other token is no longer used. |
 
-Total: 220 codes.
+Total: 221 codes.

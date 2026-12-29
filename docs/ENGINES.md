@@ -40,7 +40,7 @@ With GRE underneath (GRE + FRP, Backhaul with GRE) the foreign client can reach 
 
 ### Backhaul transports and ports
 
-Hashem installs upstream Backhaul v0.7.2. Its transports are `tcpmux` (default), `tcp`, `ws`, `wss`, `wsmux`, `wssmux` and `udp`. All of them carry TCP except `udp`, which carries UDP only. UDP comes along on the same ports without asking. On `tcp` it rides inside the tunnel (the core's `accept_udp`); the core ignores that option on the other transports, so Hashem runs a second small Backhaul next to them (`backhaul-udp-*`) on its own control port, the first free one after the tunnel's (open it for TCP and UDP if the provider has a firewall). `--no-udp` leaves UDP out.
+Hashem installs its own build of Backhaul v0.7.2 (`v0.7.2-hashem.2`): the same config and protocol, with faster detection of dead TCP paths, cleanup of old connections on restart, and bounded UDP queues. Update both servers for all fixes. An upstream v0.7.2 peer still connects. When it cannot be downloaded, upstream v0.7.2 is installed and the next update replaces it. Its transports are `tcpmux` (default), `tcp`, `ws`, `wss`, `wsmux`, `wssmux` and `udp`. All of them carry TCP except `udp`, which carries UDP only. UDP comes along on the same ports without asking. On `tcp` it rides inside the tunnel (the core's `accept_udp`); the core ignores that option on the other transports, so Hashem runs a second small Backhaul next to them (`backhaul-udp-*`) on its own control port, the first free one after the tunnel's (open it for TCP and UDP if the provider has a firewall). `--no-udp` leaves UDP out.
 
 ### UDP on every engine
 

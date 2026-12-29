@@ -28,6 +28,17 @@ The service associates these signals with a license and machine, customer, versi
 first/last seen times and network ASN history. It does not need the raw hardware identifiers.
 A change of network or hardware can be legitimate.
 
+When the device lease (below) is due, about every six hours, the same check also asks
+`/v1/lease` on the same host:
+
+| Field | What it is |
+|---|---|
+| `token`, `machine_hash`, `version` | as above |
+| `request` | the signed lease request, base64 JSON: the license id (a hash of the key), this server's public device key, a counter, the hash of the lease it holds, a random value, a hash of the boot id, the uptime in seconds, the version, and up to five hashes of hardware and OS identifiers (`dmi_uuid`, `root_fs_uuid`, `primary_mac`, `machine_id`, `cpu_model`), each salted with the license id |
+| `request_sig` | its signature by the device key |
+
+The device key is made on the server (`/etc/gre-panel/device_key.json`) and its private half never leaves it.
+
 **A panel with no license**, to `https://pdnczone.com/v1/ping` (or the `.ir` host):
 
 | Field | What it is |
@@ -61,7 +72,56 @@ against the trusted public keys it already has (`license_status.go`).
   a day. A fresh signed answer sets that memory to the real time, so a server whose clock was
   wrong gets its license back once the clock is right.
 - A refused license keeps its key file; when the author restores it, the next check brings it back.
+- `revoked` and `over_limit` have no end of their own: they are kept (`license_denial.json`) until a signed `ok`
+  with a later date arrives. Removing files or waiting for the statement to run out does not lift them.
+- When a key that is not installed any more is entered again and was refused before, the panel asks the
+  service about it, at most once a minute; try again a moment later.
 - There is no setting for this check.
+
+## The device lease
+
+Next to the statement above, the service can sign a **device lease** (`license_lease.go`): this license is in
+use on this device. Each one follows from the one before, so the author's service notices when a copy of a
+server asks in the name of the original.
+
+- It is one more check, never a way around the others. A good lease does not lift `revoked`, `over_limit` or
+  `expired`, does not lengthen the 14 days of the statement, and does not unlock a server: only a signed `ok`
+  statement does.
+- A lease that is missing or ran out is only shown in Settings, until the author turns enforcement on for a
+  license (`enforce` in the lease; `HASHEM_LEASE_ENFORCE=1` turns it on for one panel). Then it switches Pro off
+  and leaves the tunnels running. A server without its first lease has three days.
+- A service without the lease route (404, 405 or 501) changes nothing.
+- When the statement arrives and the lease does not, the license screen shows the error and the next check,
+  half an hour later, asks again.
+
+**Offline exchange.** Settings → License → Offline Lease Exchange (or `hashem license offline-request` and
+`hashem license offline-apply CODE`) makes a request code for the author's license bot and takes the signed
+lease back. The code holds the `request` of the table above, without the license key. This renews the device
+lease only: the 14-day check still needs the service, directly or through a tunnel.
+
+**Check License Now** in Settings (`hashem license check-now`) asks for both at once. It is there in every state,
+also while the server is locked.
+
+## A key that was refused before
+
+A signed `revoked` or `over_limit` has no end, so the panel keeps refusing that key. When someone activates it again,
+in the panel or with `hashem license activate KEY`, the panel first asks the service about it, with the same request as
+the regular check, and waits up to 25 seconds (the terminal up to 4 minutes). The key is saved only when the service
+answers with a valid, newer signed ok. If it still refuses (`E-LIC-10`), or cannot be reached or gives no valid answer
+(`E-LIC-09`), the refusal stays. The same key is asked about at most once in 10 seconds. A key that only gets tried does not
+replace what is known about the installed one unless it is accepted.
+
+## Cloud Pro requests
+
+`/api/pro/…` of the panel (route advice, a reachability check from outside, an SNI list) asks the same hosts, on
+request only and only on a server whose license opens them. Such a request carries the license id, the license
+key as proof, and for the reachability check the host and port that was asked for. No tunnel changes because of an answer.
+
+## Backups
+
+The license stays on its server. `hashem backup` and the snapshots taken before a change leave out the key,
+the copy of it in `panel.json`, the device key, the lease and every other license file, and a restore skips
+them in older archives. After moving to a fresh server, activate the license again.
 
 ## When a license stops counting
 
@@ -76,10 +136,12 @@ a valid license is activated. A popup says why.
   free lock. It grants no Pro access. Removing a paid key cannot lift its lock.
   A global release does not reverse a separate license revocation or per-license ban.
   Offline or modified clients that ignore checks cannot be controlled reliably.
-- Nothing is removed: `hashem license lock` gives every Hashem unit but the panel a systemd
+- Nothing is removed: `hashem license lock` gives every Hashem unit but the panel and the node core a systemd
   drop-in that keeps it from starting while `/etc/gre-panel/license.locked` exists, and stops it,
   so no watchdog or reboot starts a tunnel again. `hashem license unlock` removes the drop-ins
-  and starts what is enabled.
+  and starts what is enabled. What it still has to start is kept in `license_unlock_pending.json`, so a unit
+  that did not start, or a crash halfway, is tried again at the next check. Neither command overrides the
+  license: `lock` refuses while it counts and `unlock` while it does not.
 
 ## With no license: one tunnel
 
@@ -106,6 +168,7 @@ the answer, and it learns nothing it did not already carry.
 ## For people who build the panel
 
 - `panel/license_status.go`: reading and keeping a statement; `panel/license_status_fetch.go`: asking.
+- `panel/license_lease.go`: the device lease; `panel/internal/licproto`: its formats and its decision.
 - The service's own code lives in the author's site repository, not here.
 - `panel/testdata/license_status_fixture.json` was produced by that service with throwaway keys; the
   Go test `TestStatementFromTheWorker` proves the two sides agree on formats.

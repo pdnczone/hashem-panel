@@ -120,18 +120,66 @@ log_msg() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] [${level}] ${masked}" >> "$logfile" 2>/dev/null || true
 }
 
+# License files belong to one server: a backup never holds them, and a restore
+# never brings them back (it would undo a renewal, or carry them elsewhere).
+LICENSE_STATE_FILES=(license.key device_key.json lease.json lease_extend.json license_status.json license_denial.json
+    license_lock.json license_unlock_pending.json license.locked license_hwm.json .license-state.lock)
+
+# backup_copy_safe SRC DST [panel]: copies hashem/, gre-panel/ and frp/ of SRC
+# (with "panel", the one file SRC) into DST without the license files, and
+# without the copy of the key that panel.json keeps.
+backup_copy_safe() {
+    python3 -I - "$1" "$2" "${3:-all}" "${LICENSE_STATE_FILES[@]}" <<'PY'
+import json, os, pathlib, re, shutil, sys, tempfile
+src, dst = map(pathlib.Path, sys.argv[1:3])
+one, license_files = sys.argv[3] == 'panel', tuple(sys.argv[4:])
+KEYS = ('license_key', 'licensekey')
+def copy_file(source, target, *, follow_symlinks=True):
+    if os.path.islink(source) and not one:
+        return shutil.copy2(source, target, follow_symlinks=False)
+    if not re.match(r'(panel|config)\.json', os.path.basename(source)):
+        return shutil.copy2(source, target)
+    raw = pathlib.Path(source).read_bytes()
+    if not re.search(rb'license_?key', raw, re.I) and b'\\u' not in raw:
+        return shutil.copy2(source, target)
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError('not an object')
+    except ValueError as exc:
+        if one:
+            raise SystemExit(f'{source}: {exc}')
+        print(f'warning: {source} is damaged and may hold a license key, not copied: {exc}', file=sys.stderr)
+        return target
+    data = {k: v for k, v in data.items() if k.lower() not in KEYS}
+    with tempfile.NamedTemporaryFile('w', dir=os.path.dirname(target), delete=False) as f:
+        json.dump(data, f, indent=2)
+    shutil.copystat(source, f.name)
+    os.replace(f.name, target)
+    return target
+os.umask(0o077)
+if one:
+    dst.mkdir(parents=True, exist_ok=True)
+    copy_file(src, dst / src.name)
+else:
+    def ignore(path, names):
+        return [n for n in names if n.startswith(license_files)]
+    for name in ('hashem', 'gre-panel', 'frp'):
+        if (src / name).is_dir():
+            shutil.copytree(src / name, dst / name, ignore=ignore, copy_function=copy_file, symlinks=True, dirs_exist_ok=True)
+PY
+}
+
 backup_configs() {
     local label="${1:-manual}"
     local ts
     ts=$(date '+%Y%m%d_%H%M%S')
     local bdir="${BACKUP_DIR}/${ts}_${label}"
-    mkdir -p "$bdir" 2>/dev/null || return 1
-    
+    (umask 077; mkdir -p "$bdir") 2>/dev/null || return 1
+
     # Backup configuration folders
-    [[ -d /etc/hashem ]] && cp -rp /etc/hashem "$bdir/" 2>/dev/null || true
-    [[ -d /etc/gre-panel ]] && cp -rp /etc/gre-panel "$bdir/" 2>/dev/null || true
-    [[ -d /etc/frp ]] && cp -rp /etc/frp "$bdir/" 2>/dev/null || true
-    
+    backup_copy_safe /etc "$bdir" || echo "[!] The config backup in $bdir is not complete." >&2
+
     # Backup relevant systemd units
     mkdir -p "$bdir/systemd" 2>/dev/null || true
     for u in /etc/systemd/system/gre-*.service /etc/systemd/system/frps*.service /etc/systemd/system/frpc*.service /etc/systemd/system/gre-panel.service; do
@@ -2542,6 +2590,8 @@ verify_pinned_sha256() {
         frp:0.61.1:amd64)      want="bff260b68ca7b1461182a46c4f34e9709ba32764eed30a15dd94ac97f50a2c40" ;;
         frp:0.61.1:arm64)      want="af6366f2b43920ebfe6235dba6060770399ed1fb18601e5818552bd46a7621f8" ;;
         frp:0.61.1:arm)        want="8c7ebb07916e69d959d2a90f80900850c41b6dc1decdb87ccba4bc2f3574f855" ;;
+        backhaul:v0.7.2-hashem.2:amd64) want="864375b404915e2589ce9748e7b1f383364227e7990899001ac88b6306734602" ;;
+        backhaul:v0.7.2-hashem.2:arm64) want="a8a0c19b92bf3f93ef83ec3623d55e5c8a864ce708830b66a59a7bab187a8faf" ;;
         backhaul:v0.7.2:amd64) want="57bf95c2eabeddb1152d2e94ac42f4310883ce0fb909ee2a57bd53503b2dabbc" ;;
         backhaul:v0.7.2:arm64) want="9a424c97ff16fc3f682e8314c418790d2b5bf3136e008edbb6cd402ea00999f6" ;;
         *)
@@ -2633,15 +2683,23 @@ install_frp_binaries() {
 }
 
 BACKHAUL_CONFIG_DIR="/etc/backhaul"
-DEFAULT_BACKHAUL_VERSION="v0.7.2"
+# Hashem's build of upstream v0.7.2, with its UDP fixes (tools/backhaul), and the
+# upstream release it stands in for: the same config and the same protocol.
+DEFAULT_BACKHAUL_VERSION="v0.7.2-hashem.2"
+UPSTREAM_BACKHAUL_VERSION="v0.7.2"
 
-# backhaul_fetch DIR: the pinned Backhaul, checksum verified, as DIR/backhaul.
+# backhaul_fetch DIR [VERSION]: a pinned Backhaul, checksum verified, as
+# DIR/backhaul.
 backhaul_fetch() {
-    local dir="$1" found
+    local dir="$1" ver="${2:-$DEFAULT_BACKHAUL_VERSION}" found url
     detect_arch
-    local ver="$DEFAULT_BACKHAUL_VERSION" tar="backhaul_linux_${FRP_ARCH}.tar.gz"
+    local tar="backhaul_${ver}_linux_${FRP_ARCH}.tar.gz" file="backhaul_linux_${FRP_ARCH}.tar.gz"
+    case "$ver" in
+        *-hashem.*) url="https://github.com/pdnczone/hashem-frp/releases/download/backhaul-${ver}/${file}" ;;
+        *) url="https://github.com/Musixal/Backhaul/releases/download/${ver}/${file}" ;;
+    esac
     echo -e "${CYAN}[*] Downloading Backhaul ${ver} (${FRP_ARCH})...${NC}"
-    if ! download_with_fallback "${dir}/${tar}" "https://github.com/Musixal/Backhaul/releases/download/${ver}/${tar}" 45; then
+    if ! download_with_fallback "${dir}/${tar}" "$url" 45; then
         echo -e "${RED}[!] Failed to download Backhaul from GitHub or mirrors.${NC}"
         return 1
     fi
@@ -2670,13 +2728,17 @@ backhaul_place() {
 
 install_backhaul_binaries() {
     [[ -x "${INSTALL_DIR}/backhaul" ]] && return 0
-    local tmp rc=1
+    local tmp ver rc=1
     mkdir -p "$BACKHAUL_CONFIG_DIR"
     tmp=$(mktemp -d)
-    if backhaul_fetch "$tmp" && backhaul_place "$tmp/backhaul"; then
-        echo -e "${GREEN}[OK] Backhaul ${DEFAULT_BACKHAUL_VERSION} installed to ${INSTALL_DIR}/backhaul.${NC}"
+    # Upstream's works too, and the next update replaces it with Hashem's.
+    for ver in "$DEFAULT_BACKHAUL_VERSION" "$UPSTREAM_BACKHAUL_VERSION"; do
+        backhaul_fetch "$tmp" "$ver" || continue
+        backhaul_place "$tmp/backhaul" || break
+        echo -e "${GREEN}[OK] Backhaul ${ver} installed to ${INSTALL_DIR}/backhaul.${NC}"
         rc=0
-    fi
+        break
+    done
     rm -rf "$tmp"
     return $rc
 }
@@ -2712,7 +2774,7 @@ backhaul_upgrade() {
     local bin="${INSTALL_DIR}/backhaul" want="${DEFAULT_BACKHAUL_VERSION#v}" cur tmp u units=()
     [[ -x "$bin" ]] || return 0
     cur=$("$bin" -v 2>/dev/null | head -n1 | tr -d 'v[:space:]')
-    if ! [[ "$cur" =~ ^0\.[0-9]+\.[0-9]+$ ]] || ! ver_lt "$cur" "$want"; then
+    if ! [[ "$cur" =~ ^0\.[0-9]+\.[0-9]+(-hashem\.[0-9]+)?$ ]] || ! ver_lt "$cur" "$want"; then
         return 0
     fi
     { exec 208>/run/hashem-backhaul-upgrade.lock; } 2>/dev/null || exec 208>/tmp/hashem-backhaul-upgrade.lock
@@ -5626,9 +5688,10 @@ setup_gre_backhaul_foreign_server_noninteractive() {
 # frps-N.service, each with its own token and control port (one frps
 # understands only one token). Registry: /etc/gre-panel/peers.json.
 PEERS_FILE="${PANEL_CONFIG_DIR}/peers.json"
-# Must match maxPeers() in the panel (peers_edit.go).
+# Must match maxPeers() in the panel (peers_edit.go): capped at 64.
 MAX_PEERS="${GRE_MAX_PEERS:-10}"
 [[ "$MAX_PEERS" =~ ^[1-9][0-9]*$ ]] || MAX_PEERS=10
+(( MAX_PEERS > 64 )) && MAX_PEERS=64
 
 peer_init() {
     mkdir -p "$(dirname "$PEERS_FILE")" "$CONFIG_DIR"
@@ -6685,13 +6748,14 @@ ensure_doctor_tools() {
             break
         fi
     done
-    if [[ "$NEED_INSTALL" -eq 1 ]]; then
+    if [[ "$NEED_INSTALL" -eq 1 ]] && command -v apt-get >/dev/null 2>&1; then
         echo -e "${CYAN}[*] Installing diagnostic tools (iperf3, iputils-ping, curl)...${NC}"
-        # bounded + non-interactive: a blocked apt mirror or a debconf prompt must not
-        # freeze the installer (output is logged, so a hang looks like "stuck at 70%").
+        # bounded + non-interactive: a blocked apt mirror, stale lock, or debconf/needrestart
+        # prompt must not freeze the installer (output is logged, so a hang looks like "stuck at 70%").
         # ponytail: fixed timeouts; make configurable only if slow mirrors still trip them.
-        export DEBIAN_FRONTEND=noninteractive
-        { timeout 30 apt-get update -qq </dev/null && timeout 120 apt-get install -y -qq iperf3 iputils-ping curl </dev/null; } \
+        wait_for_package_manager_lock
+        { DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 30 apt-get -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq </dev/null && \
+          DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 90 apt-get -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y -qq --no-install-recommends iperf3 iputils-ping curl </dev/null; } \
             || echo -e "${YELLOW}[!] Warning: failed to install some diagnostic tools.${NC}"
     fi
 }
@@ -7170,6 +7234,20 @@ if dropped > 0:
     return $RET
 }
 
+# nft tables of Connectivity Rescue: the first link has the plain name, link N
+# has _N at its end. $1: a table name without the number.
+rescue_tables() {
+    nft list tables inet 2>/dev/null | awk -v n="$1" '$3 ~ "^" n "(_[0-9]+)?$" {print $3}'
+}
+rescue_dnat_clear() {
+    local f t
+    for f in "${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"/hashem-rescue-dnat.service "${HASHEM_SYSTEMD_DIR:-/etc/systemd/system}"/hashem-rescue-[0-9]*-dnat.service; do
+        [[ -f $f ]] && systemctl disable --now "${f##*/}" >/dev/null 2>&1
+    done
+    for t in $(rescue_tables hashem_dnat); do nft delete table inet "$t" >/dev/null 2>&1; done
+    return 0
+}
+
 # purge_hashem_units: stop, disable and delete every systemd unit Hashem
 # or its panel ever wrote, matched by name prefix or by an ExecStart/config
 # path of ours, together with their drop-in dirs and .wants/.requires links.
@@ -7251,9 +7329,12 @@ uninstall_all_force() {
         fi
         l2tp_sweep all
         purge_hashem_units
-        nft delete table inet hashem_rescue >/dev/null 2>&1 || true
-        nft delete table inet hashem_dnat >/dev/null 2>&1 || true
+        local rt
+        for rt in $(rescue_tables hashem_rescue) $(rescue_tables hashem_dnat); do
+            nft delete table inet "$rt" >/dev/null 2>&1 || true
+        done
         nft delete table inet hashem_spoof >/dev/null 2>&1 || true
+        nft delete table inet hashem_mt >/dev/null 2>&1 || true
 
         # 2. Terminate any leftover processes
         pkill -9 -f "${INSTALL_DIR}/frps" >/dev/null 2>&1 || true
@@ -8412,7 +8493,240 @@ panel_is_core() {
         0) return 1 ;;
     esac
     [[ -x "$PANEL_BIN" ]] || return 1
-    "$PANEL_BIN" --help 2>/dev/null | grep -q '^Usage: hashem-node '
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 5 "$PANEL_BIN" --help </dev/null 2>/dev/null | grep -q '^Usage: hashem-node '
+    else
+        "$PANEL_BIN" --help </dev/null 2>/dev/null | grep -q '^Usage: hashem-node '
+    fi
+}
+
+hashem_license_token() {
+    local f tok=""
+    for f in /etc/gre-panel/license.key /etc/hashem/license.key; do
+        if [[ -s "$f" ]]; then
+            tok=$(tr -d ' \t\r\n' < "$f" 2>/dev/null || true)
+            [[ -n "$tok" ]] && { printf '%s' "$tok"; return 0; }
+        fi
+    done
+    return 1
+}
+
+hashem_machine_hash() {
+    local raw="" f
+    for f in /etc/machine-id /var/lib/dbus/machine-id /sys/class/dmi/id/product_uuid; do
+        if [[ -r "$f" ]]; then
+            raw=$(tr -d ' \t\r\n' < "$f" 2>/dev/null || true)
+            [[ -n "$raw" ]] && break
+        fi
+    done
+    [[ -z "$raw" ]] && raw=$(hostname 2>/dev/null || echo "hashem-default-machine-id")
+    printf 'hashem-lic-v1:%s' "$raw" | sha256sum | awk '{print substr($1, 1, 32)}'
+}
+
+# pro_verify_watermarked_sha256 FILE WANT_SHA256 WM_OFF:
+# Verifies FILE against WANT_SHA256 (pristine base binary SHA-256).
+# When WM_OFF > 0, checks the 16-byte HSHM-WMK-V1-SLOT magic and substitutes
+# the pristine 128-byte slot while hashing every other byte of the file.
+pro_verify_watermarked_sha256() {
+    local F="$1" WANT="${2,,}" WM_OFF="${3:-0}"
+    [[ ${#WANT} -eq 64 ]] || return 1
+    if [[ -z "$WM_OFF" || "$WM_OFF" == "0" ]]; then
+        local GOT
+        GOT=$(sha256sum "$F" 2>/dev/null | awk '{print tolower($1)}')
+        [[ "$GOT" == "$WANT" ]]
+        return
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo -e "${RED}[!] python3 is required to verify watermarked Pro binary (wm_off=${WM_OFF}) — install python3 and retry.${NC}" >&2
+        return 3
+    fi
+    python3 - "$F" "$WANT" "$WM_OFF" <<'PYEOF'
+import hashlib, os, sys
+path, want, wm_off = sys.argv[1], sys.argv[2].lower(), int(sys.argv[3])
+magic = b"HSHM-WMK-V1-SLOT"
+slot_size = 128
+if wm_off < 0 or wm_off + slot_size > os.path.getsize(path):
+    sys.exit(1)
+h = hashlib.sha256()
+with open(path, "rb") as f:
+    rem = wm_off
+    while rem > 0:
+        chunk = f.read(min(1 << 20, rem))
+        if not chunk:
+            sys.exit(1)
+        h.update(chunk)
+        rem -= len(chunk)
+    slot = f.read(slot_size)
+    if len(slot) != slot_size or slot[:16] != magic:
+        sys.exit(1)
+    h.update(magic + b"\x00" * (slot_size - 16))
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+sys.exit(0 if h.hexdigest() == want else 1)
+PYEOF
+}
+
+# pro_download_panel_binary DEST ASSET TAG TOKEN MANIFEST:
+# Attempts authenticated POST /v1/pro-download from pdnczone.com / pdnczone.ir.
+# Returns: 0 = downloaded & verified, 1 = unavailable/fallback (401/403/404/503/network), 2 = hard error (checksum/integrity/ELF mismatch).
+pro_download_panel_binary() {
+    local DEST="$1" ASSET="$2" TAG="${3:-latest}" TOKEN="$4" MANIFEST="${5:-}"
+    local MHASH PAYLOAD EP HDR_F CODE WM_OFF BASE_SHA RES_VER SUMS_F WANT_SHA VWM_RC
+    MHASH=$(hashem_machine_hash)
+    PAYLOAD=$(printf '{"token":"%s","machine_hash":"%s","version":"%s","asset":"%s"}' "$TOKEN" "$MHASH" "$TAG" "$ASSET")
+    HDR_F="${DEST}.hdr"
+    SUMS_F="${DEST}.sums"
+    for EP in "https://pdnczone.com/v1/pro-download" "https://pdnczone.ir/v1/pro-download"; do
+        rm -f "$DEST" "$HDR_F" "$SUMS_F"
+        CODE=$(printf '%s' "$PAYLOAD" | curl -sS --connect-timeout 8 --max-time 240 --speed-limit 2048 --speed-time 15 -X POST \
+            -H "Content-Type: application/json" \
+            -D "$HDR_F" -o "$DEST" -w "%{http_code}" \
+            --data-binary @- "$EP" 2>/dev/null) || CODE="000"
+        if [[ "$CODE" == "200" && -s "$DEST" ]]; then
+            WM_OFF=$(awk -F': *' 'tolower($1)=="x-hashem-watermark-offset"{gsub(/\r/,"",$2); print $2; exit}' "$HDR_F")
+            BASE_SHA=$(awk -F': *' 'tolower($1)=="x-hashem-base-sha256"{gsub(/\r/,"",$2); print tolower($2); exit}' "$HDR_F")
+            RES_VER=$(awk -F': *' 'tolower($1)=="x-hashem-version"{gsub(/\r/,"",$2); print $2; exit}' "$HDR_F")
+            [[ "$WM_OFF" =~ ^[0-9]+$ ]] || WM_OFF="0"
+            WANT_SHA=""
+            if [[ -n "$MANIFEST" ]]; then
+                WANT_SHA=$(printf '%s\n' "$MANIFEST" | awk -v a="$ASSET" '{n=$2; sub(/^\*/, "", n); if (n == a) {print tolower($1); exit}}')
+            fi
+            if [[ -z "$WANT_SHA" ]]; then
+                local SPAY
+                SPAY=$(printf '{"token":"%s","machine_hash":"%s","version":"%s","asset":"checksums.txt"}' "$TOKEN" "$MHASH" "${RES_VER:-$TAG}")
+                if printf '%s' "$SPAY" | curl -fsSL --connect-timeout 8 --max-time 30 -X POST -H "Content-Type: application/json" --data-binary @- "$EP" -o "$SUMS_F" 2>/dev/null; then
+                    WANT_SHA=$(awk -v a="$ASSET" '{n=$2; sub(/^\*/, "", n); if (n == a) {print tolower($1); exit}}' "$SUMS_F")
+                fi
+            fi
+            [[ -z "$WANT_SHA" ]] && WANT_SHA="$BASE_SHA"
+            if [[ -n "$BASE_SHA" && -n "$WANT_SHA" && "$BASE_SHA" != "$WANT_SHA" ]]; then
+                echo -e "${RED}[!] Pro download SHA-256 header disagrees with checksums.txt — refusing.${NC}"
+                rm -f "$DEST" "$HDR_F" "$SUMS_F"
+                return 2
+            fi
+            if [[ -z "$WANT_SHA" ]]; then
+                echo -e "${RED}[!] Pro download missing trusted SHA-256 — refusing.${NC}"
+                rm -f "$DEST" "$HDR_F" "$SUMS_F"
+                return 2
+            fi
+            pro_verify_watermarked_sha256 "$DEST" "$WANT_SHA" "$WM_OFF"
+            VWM_RC=$?
+            if [[ "$VWM_RC" -eq 3 ]]; then
+                rm -f "$DEST" "$HDR_F" "$SUMS_F"
+                return 2
+            elif [[ "$VWM_RC" -ne 0 ]]; then
+                echo -e "${RED}[!] Pro binary checksum MISMATCH (wm_off=${WM_OFF}) — refusing.${NC}"
+                rm -f "$DEST" "$HDR_F" "$SUMS_F"
+                return 2
+            fi
+            if ! head -c 4 "$DEST" 2>/dev/null | grep -q "ELF"; then
+                echo -e "${RED}[!] Pro download is not a valid ELF binary — refusing.${NC}"
+                rm -f "$DEST" "$HDR_F" "$SUMS_F"
+                return 2
+            fi
+            rm -f "$HDR_F" "$SUMS_F"
+            return 0
+        fi
+        rm -f "$DEST" "$HDR_F" "$SUMS_F"
+        if [[ "$CODE" == "401" || "$CODE" == "403" ]]; then
+            echo -e "${YELLOW}[!] Pro download server returned HTTP ${CODE} (license inactive/denied) — falling back to public release for ${ASSET}.${NC}"
+            return 1
+        fi
+        if [[ "$CODE" == "503" || "$CODE" == "404" || "$CODE" == "429" ]]; then
+            return 1
+        fi
+    done
+    return 1
+}
+
+# Bound both probes even on minimal hosts without GNU timeout. Never run
+# an unbounded probe or use partial stdout from a failed command.
+hashem_panel_probe() {
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 5 "$1" "$2" </dev/null
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import subprocess, sys
+try:
+    sys.stdout.buffer.write(subprocess.check_output(sys.argv[1:], timeout=5))
+except (OSError, subprocess.SubprocessError):
+    sys.exit(1)' "$1" "$2" </dev/null
+    else
+        return 1
+    fi
+}
+
+# hashem_is_fresh_free_install: returns 0 ONLY for fresh installs (no binary
+# installed yet, no saved license key, no foreign role, and no Pro state/units)
+# OR an existing verified edition=free binary (keeping Free servers on Free even
+# after they configure a tunnel). Never invokes --build-info on pre-v3.8.0
+# binaries, which ignore unknown flags and boot a second panel instance.
+hashem_is_fresh_free_install() {
+    local cfg_dir="${PANEL_CONFIG_DIR:-/etc/gre-panel}"
+    local bin="${PANEL_BIN:-/usr/local/bin/gre-panel}"
+    if [[ -x "$bin" ]]; then
+        local ver=""
+        ver=$(hashem_panel_probe "$bin" --version 2>/dev/null) || return 1
+        local can_build_info=0
+        if [[ "$ver" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            local maj="${BASH_REMATCH[1]}" min="${BASH_REMATCH[2]}"
+            if (( 10#$maj > 3 || (10#$maj == 3 && 10#$min >= 8) )); then
+                can_build_info=1
+            fi
+        elif [[ "$ver" =~ ^(dev|panel)-r([0-9]+)$ ]]; then
+            if (( 10#${BASH_REMATCH[2]} >= 610 )); then
+                can_build_info=1
+            fi
+        fi
+        [[ "$can_build_info" -eq 1 ]] || return 1
+        local bi=""
+        bi=$(hashem_panel_probe "$bin" --build-info 2>/dev/null) || return 1
+        if printf '%s' "$bi" | grep -qE '"edition"[[:space:]]*:[[:space:]]*"free"'; then
+            return 0
+        fi
+        return 1
+    fi
+    if [[ -s "$cfg_dir/panel.json" ]]; then
+        # Existing config without a verified Free binary: stay on Pro.
+        return 1
+    fi
+    local f
+    for f in \
+        "$cfg_dir/peers.json" \
+        "$cfg_dir/xray.json" \
+        "$cfg_dir/g6fwd.json" \
+        "$cfg_dir/spoof.json" \
+        "$cfg_dir/watchdog.json" \
+        "$cfg_dir/cluster.json" \
+        "$cfg_dir/customers.json" \
+        "$cfg_dir/autopilot.json" \
+        "$cfg_dir/telegram_bot.json" \
+        "$cfg_dir/limits.json" \
+        "$cfg_dir/hubs.json" \
+        "$cfg_dir/ssh_fwd.json" \
+        "$cfg_dir/raket/state.json" \
+        "$cfg_dir/sarab/state.json" \
+        "$cfg_dir/node.json"; do
+        [[ -s "$f" ]] && return 1
+    done
+    if [[ -f "$cfg_dir/panel.json" ]] && grep -qiE '"role"[[:space:]]*:[[:space:]]*"foreign' "$cfg_dir/panel.json" 2>/dev/null; then
+        return 1
+    fi
+    local glob_hit
+    for glob_hit in \
+        /etc/frp/frpc*.toml \
+        /etc/backhaul/* \
+        /etc/systemd/system/frpc*.service \
+        /etc/systemd/system/backhaul*.service \
+        /etc/systemd/system/hashem-xray-*.service \
+        /etc/systemd/system/hashem-sarab*.service \
+        /etc/systemd/system/hashem-raket*.service \
+        /etc/systemd/system/spoof-core*.service \
+        /etc/systemd/system/hashem-g6fwd-*.service \
+        /etc/systemd/system/hashem-ssh-fwd*.service \
+        /etc/systemd/system/hashem-bagher-*.service; do
+        [[ -e "$glob_hit" ]] && return 1
+    done
+    return 0
 }
 
 install_panel() {
@@ -8426,9 +8740,10 @@ install_panel() {
         echo -e "${CYAN}[*] This server is a node core (no web panel): installing hashem-node.${NC}"
     fi
     ARCH=$(uname -m)
+    local ARCH_SHORT=""
     case "$ARCH" in
-        x86_64)  PANEL_ASSET="${PANEL_BASE}-linux-amd64" ;;
-        aarch64|arm64) PANEL_ASSET="${PANEL_BASE}-linux-arm64" ;;
+        x86_64)  ARCH_SHORT="amd64"; PANEL_ASSET="${PANEL_BASE}-linux-amd64" ;;
+        aarch64|arm64) ARCH_SHORT="arm64"; PANEL_ASSET="${PANEL_BASE}-linux-arm64" ;;
         *) echo -e "${RED}[!] Unsupported arch for panel: $ARCH${NC}"; return 1 ;;
     esac
 
@@ -8448,6 +8763,28 @@ install_panel() {
             LATEST_JSON=$(curl -fsSL --connect-timeout 4 --max-time 10 "https://mirror.ghproxy.com/https://api.github.com/repos/pdnczone/hashem-panel/releases/latest" 2>/dev/null) || true
         fi
     fi
+
+    # Everything downloaded below may come through a third-party mirror, so
+    # it is checked against the release's checksums.txt from GitHub itself
+    # (or the author's own mirror of it, pdnczone.com).
+    # Without a manifest nothing is installed, unless the admin opts out with
+    # GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 (same switch as the panel's updater).
+    local MANIFEST="" ALLOW_UNVERIFIED="${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" VRC
+    [[ -n "${HASHEM_PINNED_DIR:-}" ]] && ALLOW_UNVERIFIED=0   # the signed list has no opt-out
+    MANIFEST=$(release_manifest_fetch "$UPD_TAG") || MANIFEST=""
+    local LIC_TOKEN=""
+    LIC_TOKEN=$(hashem_license_token 2>/dev/null) || LIC_TOKEN=""
+
+    # Use gre-panel-free-linux-<arch> ONLY for fresh Free installs (never
+    # silently switch an existing Pro binary, foreign server, or server with
+    # Pro state/license to Free).
+    if [[ -z "$LIC_TOKEN" && "$PANEL_BASE" == "gre-panel" && -z "${HASHEM_PINNED_DIR:-}" && -n "$MANIFEST" ]] && hashem_is_fresh_free_install; then
+        local FREE_ASSET="gre-panel-free-linux-${ARCH_SHORT}"
+        if printf '%s\n' "$MANIFEST" | awk -v a="$FREE_ASSET" '{n=$2; sub(/^\*/, "", n); if (n == a) {found=1; exit}} END{exit !found}'; then
+            PANEL_ASSET="$FREE_ASSET"
+        fi
+    fi
+
     DL_URL=""
     GREPANEL_URL=""
     HASHEMSH_URL=""
@@ -8470,23 +8807,20 @@ install_panel() {
     [[ -z "$HASHEMSH_URL" ]] && HASHEMSH_URL="https://github.com/pdnczone/hashem-panel/releases/latest/download/hashem.sh"
     [[ -z "$HASHEM_URL" ]] && HASHEM_URL="https://github.com/pdnczone/hashem-panel/releases/latest/download/hashem"
 
-    # Everything downloaded below may come through a third-party mirror, so
-    # it is checked against the release's checksums.txt from GitHub itself
-    # (or the author's own mirror of it, pdnczone.com).
-    # Without a manifest nothing is installed, unless the admin opts out with
-    # GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 (same switch as the panel's updater).
-    local MANIFEST="" ALLOW_UNVERIFIED="${GRE_PANEL_ALLOW_UNVERIFIED_UPDATE:-0}" VRC
-    [[ -n "${HASHEM_PINNED_DIR:-}" ]] && ALLOW_UNVERIFIED=0   # the signed list has no opt-out
-    MANIFEST=$(release_manifest_fetch "$UPD_TAG") || MANIFEST=""
-    if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" ]]; then
+    if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" && -z "$LIC_TOKEN" ]]; then
         echo -e "${RED}[!] Cannot fetch the release checksums from github.com or pdnczone.com — refusing to install unverified files.${NC}"
         echo -e "${YELLOW}    Retry when GitHub or pdnczone.com is reachable, or set GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1 to accept the risk.${NC}"
         rm -rf "$TMP_PANEL"
         return 1
     fi
     # verify_asset FILE ASSET: 0 = ok to install, 1 = reject
+    # ALWAYS fail when MANIFEST is empty unless GRE_PANEL_ALLOW_UNVERIFIED_UPDATE=1.
     verify_asset() {
-        [[ -n "$MANIFEST" ]] || return 0   # only reached with the explicit opt-out
+        if [[ -z "$MANIFEST" ]]; then
+            [[ "$ALLOW_UNVERIFIED" == "1" ]] && return 0
+            echo -e "${RED}[!] No checksum manifest available — refusing unverified install of $2.${NC}"
+            return 1
+        fi
         release_verify "$1" "$2" "$MANIFEST"; VRC=$?
         case "$VRC" in
             0) return 0 ;;
@@ -8498,17 +8832,38 @@ install_panel() {
 
     echo -e "${CYAN}[*] Downloading panel binary (may take a while on slow links)...${NC}"
     rm -f "$TMP_PANEL/gre-panel"
-    if release_asset_get "$TMP_PANEL/gre-panel" "$DL_URL" "$PANEL_ASSET" 240 && [[ -s "$TMP_PANEL/gre-panel" ]]; then
-        if ! verify_asset "$TMP_PANEL/gre-panel" "$PANEL_ASSET"; then
+    # Licensed servers attempt authenticated POST /v1/pro-download first,
+    # falling back cleanly to GitHub in Phase 1 if 503/404.
+    if [[ -n "$LIC_TOKEN" && -z "${HASHEM_PINNED_DIR:-}" ]]; then
+        pro_download_panel_binary "$TMP_PANEL/gre-panel" "$PANEL_ASSET" "${UPD_TAG:-latest}" "$LIC_TOKEN" "$MANIFEST"
+        local PRO_RC=$?
+        if [[ "$PRO_RC" -eq 0 ]]; then
+            DL_OK=1
+            echo -e "${GREEN}[OK] Downloaded and verified Pro panel binary ($(du -h "$TMP_PANEL/gre-panel" | cut -f1)).${NC}"
+        elif [[ "$PRO_RC" -eq 2 ]]; then
             rm -rf "$TMP_PANEL"
             return 1
         fi
-        if head -c 4 "$TMP_PANEL/gre-panel" 2>/dev/null | grep -q "ELF"; then
-            DL_OK=1
-            echo -e "${GREEN}[OK] Downloaded and verified prebuilt panel ($(du -h "$TMP_PANEL/gre-panel" | cut -f1)).${NC}"
-        else
-            echo -e "${YELLOW}[!] Downloaded file is not a binary — falling back to source build.${NC}"
-            rm -f "$TMP_PANEL/gre-panel"
+    fi
+
+    if [[ "$DL_OK" -ne 1 ]]; then
+        if [[ -z "$MANIFEST" && "$ALLOW_UNVERIFIED" != "1" ]]; then
+            echo -e "${RED}[!] Cannot fetch the release checksums from github.com or pdnczone.com — refusing to install unverified files.${NC}"
+            rm -rf "$TMP_PANEL"
+            return 1
+        fi
+        if release_asset_get "$TMP_PANEL/gre-panel" "$DL_URL" "$PANEL_ASSET" 240 && [[ -s "$TMP_PANEL/gre-panel" ]]; then
+            if ! verify_asset "$TMP_PANEL/gre-panel" "$PANEL_ASSET"; then
+                rm -rf "$TMP_PANEL"
+                return 1
+            fi
+            if head -c 4 "$TMP_PANEL/gre-panel" 2>/dev/null | grep -q "ELF"; then
+                DL_OK=1
+                echo -e "${GREEN}[OK] Downloaded and verified prebuilt panel ($(du -h "$TMP_PANEL/gre-panel" | cut -f1)).${NC}"
+            else
+                echo -e "${YELLOW}[!] Downloaded file is not a binary — falling back to source build.${NC}"
+                rm -f "$TMP_PANEL/gre-panel"
+            fi
         fi
     fi
 
@@ -8530,8 +8885,29 @@ install_panel() {
         return 1
     fi
     if [[ "$DL_OK" -ne 1 ]]; then
-        # fallback: build from source (needs Go)
-        echo -e "${YELLOW}[*] No prebuilt panel found — building from source...${NC}"
+        # fallback: build from source only if the archive actually contains Go sources.
+        # Fetch and inspect the archive BEFORE allocating swap or installing golang-go,
+        # because public release repos do not carry panel/main.go and unbounded apt-get
+        # would hang or waste minutes at 70% only to fail.
+        echo -e "${YELLOW}[*] No prebuilt panel found — checking for panel sources...${NC}"
+        local SRC_URL="https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"
+        if ! curl -fsSL --connect-timeout 8 --max-time 120 --speed-limit 2048 --speed-time 15 -o "$TMP_PANEL/panel.tgz" "$SRC_URL" &&
+            ! curl -fsSL --connect-timeout 8 --max-time 180 --speed-limit 2048 --speed-time 15 -o "$TMP_PANEL/panel.tgz" "$(gh_mirror_url "$SRC_URL")"; then
+            echo -e "${RED}[!] Failed to download panel sources.${NC}"
+            rm -rf "$TMP_PANEL"
+            return 1
+        fi
+        tar -xzf "$TMP_PANEL/panel.tgz" -C "$TMP_PANEL" 2>/dev/null || true
+        local MAIN_GO=""
+        MAIN_GO="$(find "$TMP_PANEL" -name main.go -path '*panel*' 2>/dev/null | head -1)"
+        SRC=""
+        [[ -n "$MAIN_GO" ]] && SRC="$(dirname "$MAIN_GO")"
+        if [[ -z "$SRC" || ! -f "$SRC/main.go" ]]; then
+            echo -e "${RED}[!] Panel sources not found in archive — prebuilt binary download is required.${NC}"
+            rm -rf "$TMP_PANEL"
+            return 1
+        fi
+
         local FREE_RAM
         FREE_RAM=$(free -m 2>/dev/null | awk '/Mem:/ {print $7}')
         local TMP_SWAP=""
@@ -8543,30 +8919,23 @@ install_panel() {
             mkswap "$TMP_SWAP" 2>/dev/null && swapon "$TMP_SWAP" 2>/dev/null || true
         fi
 
-        if ! command -v go >/dev/null 2>&1; then
+        if ! command -v go >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
             echo -e "${CYAN}[*] Installing Go to build the panel...${NC}"
-            apt-get update -qq || true
-            apt-get install -y -qq golang-go || true
+            wait_for_package_manager_lock
+            DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 30 apt-get -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq </dev/null || true
+            DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 180 apt-get -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y -qq --no-install-recommends golang-go </dev/null || true
         fi
-        # The source archive has no checksum: fetch it from GitHub or the
-        # author's own mirror only, never a third-party one.
-        local SRC_URL="https://github.com/pdnczone/hashem-panel/archive/refs/heads/main.tar.gz"
-        if ! curl -fsSL --connect-timeout 8 --max-time 120 -o "$TMP_PANEL/panel.tgz" "$SRC_URL" &&
-            ! curl -fsSL --connect-timeout 8 --max-time 180 -o "$TMP_PANEL/panel.tgz" "$(gh_mirror_url "$SRC_URL")"; then
-            echo -e "${RED}[!] Failed to download panel sources.${NC}"
+        if ! command -v go >/dev/null 2>&1; then
+            echo -e "${RED}[!] Go compiler unavailable — cannot build panel from source.${NC}"
             [[ -n "$TMP_SWAP" && -f "$TMP_SWAP" ]] && { swapoff "$TMP_SWAP" 2>/dev/null || true; rm -f "$TMP_SWAP" 2>/dev/null || true; }
             rm -rf "$TMP_PANEL"
             return 1
         fi
-        tar -xzf "$TMP_PANEL/panel.tgz" -C "$TMP_PANEL"
-        SRC="$(dirname "$(find "$TMP_PANEL" -name main.go -path '*panel*' | head -1)")"
-        if [[ -z "$SRC" || ! -f "$SRC/main.go" ]]; then
-            echo -e "${RED}[!] Panel sources not found in archive.${NC}"
-            [[ -n "$TMP_SWAP" && -f "$TMP_SWAP" ]] && { swapoff "$TMP_SWAP" 2>/dev/null || true; rm -f "$TMP_SWAP" 2>/dev/null || true; }
-            rm -rf "$TMP_PANEL"
-            return 1
+        if command -v timeout >/dev/null 2>&1; then
+            (cd "$SRC" && CGO_ENABLED=0 timeout 300 go build -trimpath -tags "$PANEL_TAGS" -ldflags "-s -w" -o "$TMP_PANEL/gre-panel" . </dev/null) || true
+        else
+            (cd "$SRC" && CGO_ENABLED=0 go build -trimpath -tags "$PANEL_TAGS" -ldflags "-s -w" -o "$TMP_PANEL/gre-panel" . </dev/null) || true
         fi
-        (cd "$SRC" && CGO_ENABLED=0 go build -trimpath -tags "$PANEL_TAGS" -ldflags "-s -w" -o "$TMP_PANEL/gre-panel" .)
         if [[ -f "$SRC/grepanel" ]]; then
             cp "$SRC/grepanel" /usr/local/bin/grepanel
             chmod +x /usr/local/bin/grepanel
@@ -8976,8 +9345,10 @@ ensure_panel_pass() {
     fi
     echo -e "${YELLOW}[*] No panel config found — generating initial credentials...${NC}"
     local NEWPASS HASH
-    # Ask for password if running interactively
-    if [[ -t 0 && "${DEBIAN_FRONTEND:-}" != "noninteractive" ]]; then
+    # Ask for password only when BOTH stdin and stdout are attached to a terminal
+    # (when stdout is redirected to a log file, e.g. auto_install_and_show at 70%,
+    # the prompt would be invisible and `read` would hang forever waiting on stdin).
+    if [[ -t 0 && -t 1 && "${DEBIAN_FRONTEND:-}" != "noninteractive" ]]; then
         echo ""
         echo -e "${CYAN}=== Web Panel Password Setup ===${NC}"
         echo -e "${YELLOW}Enter custom panel password (minimum 8 characters), or press Enter for auto-generated:${NC}"
@@ -8999,7 +9370,7 @@ ensure_panel_pass() {
     fi
     # Use panel binary to hash and save password with argon2id if available
     if [[ -x /usr/local/bin/gre-panel ]]; then
-        /usr/local/bin/gre-panel password "$NEWPASS" >/dev/null 2>&1 || true
+        /usr/local/bin/gre-panel password "$NEWPASS" </dev/null >/dev/null 2>&1 || true
         PANEL_PASS="$NEWPASS"
         systemctl restart gre-panel 2>/dev/null || true
         echo -e "${GREEN}[OK] Initial password configured: ${CYAN}${NEWPASS}${NC}"
@@ -9774,8 +10145,11 @@ PY
 
 # backup_file_list: every config/unit worth restoring that exists on this host.
 # BK_ROOT (default empty) prefixes all paths so tests can use a throwaway tree.
+# panel.json is staged without its copy of the license key; "-C <stage>" and its
+# relative path are tar arguments, so it is still restored to its own place.
 backup_file_list() {
-    local r="${BK_ROOT:-}" f
+    local r="${BK_ROOT:-}" f lic
+    local stage="${r}/run/hashem-backup"
     local -a pats=(
         "$r"/etc/frp/*.toml "$r"/etc/frp/dial.env
         "$r"/etc/backhaul/*.toml "$r"/etc/backhaul/udp/*.toml
@@ -9784,7 +10158,7 @@ backup_file_list() {
         "$r"/etc/gre-panel/alerts.json "$r"/etc/gre-panel/carrier.json "$r"/etc/gre-panel/wss_carrier.json
         "$r"/etc/gre-panel/auto_pool.json "$r"/etc/gre-panel/peer_link.json "$r"/etc/gre-panel/setup.json
         "$r"/etc/gre-panel/rescue.json "$r"/etc/gre-panel/tls/*
-        "$r"/etc/gre-panel/cluster.json "$r"/etc/gre-panel/sshfwd.json "$r"/etc/gre-panel/license.key
+        "$r"/etc/gre-panel/cluster.json "$r"/etc/gre-panel/sshfwd.json
         "$r"/etc/gre-panel/sentinel.json "$r"/etc/gre-panel/update.json "$r"/etc/gre-panel/bagher/*.toml
         "$r"/etc/gre-panel/nodes.json "$r"/etc/gre-panel/node.json "$r"/etc/gre-panel/node.key
         "$r"/etc/gre-panel/customers.json "$r"/etc/gre-panel/customers/*
@@ -9794,6 +10168,7 @@ backup_file_list() {
         "$r"/etc/gre-panel/sarab/state.json "$r"/etc/systemd/system/hashem-sarab.service
         "$r"/etc/gre-panel/l2tp/*
         "$r"/etc/gre-panel/g6fwd.json "$r"/etc/gre-panel/g6fwd/*
+        "$r"/etc/gre-panel/mikrotik.json "$r"/etc/gre-panel/mikrotik/*
         "$r"/etc/gre-panel/spoof.json "$r"/etc/gre-panel/telegram_bot.json
         "$r"/etc/gre-panel/autopilot.json "$r"/etc/gre-panel/limits.json
         "$r"/etc/gre-panel/hubs.json "$r"/etc/gre-panel/first_tunnel.json "$r"/etc/gre-panel/tunnel_links.json
@@ -9803,12 +10178,25 @@ backup_file_list() {
         "$r"/root/.ssh/hashem-fwd "$r"/root/.ssh/hashem-fwd.pub
         "$r"/etc/systemd/system/hashem-bagher*.service
         "$r"/etc/systemd/system/hashem-xray-*.service "$r"/etc/systemd/system/hashem-g6*.service
+        "$r"/etc/systemd/system/hashem-mt-*.service
         "$r"/etc/systemd/system/spoof-core.service "$r"/etc/systemd/system/hashem-lb-net.service
         "$r"/etc/systemd/system/gre-*.service "$r"/etc/systemd/system/frps*.service
         "$r"/etc/systemd/system/frpc*.service "$r"/etc/systemd/system/backhaul-*.service
     )
     for f in "${pats[@]}"; do
-        [[ -f "$f" ]] && echo "$f"
+        [[ -f "$f" ]] || continue
+        for lic in "${LICENSE_STATE_FILES[@]}"; do
+            [[ "${f##*/}" == "$lic"* ]] && continue 2
+        done
+        if [[ "$f" == "$r/etc/gre-panel/panel.json" ]]; then
+            if (umask 077; mkdir -p "$stage") && backup_copy_safe "$f" "$stage/etc/gre-panel" panel; then
+                printf '%s\n' "-C" "$stage" "etc/gre-panel/panel.json"
+            else
+                echo "[!] panel.json is not in this backup: its license key could not be taken out." >&2
+            fi
+            continue
+        fi
+        echo "$f"
     done
 }
 
@@ -9970,7 +10358,9 @@ backup_restore() {
         || echo -e "${YELLOW}[!] Could not save a safety backup; continuing.${NC}"
 
     echo -e "${CYAN}[*] Restoring configuration files and systemd units...${NC}"
-    if ! tar -xzf "$TMP_D/backup.tar.gz" -C /; then
+    local lic; local -a skip=() # an older backup may hold license files
+    for lic in "${LICENSE_STATE_FILES[@]}"; do skip+=("--exclude=*/$lic"); done
+    if ! tar -xzf "$TMP_D/backup.tar.gz" -C / "${skip[@]}"; then
         echo -e "${RED}[!] Failed to extract backup archive.${NC}" >&2
         return 1
     fi
@@ -11991,7 +12381,8 @@ menu_license() {
         ui_menu c "Settings / License" "$info" \
             "1|Activate a license key|Paste the key; it is checked before it replaces the current one." \
             "2|Buy a license|Where to buy Hashem Pro." \
-            "3|Deactivate|Back to the free edition on this server."
+            "3|Deactivate|Back to the free edition on this server." \
+            "4|Check now|Ask the license service about this server's license again."
         case "$c" in
             1)
                 ui_page "Activate a license"
@@ -12008,6 +12399,7 @@ menu_license() {
                 ui_pause
                 ;;
             3) ui_page "Deactivate"; ui_confirm "Remove the license from this server?" && cli_license deactivate; ui_pause ;;
+            4) ui_page "Check the license now"; cli_license check-now; ui_pause ;;
             0) return 0 ;;
         esac
     done
@@ -12198,6 +12590,7 @@ Usage:
   hashem free-tunnel [status | use NAME]       # no license: which tunnel runs (the others are stopped, not removed)
   hashem cluster [status | pool add PORT [--mode M] | pool rm|mode ... | member add|rm|drain|resume PORT LINK | join-code | add-hub CODE | remove-hub ID | leave | events | rules]
   hashem panel [status | install | remove]   # this server with the web panel, or as a node core (no panel, managed by its central)
+  hashem node central-status | handover [HUB_ID] | promote | takeover   # handover from Central or the receiving Iran hub, takeover for recovery
   hashem node-join <hn1.code | -> [--name N] [--core] | node [status | leave | move]   # this server as a node of a central panel (move: look for the Iran panel's move offer again)
   hashem join-hub --bundle hsh1_...|bh1_...|gh1_... | leave-hub --id N | hubs   # foreign side: serve several Iran hubs
   hashem optimize | restore | tune-status
@@ -12598,20 +12991,20 @@ auto_install_and_show() {
     echo ""
 
     render_install_progress 5 "Checking environment & architecture..."
-    detect_arch >> "$INSTALL_LOG" 2>&1 || true
+    detect_arch </dev/null >> "$INSTALL_LOG" 2>&1 || true
     mkdir -p /etc/gre-panel "$CONFIG_DIR" >> "$INSTALL_LOG" 2>&1 || true
 
     render_install_progress 20 "Installing system dependencies..."
-    ensure_dependencies_smart >> "$INSTALL_LOG" 2>&1
+    ensure_dependencies_smart </dev/null >> "$INSTALL_LOG" 2>&1
 
     render_install_progress 45 "Downloading FRP tunnel binaries..."
-    install_frp_binaries "all" >> "$INSTALL_LOG" 2>&1 || {
-        install_frp_binaries "all" >> "$INSTALL_LOG" 2>&1 || true
+    install_frp_binaries "all" </dev/null >> "$INSTALL_LOG" 2>&1 || {
+        install_frp_binaries "all" </dev/null >> "$INSTALL_LOG" 2>&1 || true
     }
 
     render_install_progress 70 "Installing Web Panel & core assets..."
-    install_panel >> "$INSTALL_LOG" 2>&1 || {
-        install_panel >> "$INSTALL_LOG" 2>&1 || true
+    install_panel </dev/null >> "$INSTALL_LOG" 2>&1 || {
+        install_panel </dev/null >> "$INSTALL_LOG" 2>&1 || true
     }
 
     render_install_progress 88 "Configuring systemd service & port..."
@@ -12628,12 +13021,12 @@ auto_install_and_show() {
             fi
         fi
     fi
-    ensure_panel_pass >/dev/null 2>&1 || true
+    ensure_panel_pass </dev/null >/dev/null 2>&1 || true
 
     render_install_progress 95 "Starting Web Panel & validating health..."
-    systemctl daemon-reload >> "$INSTALL_LOG" 2>&1 || true
-    systemctl enable gre-panel >> "$INSTALL_LOG" 2>&1 || true
-    systemctl restart gre-panel >> "$INSTALL_LOG" 2>&1 || true
+    systemctl daemon-reload </dev/null >> "$INSTALL_LOG" 2>&1 || true
+    systemctl enable gre-panel </dev/null >> "$INSTALL_LOG" 2>&1 || true
+    systemctl restart gre-panel </dev/null >> "$INSTALL_LOG" 2>&1 || true
 
     local P_OK=0
     for i in {1..5}; do
@@ -12659,7 +13052,7 @@ auto_install_and_show() {
     echo -e "${CYAN}║${NC}  ${YELLOW}Quick Access:${NC}                                               ${CYAN}║${NC}"
     echo -e "${CYAN}║${NC}  • Open the Web Panel link above in your browser            ${CYAN}║${NC}"
     echo -e "${CYAN}║${NC}  • Run ${GREEN}hashem${NC} anytime to open the terminal management menu   ${CYAN}║${NC}"
-    echo -e "${CYAN}║${NC}  • Detailed installation log: ${CYAN}/tmp/hashem_install.log${NC}        ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}  • Detailed installation log: ${CYAN}${INSTALL_LOG}${NC}     ${CYAN}║${NC}"
     echo -e "${CYAN}╚══════════════════════════════════════════════════════════════╝${NC}"
     echo ""
     echo -e "${GREEN}${BOLD}DNC MADE THIS${NC}"
@@ -12774,7 +13167,7 @@ cli_bagher() {
                     echo -e "  Port $p: ${RED}Not Listening${NC}"
                 fi
             done
-            if nft list table inet hashem_dnat >/dev/null 2>&1; then
+            if [[ -n $(rescue_tables hashem_dnat) ]]; then
                 echo -e "${RED}[!] Conflict: table inet hashem_dnat is active. Run 'hashem bagher clear-dnat'${NC}"
             fi
             ;;
@@ -12814,8 +13207,7 @@ cli_bagher() {
                 return 1
             fi
             echo -e "${CYAN}[*] Clearing conflicting DNAT...${NC}"
-            systemctl disable --now hashem-rescue-dnat.service >/dev/null 2>&1 || true
-            nft delete table inet hashem_dnat >/dev/null 2>&1 || true
+            rescue_dnat_clear
             echo -e "${CYAN}[*] Ensuring SSH keypair...${NC}"
             mkdir -p /root/.ssh
             if [[ ! -f /root/.ssh/hashem-fwd ]]; then
@@ -12992,8 +13384,7 @@ EOF
             cat /root/.ssh/hashem-fwd.pub
             ;;
         clear-dnat)
-            systemctl disable --now hashem-rescue-dnat.service >/dev/null 2>&1 || true
-            nft delete table inet hashem_dnat >/dev/null 2>&1 || true
+            rescue_dnat_clear
             echo -e "${GREEN}[OK] hashem_dnat cleared from nftables.${NC}"
             ;;
         bundle)
@@ -13242,10 +13633,18 @@ cli_license() {
                 echo -e "${YELLOW}[*] No license key installed.${NC}"
             fi
             ;;
-        lock)   license_lock_units ;;
-        unlock) license_unlock_units ;;
+        lock|unlock|check-now|offline-request|offline-apply)
+            if panel_supports "license [^]]*\<$SUB\>"; then
+                "$PANEL_BIN" license "$@"
+                return $?
+            fi
+            case "$SUB" in
+                lock) license_lock_units ;;
+                unlock) license_unlock_units ;;
+                *) echo "Upgrade gre-panel to use license $SUB." >&2; return 1 ;;
+            esac ;;
         *)
-            echo "Usage: hashem license [status|machine-id|activate <KEY>|deactivate]"
+            echo "Usage: hashem license [status|machine-id|activate <KEY>|deactivate|check-now|lock|unlock|offline-request|offline-apply CODE]"
             ;;
     esac
 }
@@ -13259,7 +13658,7 @@ license_lock_unit_list() {
     for f in "$dir"/*.service "$dir"/*.timer; do
         [[ -f "$f" ]] || continue
         u="${f##*/}"
-        case "$u" in gre-panel.service) continue ;; esac
+        case "$u" in gre-panel.service|hashem-node.service) continue ;; esac
         [[ "$u" =~ ^(gre-[a-z0-9-]+|frps[a-z0-9-]*|frpc[a-z0-9-]*|backhaul[a-z0-9-]*|hashem-[a-z0-9-]+|hsell-[0-9]+-[0-9]+|spoof-core)\.(service|timer)$ ]] && echo "$u"
     done
     [[ -f "${dir}/wg-quick@.service" || -f /lib/systemd/system/wg-quick@.service ]] && [[ -f /etc/wireguard/wg-spoof.conf ]] && echo "wg-quick@wg-spoof.service"
@@ -14420,12 +14819,24 @@ raket_remove_legacy() {
 }
 
 raket_remove() {
-    [[ -f "$RAKET_SERVICE" || -f "$RAKET_DIR/state.json" || -f "$RAKET_DIR/rules.json" ]] || return 0
+    local hub_svcs=(/etc/systemd/system/hashem-raket-hub-*.service)
+    local has_hub=0
+    [[ -e "${hub_svcs[0]:-}" ]] && has_hub=1
+    [[ -f "$RAKET_SERVICE" || -f "$RAKET_DIR/state.json" || -f "$RAKET_DIR/rules.json" || -d "$RAKET_DIR/hubs" || "$has_hub" -eq 1 ]] || return 0
+    if [[ "$has_hub" -eq 1 ]]; then
+        local hu
+        for hu in "${hub_svcs[@]}"; do
+            [[ -f "$hu" ]] || continue
+            systemctl disable --now "$(basename "$hu")" >&2 || true
+            rm -f "$hu"
+        done
+    fi
     if [[ -f "$RAKET_SERVICE" ]]; then
         raket_owned || return 1
         systemctl disable --now "$RAKET_UNIT" >&2 || return 1
     fi
     if [[ -f "$RAKET_DIR/rules.json" ]]; then raket_config cleanup || return 1; fi
+    rm -rf "$RAKET_DIR/hubs"
     rm -f "$RAKET_SERVICE" "$RAKET_CORE" "$RAKET_CORE.new" "$RAKET_DIR"/{config.yaml,state.json} /etc/sysctl.d/99-hashem-raket.conf || return 1
     rmdir "$RAKET_DIR" "${RAKET_CORE%/*}" 2>/dev/null || true
     systemctl daemon-reload

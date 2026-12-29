@@ -90,6 +90,10 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/l2tp` | session + CSRF | `handleL2TPPost` |
 | `GET` | `/api/license` | session | `handleLicenseGet` |
 | `POST` | `/api/license` | session + CSRF | `handleLicensePost` |
+| `POST` | `/api/license/check-now` | session + CSRF | `handleLicenseCheckNow` |
+| `POST` | `/api/license/offline-apply` | session + CSRF | `handleLicenseOfflineApply` |
+| `GET` | `/api/license/offline-request` | session | `handleLicenseOfflineRequest` |
+| `POST` | `/api/license/upgrade-pro` | session + CSRF | `handleLicenseUpgradePro` |
 | `GET` | `/api/limits` | session | `handleLimitsGet` |
 | `POST` | `/api/limits` | session + CSRF | `handleLimitsPost` |
 | `POST` | `/api/link-name` | session + CSRF | `handleLinkName` |
@@ -205,4 +209,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 181 routes.
+Total: 185 routes.
