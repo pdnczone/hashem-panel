@@ -3,7 +3,33 @@
 Format: newest first. Versions are git tags; every tag has a GitHub release with `checksums.txt`.
 Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
-## Unreleased
+## v3.9.0 — 2026-12-30
+
+**Free-only public releases with authenticated Pro updates, Sarab stability & zero-downtime reload, redesigned Config Maker with NX Panel & Rebecca + explicit tunnel routing, MikroTik protocol auto-installer, safe two-ended tunnel port editing & paired node/tunnel removal, and IPv6 GRE / carrier swap dashboard & rollback fixes.** Run `hashem update` on both servers.
+
+- **Free/Pro release separation (Phase 2):** Public releases now ship only the Free panel (`gre-panel-free-linux-*`), the node core (`hashem-node-linux-*`), and scripts. Licensed servers download their Pro binary automatically from the license service (`pdnczone.com` / `pdnczone.ir`, or relayed through a foreign server, plus offline Pro bundles) and keep their current version untouched if a download fails. NX addon installs start on Free and upgrade automatically when a license is activated.
+- **Sarab relay stability, throughput & hot reload:**
+  - Releases memory from abandoned connections promptly and queues far less data for slow lines, preventing upload stalls under load.
+  - Direct connections on a shared port now always win over stale tunnel connections.
+  - Better dead-lane detection and failover, accurate packet-loss accounting on large packets, instant resets, and faster initial ramp-up from the foreign end.
+  - Added `hashem sarab history` to inspect slowdowns and drops.
+  - After a single restart on the first upgrade, reloading the Iran relay or adding/removing ports preserves live connections (and invalid settings leave the relay running).
+- **Config Maker redesign, NX Panel & Rebecca support, and explicit tunnel routing:**
+  - Added **NX Panel** and **Rebecca** alongside **3x-ui** and **PasarGuard**, with per-panel saved credentials and direct user link retrieval from the same page.
+  - Choose an existing tunnel port mapping (Iran → Foreign) or a custom port, then pick **Full-Tunnel** (both directions via Iran), **Direct** (both directions via foreign), or **Split / Direct Download** (upload via Iran tunnel, download direct from foreign on XHTTP REALITY/TLS).
+  - Fixed PasarGuard Falcon/Split generation so it emits one clean Split link (`packet-up` upload + direct download without extra active backup host) and returns one link per selected config.
+- **MikroTik protocol auto-installer:** Install missing MikroTik router protocol packages (`awg-proxy`, `accel-ppp`/SSTP, etc.) directly from the panel with checksum verification.
+- **Nodes — core prefetch on join, paired removal & safe two-ended port updates:**
+  - `hashem node-join` now downloads/upgrades FRP and Backhaul cores after a successful join for both new and existing panels (warning without failing the join if a download is unreachable).
+  - Removing a node now tears down both ends of all its tunnels (FRP, Backhaul, Raket, Sarab, Xray, IPv6 GRE, Bagher, and leftovers) in safe dependency order before unregistering the node, and keeps the node registered if any end cannot be verified or removed.
+  - Removing a single tunnel end — from Central, through Central's node view, or directly on a joined node's own panel — now automatically removes the opposite end across all engines (FRP/Backhaul peers & hubs, Raket, Sarab, Xray, IPv6 GRE, and Bagher).
+  - Added safe in-place two-ended tunnel port editing (`Ports (both ends)` / `POST /api/tunnel/frp-ports`) for FRP (including first tunnel `PeerID 0` and joined hubs) and Backhaul without resetting foreign settings or hub IDs, with automatic Iran rollback and visible partial-failure reporting.
+- **IPv6 GRE (`g6fwd`), Carrier Swap & GRE Wrap fixes:**
+  - Traffic, usage history, ICMP latency, and live health of `h6fN` links carrying swapped tunnels are now attributed to their parent tunnel (main, peers, foreign base, and joined hubs) without double-counting host totals.
+  - Dashboard now separates and displays the real `Active Carrier`, `Underlying` carrier, `GRE Wrap`, and live/persisted `Carrier swap` status instead of showing only `direct`.
+  - Underlying FRP protocol (`kcp`/`quic`) is preserved when swapping onto `g6fwd:ip6gre`, and foreign `frpc` configs with public IPv6 `serverAddr` are now counted in `ip6tables` port traffic rules.
+  - Hardened GRE wrap switches (`direct`, `wss`, `6to4`, `4in6`): `carrier.json` is saved only after the script succeeds (with WSS restored on error), main switches are scoped to `gre-tunnel` and exclude `h6f*`, per-peer wrap edits no longer overwrite global `active_carrier`, `edit-peer` fails cleanly on carrier errors, and `cycle` performs a verified two-ended switch.
+  - Carrier swap now retries foreign rollback on transient busy errors, reports out-of-sync rollback failures honestly, and persists swap jobs across panel restarts.
 
 ## v3.8.0 — 2026-12-29
 

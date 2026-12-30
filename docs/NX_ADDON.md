@@ -76,6 +76,9 @@ that release's files (`NX_PINS`), so every step after it is fixed too:
 - `hashem.sh` gets those files in `HASHEM_PINNED_DIR` and installs them. In this
   mode it reads no `checksums.txt`, does not use the main branch and does not
   build from source.
+- A new install gets the Free panel (`gre-panel-free-linux-*`, the build the manifest names). Activating a license in
+  Settings upgrades it to Pro. A server that has a license keeps Pro: the build comes from the license service, not
+  from the release, and is checked there. A Pro build with no license is refused before anything is changed.
 - FRP and Backhaul come from their own releases; their sha256 is in `hashem.sh`
   (`verify_pinned_sha256`), and a build without one is refused. So are Xray,
   Raket and Spoof, which are downloaded only when the admin sets them up.
@@ -125,7 +128,7 @@ install.sh --uninstall [--purge]
 By hand, `bash tools/build_release.sh addon.key FOLDER` does steps 2
 to 4 in one go, run by the author: it signs the manifest in both copies, builds,
 pins, signs `SHA256SUMS` and checks both signatures. Commit the signed manifest and
-tag that commit, then upload the folder. The workflow does 3 to 5 on a tag, with the `NX_ADDON_KEY` secret. A wrong version
+tag that commit, then upload `public-release` (`pro-release` goes to the private release only). The workflow does 3 to 5 on a tag, with the `NX_ADDON_KEY` secret. A wrong version
 or a failed check only leaves the manifest and the signature out (a warning in the
 run): the release itself goes on.
 

@@ -59,18 +59,14 @@ nx_parse_args() {
 # Empty in the repository. tools/release_files.py fills these in the copy that a
 # release carries: the release's version and the sha256 of its files. NX checks
 # that copy against the signed SHA256SUMS, so these lines are as good as signed.
-NX_PIN_VERSION="v3.8.0"
-NX_PINS="4c5e5f4cb0de7cb1c8b8a33261be08cdb80af93055463dbd2f6b33cd55edefc3  gre-panel-free-linux-amd64
-16c63d148783a53b6e7aaf9a5b57edcdbc0527a487d762770d52bccf1bc8464c  gre-panel-free-linux-arm64
-5caee0b0c6b37e9ecd0944ee7b3d2fc42806269539b3fa0516a4425495745ae3  gre-panel-linux-amd64
-7cf02dacba1215555200af4da82f3a2138e92a63f6063ee1d7108ca4e3597fce  gre-panel-linux-arm64
+NX_PIN_VERSION="v3.9.0"
+NX_PINS="a8383cb1b5e4ec1eadd4048057bf973bb655362a3f5262bee14ae965d5217319  gre-panel-free-linux-amd64
+8b391325f51cfed2b0298eb5c56f8ee7719febc90f265fc11ddf2f7015b491a1  gre-panel-free-linux-arm64
 c7ed430484267fd28e4bbc1acf304c2e5d0579a125ab90a3cea42835bcdc9233  grepanel
 7cbd6beb9ae40919870efaa0b0dd87c5eade60ad22d8c639ca027e18b7f0a973  hashem-customer.sh
-9c75bafa41c566571602dbcdc1dec373d62badaa4fe03c46713c3a5054bcda5c  hashem-node-linux-amd64
-15ab3c9eb822dfb1ee161db4fa7ca5f11d2343a0e8279fee5d6f442a40c7556c  hashem-node-linux-arm64
-5caee0b0c6b37e9ecd0944ee7b3d2fc42806269539b3fa0516a4425495745ae3  hashem-v3.8.0-linux-amd64
-7cf02dacba1215555200af4da82f3a2138e92a63f6063ee1d7108ca4e3597fce  hashem-v3.8.0-linux-arm64
-92659c41b85cc3c714f6f16dd06b54b3b9ad7f9a24268e4f87e1d3622eba00c1  hashem.sh"
+707532cf1a3eed1f4c0f9e9f8ee4006acec5647f366f2c750c69f0c5fd58e566  hashem-node-linux-amd64
+513ffe6d7c01a42a24c1d089e1772a1b4cf043a3e0000c73172c850dd097e8ea  hashem-node-linux-arm64
+e42e99248294e10164305df9b3a253a06dc29b18df63b40539f0fb88eec661b6  hashem.sh"
 # ---- end of release pins ----
 
 # nx_pin ASSET: the sha256 this install.sh carries for that file of its release.
@@ -99,6 +95,33 @@ nx_fetch() {
     nx_die "could not download $1 of release $NX_VERSION; nothing was changed"
 }
 
+# nx_edition: "free" or "pro", the build this server is to get. A release may
+# carry only the Free one; a server that runs Pro, or holds a license key, is
+# never moved to it (the same rules as install_panel in hashem.sh).
+nx_edition() {
+    local BIN="${NX_PANEL_BIN:-/usr/local/bin/gre-panel}" E="${NX_ETC:-/etc/gre-panel}" v
+    nx_licensed && { echo pro; return 0; }
+    if [[ ! -x "$BIN" ]]; then
+        if [[ -s "$E/panel.json" ]]; then echo pro; else echo free; fi
+        return 0
+    fi
+    # builds before v3.8.0 do not know --build-info and would start a second panel
+    v=$(timeout 5 "$BIN" --version </dev/null 2>/dev/null) || v=""
+    if [[ "$v" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]] && (( 10#${BASH_REMATCH[1]} > 3 || (10#${BASH_REMATCH[1]} == 3 && 10#${BASH_REMATCH[2]} >= 8) )) \
+            && timeout 5 "$BIN" --build-info </dev/null 2>/dev/null | grep -qE '"edition"[[:space:]]*:[[:space:]]*"free"'; then
+        echo free
+    else
+        echo pro
+    fi
+}
+
+# nx_licensed: a license key is saved here (hashem.sh and the service check it).
+nx_licensed() {
+    local E="${NX_ETC:-/etc/gre-panel}" R="${NX_ROOT:-}"
+    [[ -s "$E/license.key" || -s "$R/etc/hashem/license.key" || -s "$R/root/.hashem/license.key" || -s "$R/root/.hashem-license/license.key" ]] \
+        || grep -q '"license_key"[[:space:]]*:[[:space:]]*"[^"]' "$E/panel.json" 2>/dev/null
+}
+
 # nx_stage: every file of the release this install needs, checked against the
 # pins and kept in $NX_STAGE (made by the caller). Changes nothing on the host.
 nx_stage() {
@@ -114,16 +137,30 @@ nx_stage() {
         *) nx_die "Hashem's panel runs on amd64 and arm64, not $(uname -m)" ;;
     esac
     # what NX says the release signed must be what this file carries
-    [[ -z "$NX_SHA256" || "${NX_SHA256,,}" == "$(nx_pin "gre-panel-linux-$arch")" ]] \
-        || nx_die "--sha256 is not the checksum of gre-panel-linux-$arch in $NX_PIN_VERSION"
+    [[ -z "$NX_SHA256" || "${NX_SHA256,,}" == "$(nx_pin "gre-panel-free-linux-$arch")" || "${NX_SHA256,,}" == "$(nx_pin "gre-panel-linux-$arch")" ]] \
+        || nx_die "--sha256 is not the checksum of a panel build for $arch in $NX_PIN_VERSION"
     # a node core (no web page) stays one, unless NX hands over the panel
     if [[ -z "$NX_BIN_FILE" && -x "$BIN" ]] && grep -q '^Usage: hashem-node ' <<< "$("$BIN" --help 2>/dev/null)"; then base=hashem-node; fi
-    NX_ASSET="$base-linux-$arch"
+    NX_ASSET="$base-linux-$arch" NX_PRO_SERVICE=0
+    if [[ "$base" == gre-panel ]]; then
+        if [[ "$(nx_edition)" == free ]]; then
+            [[ -z "$(nx_pin "gre-panel-free-linux-$arch")" ]] || NX_ASSET="gre-panel-free-linux-$arch"
+        elif [[ -z "$(nx_pin "$NX_ASSET")" && -n "$(nx_pin "gre-panel-free-linux-$arch")" ]]; then
+            nx_licensed || nx_die "this server runs the Pro build without a license, and $NX_PIN_VERSION has only the Free one here; nothing was changed. Activate a license (hashem license activate KEY), or move this server to the Free version (HASHEM_EDITION=free hashem update), then try again"
+            NX_PRO_SERVICE=1   # hashem.sh gets it from the Pro download service
+        fi
+    fi
     if [[ -n "$NX_BIN_FILE" ]]; then
-        cp "$NX_BIN_FILE" "$NX_STAGE/$NX_ASSET"
-        [[ "$(nx_sha256 "$NX_STAGE/$NX_ASSET")" == "$(nx_pin "$NX_ASSET")" ]] \
-            || nx_die "$NX_BIN_FILE is not $NX_ASSET of $NX_PIN_VERSION (its SHA-256 differs); nothing was changed"
-    else
+        NX_SHA256=$(nx_sha256 "$NX_BIN_FILE")
+        if [[ "$NX_SHA256" == "$(nx_pin "$NX_ASSET")" ]]; then
+            cp "$NX_BIN_FILE" "$NX_STAGE/$NX_ASSET"
+        elif [[ "$NX_SHA256" != "$(nx_pin "gre-panel-free-linux-$arch")" && "$NX_SHA256" != "$(nx_pin "gre-panel-linux-$arch")" ]]; then
+            nx_die "$NX_BIN_FILE is not a panel build of $NX_PIN_VERSION (its SHA-256 differs); nothing was changed"
+        fi   # the release's other edition: this server keeps its own
+    fi
+    if [[ "$NX_PRO_SERVICE" == 1 ]]; then
+        echo "this server has a Hashem Pro license: it gets the Pro build from the license service"
+    elif [[ ! -s "$NX_STAGE/$NX_ASSET" ]]; then
         nx_fetch "$NX_ASSET"
     fi
     nx_fetch hashem.sh
@@ -172,8 +209,12 @@ nx_install() {
         UPD_TAG="$NX_VERSION" bash "$H" </dev/null || nx_die "install failed"
     fi
     # the first run reports success even when the panel could not be installed
-    [[ -x "$BIN" && "$(nx_sha256 "$BIN")" == "$(nx_pin "$NX_ASSET")" ]] \
-        || nx_die "the panel was not installed; see /var/log/hashem/install.log"
+    # (a Pro build from the service has its buyer's mark: hashem.sh checked it)
+    if [[ "${NX_PRO_SERVICE:-0}" == 1 ]]; then
+        [[ -x "$BIN" && "$(timeout 5 "$BIN" --version </dev/null 2>/dev/null)" == "$NX_VERSION" ]]
+    else
+        [[ -x "$BIN" && "$(nx_sha256 "$BIN")" == "$(nx_pin "$NX_ASSET")" ]]
+    fi || nx_die "the panel was not installed; see /var/log/hashem/install.log"
     if [[ -n "$NX_OPT_PORT" ]]; then bash "$H" panel-port "$NX_OPT_PORT" </dev/null || nx_die "could not set the port"; fi
     if [[ -n "$NX_OPT_BASE_PATH" ]]; then bash "$H" panel-path "$NX_OPT_BASE_PATH" </dev/null || nx_die "could not set the base path"; fi
     if [[ -n "$NX_OPT_ADMIN_PASSWORD" ]]; then bash "$H" password "$NX_OPT_ADMIN_PASSWORD" </dev/null >/dev/null || nx_die "could not set the admin password"; fi

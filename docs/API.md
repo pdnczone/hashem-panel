@@ -191,6 +191,7 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `GET` | `/api/traffic/usage` | session | `handleUsageGet` |
 | `GET` | `/api/tunnel-health` | session | `handleTunnelHealthGet` |
 | `POST` | `/api/tunnel-health/run` | session + CSRF | `handleTunnelHealthRun` |
+| `POST` | `/api/tunnel/frp-ports` | session + CSRF | `handleTunnelFRPPorts` |
 | `GET` | `/api/tunnel/swap` | session | `handleSwapGet` |
 | `POST` | `/api/tunnel/swap` | session + CSRF | `handleSwapPost` |
 | `POST` | `/api/update` | session + CSRF | `handleUpdate` |
@@ -209,4 +210,4 @@ Request and response bodies are defined by the handlers named below in `panel/`.
 | `POST` | `/api/xray` | session + CSRF | `handleXrayPost` |
 | `GET` | `/metrics` | none | `handleMetrics` |
 
-Total: 185 routes.
+Total: 186 routes.

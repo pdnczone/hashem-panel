@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "panel_version": "v3.8.0",
-  "total_routes": 185,
+  "panel_version": "v3.9.0",
+  "total_routes": 186,
   "routes": [
     {
       "method": "GET",
@@ -179,14 +179,7 @@
       "auth": "session + CSRF",
       "handler": "handleBenchmarkApply",
       "pro_feature": null,
-      "request_fields": [
-        "active",
-        "code",
-        "foreign_ip",
-        "iran_ip",
-        "phase",
-        "role"
-      ]
+      "request_fields": []
     },
     {
       "method": "POST",
@@ -219,26 +212,26 @@
       "handler": "handleCarrierAdvice",
       "pro_feature": null,
       "request_fields": [
+        "address",
+        "allTemplates",
         "carrier",
-        "cert",
-        "direct",
-        "enc",
-        "fp",
-        "icon",
+        "certificateId",
+        "clientConfig",
+        "config",
+        "core",
+        "enable",
+        "enabled",
+        "endpoints",
+        "frontedOnly",
         "id",
-        "key",
-        "mode",
+        "inbounds",
+        "licensed",
+        "linkAddress",
+        "mfaRequired",
         "name",
-        "net",
-        "padding",
-        "path",
-        "proto",
-        "samples",
-        "sec",
-        "sni",
-        "spec",
-        "udp",
-        "up_pct"
+        "outbounds",
+        "remark",
+        "route"
       ]
     },
     {
@@ -278,24 +271,50 @@
       "path": "/api/cluster/dns",
       "auth": "session + CSRF",
       "handler": "handleClusterDNS",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "enabled",
+        "hub_weights",
+        "master",
+        "mode",
+        "name",
+        "order",
+        "provider",
+        "provider_id",
+        "providers",
+        "route",
+        "take_over",
+        "target_id",
+        "targets",
+        "test",
+        "token",
+        "ttl",
+        "tunnel_id",
+        "tunnel_port",
+        "url",
+        "weight"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/add",
       "auth": "session + CSRF",
       "handler": "handleClusterHubAdd",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "code",
+        "sync_tunnels"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterHubDelete",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "id"
+      ]
     },
     {
       "method": "GET",
@@ -303,22 +322,34 @@
       "auth": "session",
       "handler": "handleClusterHubSyncStatus",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "clear_lanes",
+        "lanes",
+        "no_udp",
+        "port",
+        "ports",
+        "protocol",
+        "remote",
+        "window_mb"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/hubs/sync",
       "auth": "session + CSRF",
       "handler": "handleClusterHubSync",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "id",
+        "one_way"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/join-code",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinCode",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": []
     },
     {
@@ -326,7 +357,7 @@
       "path": "/api/cluster/join-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterJoinHub",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": []
     },
     {
@@ -342,40 +373,61 @@
       "path": "/api/cluster/leave-hub",
       "auth": "session + CSRF",
       "handler": "handleClusterLeaveHub",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "id"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/member",
       "auth": "session + CSRF",
       "handler": "handleClusterMember",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "action",
+        "backup",
+        "link",
+        "link_port",
+        "max_conn",
+        "port",
+        "priority",
+        "proto",
+        "weight"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool",
       "auth": "session + CSRF",
       "handler": "handleClusterPool",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "orig_port",
+        "orig_proto"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool/delete",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolDelete",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "port",
+        "proto"
+      ]
     },
     {
       "method": "POST",
       "path": "/api/cluster/pool/failback",
       "auth": "session + CSRF",
       "handler": "handleClusterPoolFailback",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "port",
+        "proto"
+      ]
     },
     {
       "method": "GET",
@@ -390,8 +442,13 @@
       "path": "/api/cluster/settings",
       "auth": "session + CSRF",
       "handler": "handleClusterSettings",
-      "pro_feature": null,
-      "request_fields": []
+      "pro_feature": "cluster",
+      "request_fields": [
+        "health",
+        "hub_forward",
+        "name",
+        "public_ip"
+      ]
     },
     {
       "method": "GET",
@@ -407,7 +464,23 @@
       "auth": "session",
       "handler": "handleCustomersGet",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "action",
+        "address",
+        "days",
+        "id",
+        "ids",
+        "link",
+        "link_id",
+        "links",
+        "name",
+        "note",
+        "quota_gb",
+        "rate_mbit",
+        "reply",
+        "reset_usage",
+        "template_id"
+      ]
     },
     {
       "method": "POST",
@@ -431,7 +504,11 @@
       "auth": "session",
       "handler": "handleCustomersHistory",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "detail",
+        "ok",
+        "part"
+      ]
     },
     {
       "method": "GET",
@@ -520,7 +597,14 @@
       "auth": "session + CSRF",
       "handler": "handleDirectNew",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "agree",
+        "foreign",
+        "iran",
+        "panel",
+        "port",
+        "sni"
+      ]
     },
     {
       "method": "GET",
@@ -1019,13 +1103,26 @@
       "handler": "handlePeerCfg",
       "pro_feature": null,
       "request_fields": [
-        "active",
-        "at",
-        "conns",
-        "error",
-        "link",
-        "ping_ms",
-        "probe_ms"
+        "addr",
+        "direct",
+        "enable",
+        "id",
+        "name",
+        "net",
+        "nodeId",
+        "on",
+        "ours",
+        "place",
+        "port",
+        "proto",
+        "protocol",
+        "remark",
+        "sec",
+        "sni",
+        "tag",
+        "to",
+        "up",
+        "used"
       ]
     },
     {
@@ -1070,15 +1167,21 @@
       "path": "/api/peer/join-hub",
       "auth": "peer secret (or session)",
       "handler": "handlePeerJoinHub",
-      "pro_feature": null,
+      "pro_feature": "cluster",
       "request_fields": [
-        "active",
-        "blind_since",
-        "by",
-        "freed",
-        "node_on",
-        "node_since",
-        "parked"
+        "both",
+        "detail",
+        "ended",
+        "error",
+        "hub",
+        "hub_name",
+        "info",
+        "name",
+        "remote",
+        "running",
+        "started",
+        "state",
+        "sync_ports"
       ]
     },
     {
@@ -1095,7 +1198,26 @@
       "auth": "peer secret (or session)",
       "handler": "handlePeerPathTestJoin",
       "pro_feature": null,
-      "request_fields": []
+      "request_fields": [
+        "action",
+        "can_swap",
+        "carrier",
+        "code",
+        "down_sec",
+        "engine",
+        "id",
+        "last_run",
+        "main",
+        "name",
+        "progress",
+        "running",
+        "runs_day",
+        "seen_up",
+        "skipped",
+        "state",
+        "step",
+        "waiting"
+      ]
     },
     {
       "method": "POST",
@@ -1530,6 +1652,8 @@
         "kind",
         "known",
         "name",
+        "ntp",
+        "servers",
         "skew_ms",
         "state",
         "why"
@@ -1976,6 +2100,29 @@
       "handler": "handleTunnelHealthRun",
       "pro_feature": null,
       "request_fields": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/tunnel/frp-ports",
+      "auth": "session + CSRF",
+      "handler": "handleTunnelFRPPorts",
+      "pro_feature": null,
+      "request_fields": [
+        "at",
+        "client",
+        "client_ip",
+        "ended",
+        "engine",
+        "error",
+        "id",
+        "kind",
+        "log",
+        "port",
+        "server",
+        "server_role",
+        "started",
+        "state"
+      ]
     },
     {
       "method": "GET",

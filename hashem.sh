@@ -1602,8 +1602,9 @@ carrier_apply() {
         local dev
         for dev in $( (ip -o link show type gre; ip -o link show type ip6gre) 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1); do
             # hpt0: the panel's path test, never a tunnel (keyed GRE, removed after the test);
-            # hcg*/hcc*: a GRE sold to a customer / bought from a seller (plain GRE at both ends)
-            [[ "$dev" == "gre0" || "$dev" == "gretap0" || "$dev" == "ip6gre0" || "$dev" == hpt* || "$dev" == hcg* || "$dev" == hcc* ]] && continue
+            # hcg*/hcc*: a GRE sold to a customer / bought from a seller (plain GRE at both ends);
+            # h6f*: standalone or swapped IPv6 GRE link managed by g6fwd, never touched by wrap switches
+            [[ "$dev" == "gre0" || "$dev" == "gretap0" || "$dev" == "ip6gre0" || "$dev" == hpt* || "$dev" == hcg* || "$dev" == hcc* || "$dev" == h6f* ]] && continue
             IFS_TO_APPLY+=("$dev")
         done
         if [[ ${#IFS_TO_APPLY[@]} -eq 0 ]]; then
@@ -1736,7 +1737,8 @@ carrier_apply() {
         fi
     done
 
-    python3 -c '
+    if [[ -z "$SPECIFIC_IF" || "$SPECIFIC_IF" == "$TUNNEL_NAME" ]]; then
+        python3 -c '
 import json, time, sys
 p = "'"$CARRIER_FILE"'"
 try:
@@ -1753,6 +1755,7 @@ import os
 os.replace(p + ".tmp", p)
 os.chmod(p, 0o600)
 ' "$TARGET" 2>/dev/null || true
+    fi
 
     if [[ $ANY_APPLIED -eq 1 ]]; then
         return 0
@@ -6366,7 +6369,10 @@ PYEOF
     # 2. Apply Carrier update if changed
     if [[ -n "$CARRIER" && "$CARRIER" != "$CUR_CARRIER" ]]; then
         echo -e "${CYAN}[*] Applying carrier mode ${CARRIER} to interface ${CUR_GIF}...${NC}"
-        carrier_apply "$CARRIER" "$CUR_GIF"
+        if ! carrier_apply "$CARRIER" "$CUR_GIF"; then
+            echo -e "${RED}[!] Failed to apply carrier '${CARRIER}' on ${CUR_GIF}.${NC}"
+            return 1
+        fi
     fi
 
     # 3. Apply Ports update if changed
@@ -8500,14 +8506,18 @@ panel_is_core() {
     fi
 }
 
+# The places the panel reads the key from (licenseKeyPaths in panel/license.go),
+# then the copy in panel.json: an older server may have it in only one of them.
 hashem_license_token() {
-    local f tok=""
-    for f in /etc/gre-panel/license.key /etc/hashem/license.key; do
+    local f tok="" cfg_dir="${PANEL_CONFIG_DIR:-/etc/gre-panel}"
+    for f in "$cfg_dir/license.key" /etc/hashem/license.key /root/.hashem/license.key /root/.hashem-license/license.key; do
         if [[ -s "$f" ]]; then
             tok=$(tr -d ' \t\r\n' < "$f" 2>/dev/null || true)
             [[ -n "$tok" ]] && { printf '%s' "$tok"; return 0; }
         fi
     done
+    tok=$(grep -o '"license_key"[[:space:]]*:[[:space:]]*"[^"]*"' "$cfg_dir/panel.json" 2>/dev/null | head -n1 | cut -d'"' -f4 | tr -d ' \t\r\n')
+    [[ -n "$tok" ]] && { printf '%s' "$tok"; return 0; }
     return 1
 }
 
@@ -8568,10 +8578,25 @@ PYEOF
 
 # pro_download_panel_binary DEST ASSET TAG TOKEN MANIFEST:
 # Attempts authenticated POST /v1/pro-download from pdnczone.com / pdnczone.ir.
-# Returns: 0 = downloaded & verified, 1 = unavailable/fallback (401/403/404/503/network), 2 = hard error (checksum/integrity/ELF mismatch).
+# An installed panel that has `pro-fetch` is asked first: it can go through its
+# foreign servers and checks the signed manifest.
+# Returns: 0 = downloaded & verified, 1 = unavailable (bridge fallback),
+# 2 = explicit refusal or other hard error.
 pro_download_panel_binary() {
     local DEST="$1" ASSET="$2" TAG="${3:-latest}" TOKEN="$4" MANIFEST="${5:-}"
-    local MHASH PAYLOAD EP HDR_F CODE WM_OFF BASE_SHA RES_VER SUMS_F WANT_SHA VWM_RC
+    local MHASH PAYLOAD EP HDR_F CODE WM_OFF BASE_SHA RES_VER SUMS_F WANT_SHA VWM_RC ERR_BODY
+    PRO_DL_WHY=unreachable
+    if [[ -x "${PANEL_BIN:-}" ]] && hashem_panel_probe "$PANEL_BIN" --help 2>/dev/null | grep -q 'pro-fetch'; then
+        rm -f "$DEST"
+        local FETCH_RC=0
+        "$PANEL_BIN" pro-fetch "$TAG" "$ASSET" "$DEST" </dev/null || FETCH_RC=$?
+        case "$FETCH_RC" in
+            0) head -c 4 "$DEST" 2>/dev/null | grep -q "ELF" && return 0; return 2 ;;
+            3) ;; # no answer that way: ask from here
+            4) PRO_DL_WHY=denied; return 2 ;;
+            *) rm -f "$DEST"; return 2 ;;
+        esac
+    fi
     MHASH=$(hashem_machine_hash)
     PAYLOAD=$(printf '{"token":"%s","machine_hash":"%s","version":"%s","asset":"%s"}' "$TOKEN" "$MHASH" "$TAG" "$ASSET")
     HDR_F="${DEST}.hdr"
@@ -8581,7 +8606,10 @@ pro_download_panel_binary() {
         CODE=$(printf '%s' "$PAYLOAD" | curl -sS --connect-timeout 8 --max-time 240 --speed-limit 2048 --speed-time 15 -X POST \
             -H "Content-Type: application/json" \
             -D "$HDR_F" -o "$DEST" -w "%{http_code}" \
-            --data-binary @- "$EP" 2>/dev/null) || CODE="000"
+            --data-binary @- "$EP" 2>/dev/null) || {
+            # A failed transfer can still carry an HTTP refusal.
+            [[ -z "$CODE" || "$CODE" == "200" ]] && CODE="000"
+        }
         if [[ "$CODE" == "200" && -s "$DEST" ]]; then
             WM_OFF=$(awk -F': *' 'tolower($1)=="x-hashem-watermark-offset"{gsub(/\r/,"",$2); print $2; exit}' "$HDR_F")
             BASE_SHA=$(awk -F': *' 'tolower($1)=="x-hashem-base-sha256"{gsub(/\r/,"",$2); print tolower($2); exit}' "$HDR_F")
@@ -8627,16 +8655,59 @@ pro_download_panel_binary() {
             rm -f "$HDR_F" "$SUMS_F"
             return 0
         fi
+        ERR_BODY=$(head -c 512 "$DEST" 2>/dev/null) || ERR_BODY=""
         rm -f "$DEST" "$HDR_F" "$SUMS_F"
-        if [[ "$CODE" == "401" || "$CODE" == "403" ]]; then
-            echo -e "${YELLOW}[!] Pro download server returned HTTP ${CODE} (license inactive/denied) — falling back to public release for ${ASSET}.${NC}"
-            return 1
-        fi
-        if [[ "$CODE" == "503" || "$CODE" == "404" || "$CODE" == "429" ]]; then
-            return 1
-        fi
+        case "$CODE" in
+            401|403)
+                # A proxy block page can be retried on the other endpoint.
+                if ! grep -Eq '"ok"[[:space:]]*:[[:space:]]*false' <<< "$ERR_BODY"; then
+                    continue
+                fi ;;
+            404)
+                # The service uses these responses for missing private assets.
+                if grep -Eq '"error"[[:space:]]*:[[:space:]]*"(release not found|latest release not found|invalid latest tag|asset not found)"' <<< "$ERR_BODY"; then
+                    return 1
+                fi ;;
+            429) PRO_DL_WHY=busy; return 1 ;;
+            503) return 1 ;;
+            000|5[0-9][0-9]) continue ;;
+            409) ;;
+            *)
+                echo -e "${RED}[!] Unexpected Pro download response (HTTP $CODE) — refusing.${NC}"
+                return 2 ;;
+        esac
+        PRO_DL_WHY=denied
+        return 2
     done
     return 1
+}
+
+# release_manifest_has ASSET MANIFEST: the release's checksums list that file.
+release_manifest_has() {
+    printf '%s\n' "$2" | awk -v a="$1" '{n=$2; sub(/^\*/, "", n); if (n == a) {found=1; exit}} END{exit !found}'
+}
+
+# pro_refuse_help TOKEN: a Pro build could not be had and the public release has
+# only the Free one. Says why nothing was installed and what to do.
+pro_refuse_help() {
+    echo -e "${RED}[!] The Pro build was not downloaded. Nothing was changed: this server is never moved to the Free version by itself.${NC}"
+    if [[ -z "$1" ]]; then
+        echo -e "${YELLOW}    This server has no license, and new Pro builds are only given to licensed servers. Either:${NC}"
+        echo -e "${YELLOW}      hashem license activate <key>      then: hashem update${NC}"
+        echo -e "${YELLOW}      HASHEM_EDITION=free hashem update  to move this server to the Free version${NC}"
+        return 0
+    fi
+    case "${PRO_DL_WHY:-unreachable}" in
+        denied)
+            echo -e "${YELLOW}    The license service refused this server's license. Check it: hashem license check-now${NC}"
+            echo -e "${YELLOW}    Then run: hashem update. If it is refused again, contact the seller.${NC}" ;;
+        busy)
+            echo -e "${YELLOW}    The Pro download server is busy. Wait a few minutes, then run: hashem update${NC}" ;;
+        *)
+            echo -e "${YELLOW}    The Pro download server did not answer. Check that this server can open https://pdnczone.com or https://pdnczone.ir, then run: hashem update${NC}"
+            echo -e "${YELLOW}    No access at all: ask the seller for the offline Pro bundle, copy the folder here and run:${NC}"
+            echo -e "${YELLOW}      HASHEM_PINNED_DIR=/path/to/bundle hashem update vX.Y.Z${NC}" ;;
+    esac
 }
 
 # Bound both probes even on minimal hosts without GNU timeout. Never run
@@ -8775,12 +8846,22 @@ install_panel() {
     local LIC_TOKEN=""
     LIC_TOKEN=$(hashem_license_token 2>/dev/null) || LIC_TOKEN=""
 
-    # Use gre-panel-free-linux-<arch> ONLY for fresh Free installs (never
-    # silently switch an existing Pro binary, foreign server, or server with
-    # Pro state/license to Free).
-    if [[ -z "$LIC_TOKEN" && "$PANEL_BASE" == "gre-panel" && -z "${HASHEM_PINNED_DIR:-}" && -n "$MANIFEST" ]] && hashem_is_fresh_free_install; then
-        local FREE_ASSET="gre-panel-free-linux-${ARCH_SHORT}"
-        if printf '%s\n' "$MANIFEST" | awk -v a="$FREE_ASSET" '{n=$2; sub(/^\*/, "", n); if (n == a) {found=1; exit}} END{exit !found}'; then
+    # Use gre-panel-free-linux-<arch> ONLY for fresh Free installs and servers that
+    # run the Free build (never silently switch an existing Pro binary or a server
+    # with Pro state/license to Free).
+    local FREE_ASSET="gre-panel-free-linux-${ARCH_SHORT}"
+    # In an NX install install.sh (nx_edition) has staged the build by the same rules.
+    if [[ -z "$LIC_TOKEN" && "$PANEL_BASE" == "gre-panel" ]] && release_manifest_has "$FREE_ASSET" "$MANIFEST"; then
+        if hashem_is_fresh_free_install; then
+            PANEL_ASSET="$FREE_ASSET"
+        elif [[ "${HASHEM_EDITION:-}" == "free" ]]; then
+            echo -e "${YELLOW}[!] HASHEM_EDITION=free: this server moves to the Free version. Its settings stay; Pro features need a license.${NC}"
+            PANEL_ASSET="$FREE_ASSET"
+        elif [[ ! -e "$PANEL_BIN" && ! -s "${PANEL_CONFIG_DIR:-/etc/gre-panel}/panel.json" ]] \
+                && ! release_manifest_has "$PANEL_ASSET" "$MANIFEST"; then
+            # tunnels were set up before the first panel (setup-foreign): there is
+            # no panel to downgrade, and the release has no other build
+            echo -e "${YELLOW}[i] First panel on this server and no license: installing the Free version. A license activated in Settings upgrades it to Pro.${NC}"
             PANEL_ASSET="$FREE_ASSET"
         fi
     fi
@@ -8832,18 +8913,29 @@ install_panel() {
 
     echo -e "${CYAN}[*] Downloading panel binary (may take a while on slow links)...${NC}"
     rm -f "$TMP_PANEL/gre-panel"
-    # Licensed servers attempt authenticated POST /v1/pro-download first,
-    # falling back cleanly to GitHub in Phase 1 if 503/404.
-    if [[ -n "$LIC_TOKEN" && -z "${HASHEM_PINNED_DIR:-}" ]]; then
-        pro_download_panel_binary "$TMP_PANEL/gre-panel" "$PANEL_ASSET" "${UPD_TAG:-latest}" "$LIC_TOKEN" "$MANIFEST"
-        local PRO_RC=$?
+    # Licensed servers attempt authenticated POST /v1/pro-download first. The same
+    # asset of the public release is the fallback only when that release carries it.
+    # A pinned folder with the build in it (NX, the offline bundle) needs neither.
+    if [[ -n "$LIC_TOKEN" && "$PANEL_ASSET" != "$FREE_ASSET" ]] \
+            && [[ -z "${HASHEM_PINNED_DIR:-}" || ! -s "$HASHEM_PINNED_DIR/$PANEL_ASSET" ]]; then
+        local PRO_RC=0
+        pro_download_panel_binary "$TMP_PANEL/gre-panel" "$PANEL_ASSET" "${UPD_TAG:-latest}" "$LIC_TOKEN" "$MANIFEST" || PRO_RC=$?
         if [[ "$PRO_RC" -eq 0 ]]; then
             DL_OK=1
             echo -e "${GREEN}[OK] Downloaded and verified Pro panel binary ($(du -h "$TMP_PANEL/gre-panel" | cut -f1)).${NC}"
-        elif [[ "$PRO_RC" -eq 2 ]]; then
+        elif [[ "$PRO_RC" -eq 2 ]] || ! release_manifest_has "$PANEL_ASSET" "$MANIFEST"; then
+            if [[ "$PRO_RC" -eq 1 || "$PRO_DL_WHY" == denied ]]; then
+                pro_refuse_help "$LIC_TOKEN"
+            fi
             rm -rf "$TMP_PANEL"
             return 1
         fi
+    fi
+    if [[ "$DL_OK" -ne 1 && "$PANEL_ASSET" == gre-panel-linux-* ]] && ! release_manifest_has "$PANEL_ASSET" "$MANIFEST" \
+            && [[ -n "$MANIFEST" || "$ALLOW_UNVERIFIED" != "1" ]]; then
+        pro_refuse_help "$LIC_TOKEN"
+        rm -rf "$TMP_PANEL"
+        return 1
     fi
 
     if [[ "$DL_OK" -ne 1 ]]; then
@@ -12617,7 +12709,7 @@ Usage:
   hashem raket update | status | bundle | start | stop | logs | remove
   hashem sarab iran FOREIGN_IP PORTS [tcp|both] [FOREIGN_IPV6]   # Pro, Linux 6.6+, e.g. 443,8443=443
   hashem sarab foreign                        # paste the sb1_ bundle when asked
-  hashem sarab ports PORTS | status | ports-abroad | bundle | start | stop | logs | remove
+  hashem sarab ports PORTS | status | history [HOURS] | ports-abroad | bundle | start | stop | logs | remove
   hashem backhaul                              # Backhaul menu: setup, status, logs, bundle
   hashem backhaul-migrate                      # move tunnels from the old Modified Backhaul script into Hashem
   hashem free-ram                              # cap journald + drop cache + 1GB swap
@@ -13779,28 +13871,31 @@ cli_node() {
 }
 
 # node_core_prefetch: what the full installer does around its panel (the
-# system tools, then the FRP and Backhaul cores), for a node core. Without
-# it a core fetched them only when its central made the first tunnel, inside
-# that job, where a slow or blocked GitHub failed the tunnel. Best effort,
-# each tried twice: the join goes on, and a tunnel's setup tries again.
+# system tools, then the FRP and Backhaul cores), for new and existing nodes.
+# Downloads are best effort; a tunnel's setup can retry later.
 node_core_prefetch() {
-    local log miss=()
+    local log upgraded=1
+    local -a miss=()
     log=$(mktemp /tmp/hashem_node_core.XXXXXX 2>/dev/null) || log=/dev/null
     echo -e "${CYAN}[*] Installing system tools and the tunnel cores (FRP, Backhaul)...${NC}"
-    ensure_dependencies_smart >> "$log" 2>&1 || true
+    ensure_dependencies_smart >> "$log" 2>&1 || printf '[!] Could not install every system tool (see %s).\n' "$log"
     install_frp_binaries "all" >> "$log" 2>&1 || install_frp_binaries "all" >> "$log" 2>&1 || miss+=(FRP)
     install_backhaul_binaries >> "$log" 2>&1 || install_backhaul_binaries >> "$log" 2>&1 || miss+=(Backhaul)
-    cores_upgrade >> "$log" 2>&1 || true # cores an earlier setup left on the server
-    if [[ ${#miss[@]} -eq 0 ]]; then
+    if ! cores_upgrade >> "$log" 2>&1; then
+        upgraded=0
+        printf '[!] Could not finish upgrading the installed cores (see %s). Run `hashem download-cores` to retry.\n' "$log"
+    fi
+    if [[ ${#miss[@]} -eq 0 && $upgraded -eq 1 ]]; then
         echo -e "${GREEN}[OK] FRP and Backhaul are ready.${NC}"
-    else
-        echo -e "${YELLOW}[!] Could not download: ${miss[*]} (see ${log}). The node joins anyway; run \`hashem download-cores\` later, or the first tunnel tries again.${NC}"
+    elif [[ ${#miss[@]} -gt 0 ]]; then
+        echo -e "${YELLOW}[!] Could not download: ${miss[*]} (see ${log}). The node is joined; run \`hashem download-cores\` later, or the first tunnel tries again.${NC}"
     fi
     return 0
 }
 
 # node-join CODE [--name N]: install the panel if it is missing (or too old
-# for nodes), then join the central that made CODE. Tunnels are not touched.
+# for nodes), join the central that made CODE, and prepare the tunnel cores.
+# A core upgrade can restart a tunnel already running on the server.
 cli_node_join() {
     local code="" name="" a core=0
     while [[ $# -gt 0 ]]; do
@@ -13829,7 +13924,6 @@ cli_node_join() {
             # --core after the code: a hashem.sh from before the core ignores it
             echo -e "${CYAN}[*] Installing the Hashem node core on this server (no web panel)...${NC}"
             HASHEM_NODE_CORE=1 install_panel || return 1
-            node_core_prefetch
         else
             echo -e "${CYAN}[*] Installing the Hashem panel on this server...${NC}"
             install_panel_smart || return 1
@@ -13849,10 +13943,11 @@ cli_node_join() {
     [[ -n "$name" ]] && nm=(--name "$name")
     if panel_supports "join CODE|-"; then
         # on stdin to the panel too: printf is a builtin, so the code is in no argv
-        printf '%s\n' "$code" | "$PANEL_BIN" node join - "${nm[@]}"
+        printf '%s\n' "$code" | "$PANEL_BIN" node join - "${nm[@]}" || return $?
     else
-        "$PANEL_BIN" node join "$code" "${nm[@]}"  # a first node build: no stdin yet
+        "$PANEL_BIN" node join "$code" "${nm[@]}" || return $? # a first node build: no stdin yet
     fi
+    node_core_prefetch
 }
 
 # panel [status | install | remove]: this server as a web panel or as a node
@@ -14984,11 +15079,11 @@ sarab_start_if_down() {
 
 cli_sarab() {
     local action="${1:-status}"
-    local usage="Usage: hashem sarab iran FOREIGN_IPV4 PORTS [tcp|both] [FOREIGN_IPV6] | foreign | ports PORTS | status | ports-abroad | bundle | start | stop | logs | remove"
+    local usage="Usage: hashem sarab iran FOREIGN_IPV4 PORTS [tcp|both] [FOREIGN_IPV6] | foreign | ports PORTS | status | history [HOURS] | ports-abroad | bundle | start | stop | logs | remove"
     local bin="${PANEL_BIN:-/usr/local/bin/gre-panel}"
     case "$action" in
         iran|foreign|ports|bundle|start) pro_ok sarab Sarab || return 1 ;;
-        status|ports-abroad|stop|remove) ;;
+        status|history|ports-abroad|stop|remove) ;;
         logs) journalctl -u "$SARAB_UNIT" -n 100 --no-pager; return $? ;;
         *) echo "$usage"; return 1 ;;
     esac

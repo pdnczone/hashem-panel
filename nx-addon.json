@@ -11,8 +11,8 @@
   "health": "/api/health",
   "install": {
     "binary": {
-      "linux-amd64": "gre-panel-linux-amd64",
-      "linux-arm64": "gre-panel-linux-arm64"
+      "linux-amd64": "gre-panel-free-linux-amd64",
+      "linux-arm64": "gre-panel-free-linux-arm64"
     },
     "options": [
       {
@@ -51,9 +51,9 @@
     "panel": "\u003e=0.0.3"
   },
   "setup": "/nx/setup",
-  "signature": "FGEQ5kGvoRSVQshx1VussSDFze7+6k/c1keqDy/sF9SQ24dxmwkHzyk9avnR2A81toSNpz075zISl1n18+SABw==",
+  "signature": "7KFCCeATAIpAZMX+O0PX2pF1WsOH21pUkPbYUPIu7gPNvzaVIhqG5lwKUf3HQgqjquRa2eLCdpAVQTzSowSmBQ==",
   "slug": "hashem",
   "ui": "/",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "webhook": "/nx/events"
 }

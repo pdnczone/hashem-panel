@@ -89,6 +89,10 @@ The channel is stored in `<configDir>/update.json` (`GET/POST /api/update/channe
 
 Install steps: validate tag → download the panel binary and `hashem.sh` of that tag → verify SHA-256 from that tag's `checksums.txt` (fail-closed) → verify ELF / `bash -n` → back up the config dir to `<configDir>/backups/pre-<from>-<timestamp>.tar.gz` (last 5 kept; `exe.bak` and `hashem.sh.bak` kept) → swap → write `<configDir>/pending_update.json` → restart.
 
+**Pro servers** get the Pro build from the license service (pdnczone.com, pdnczone.ir, or through a foreign server), not from GitHub. When it cannot be had, nothing is changed and the server is never moved to Free. The message says why.
+
+**Offline Pro bundle**, for a server that cannot open either address: a folder from the seller with `gre-panel-linux-<arch>`, `hashem.sh`, `grepanel` and `pins` (`sha256sum gre-panel-linux-* hashem.sh grepanel > pins`). Copy it to the server and run `HASHEM_PINNED_DIR=/path/to/bundle hashem update vX.Y.Z`. Every file is checked against `pins`.
+
 **Auto-rollback:** the new process counts its starts in `pending_update.json`. If it crashes 3 times before it is confirmed healthy (self health check 45 s after start), the old binary and `hashem.sh` are restored and the panel restarts.
 
 Release history: [CHANGELOG.md](../CHANGELOG.md).
