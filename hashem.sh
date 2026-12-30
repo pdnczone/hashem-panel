@@ -8585,6 +8585,7 @@ PYEOF
 pro_download_panel_binary() {
     local DEST="$1" ASSET="$2" TAG="${3:-latest}" TOKEN="$4" MANIFEST="${5:-}"
     local MHASH PAYLOAD EP HDR_F CODE WM_OFF BASE_SHA RES_VER SUMS_F WANT_SHA VWM_RC ERR_BODY
+    local ATTEMPT=0 CHECKSUM_FAILED=0
     PRO_DL_WHY=unreachable
     if [[ -x "${PANEL_BIN:-}" ]] && hashem_panel_probe "$PANEL_BIN" --help 2>/dev/null | grep -q 'pro-fetch'; then
         rm -f "$DEST"
@@ -8601,7 +8602,11 @@ pro_download_panel_binary() {
     PAYLOAD=$(printf '{"token":"%s","machine_hash":"%s","version":"%s","asset":"%s"}' "$TOKEN" "$MHASH" "$TAG" "$ASSET")
     HDR_F="${DEST}.hdr"
     SUMS_F="${DEST}.sums"
-    for EP in "https://pdnczone.com/v1/pro-download" "https://pdnczone.ir/v1/pro-download"; do
+    # Try the other official endpoint, then one fresh request to the primary
+    # after a checksum failure. Every response must pass the same checks.
+    for EP in "https://pdnczone.com/v1/pro-download" "https://pdnczone.ir/v1/pro-download" "https://pdnczone.com/v1/pro-download"; do
+        ATTEMPT=$((ATTEMPT + 1))
+        [[ "$ATTEMPT" -lt 3 || "$CHECKSUM_FAILED" -eq 1 ]] || break
         rm -f "$DEST" "$HDR_F" "$SUMS_F"
         CODE=$(printf '%s' "$PAYLOAD" | curl -sS --connect-timeout 8 --max-time 240 --speed-limit 2048 --speed-time 15 -X POST \
             -H "Content-Type: application/json" \
@@ -8643,9 +8648,10 @@ pro_download_panel_binary() {
                 rm -f "$DEST" "$HDR_F" "$SUMS_F"
                 return 2
             elif [[ "$VWM_RC" -ne 0 ]]; then
-                echo -e "${RED}[!] Pro binary checksum MISMATCH (wm_off=${WM_OFF}) — refusing.${NC}"
+                CHECKSUM_FAILED=1
+                echo -e "${YELLOW}[!] Pro binary checksum MISMATCH from ${EP%/v1/pro-download} (wm_off=${WM_OFF}, attempt ${ATTEMPT}) — discarding download.${NC}"
                 rm -f "$DEST" "$HDR_F" "$SUMS_F"
-                return 2
+                continue
             fi
             if ! head -c 4 "$DEST" 2>/dev/null | grep -q "ELF"; then
                 echo -e "${RED}[!] Pro download is not a valid ELF binary — refusing.${NC}"
@@ -8666,10 +8672,10 @@ pro_download_panel_binary() {
             404)
                 # The service uses these responses for missing private assets.
                 if grep -Eq '"error"[[:space:]]*:[[:space:]]*"(release not found|latest release not found|invalid latest tag|asset not found)"' <<< "$ERR_BODY"; then
-                    return 1
+                    break
                 fi ;;
-            429) PRO_DL_WHY=busy; return 1 ;;
-            503) return 1 ;;
+            429) PRO_DL_WHY=busy; break ;;
+            503) [[ "$CHECKSUM_FAILED" -eq 1 ]] && continue; break ;;
             000|5[0-9][0-9]) continue ;;
             409) ;;
             *)
@@ -8679,6 +8685,10 @@ pro_download_panel_binary() {
         PRO_DL_WHY=denied
         return 2
     done
+    if [[ "$CHECKSUM_FAILED" -eq 1 ]]; then
+        echo -e "${RED}[!] No valid Pro binary after retrying — refusing to install.${NC}"
+        return 2
+    fi
     return 1
 }
 

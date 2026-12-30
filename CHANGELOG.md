@@ -7,6 +7,8 @@ Builds before `v0.1.0` were numbered `panel-rN` (see the releases page).
 
 **Free-only public releases with authenticated Pro updates, Sarab stability & zero-downtime reload, redesigned Config Maker with NX Panel & Rebecca + explicit tunnel routing, MikroTik protocol auto-installer, safe two-ended tunnel port editing & paired node/tunnel removal, and IPv6 GRE / carrier swap dashboard & rollback fixes.** Run `hashem update` on both servers.
 
+- **Pro updater hotfix:** Automatically retries official download endpoints after discarding a Pro download that fails checksum verification.
+
 - **Free/Pro release separation (Phase 2):** Public releases now ship only the Free panel (`gre-panel-free-linux-*`), the node core (`hashem-node-linux-*`), and scripts. Licensed servers download their Pro binary automatically from the license service (`pdnczone.com` / `pdnczone.ir`, or relayed through a foreign server, plus offline Pro bundles) and keep their current version untouched if a download fails. NX addon installs start on Free and upgrade automatically when a license is activated.
 - **Sarab relay stability, throughput & hot reload:**
   - Releases memory from abandoned connections promptly and queues far less data for slow lines, preventing upload stalls under load.

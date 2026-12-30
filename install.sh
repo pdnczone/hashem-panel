@@ -66,7 +66,7 @@ c7ed430484267fd28e4bbc1acf304c2e5d0579a125ab90a3cea42835bcdc9233  grepanel
 7cbd6beb9ae40919870efaa0b0dd87c5eade60ad22d8c639ca027e18b7f0a973  hashem-customer.sh
 707532cf1a3eed1f4c0f9e9f8ee4006acec5647f366f2c750c69f0c5fd58e566  hashem-node-linux-amd64
 513ffe6d7c01a42a24c1d089e1772a1b4cf043a3e0000c73172c850dd097e8ea  hashem-node-linux-arm64
-e42e99248294e10164305df9b3a253a06dc29b18df63b40539f0fb88eec661b6  hashem.sh"
+07ae47e2f2d7b2eb46bdcd8d25c8a6d741153ce10d635903c1ae412f5ea292fa  hashem.sh"
 # ---- end of release pins ----
 
 # nx_pin ASSET: the sha256 this install.sh carries for that file of its release.
